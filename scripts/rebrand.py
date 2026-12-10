@@ -146,7 +146,8 @@ def main() -> int:
         if relative in SKIPPED or not path.is_file():
             continue
         try:
-            text = path.read_text("utf-8", newline="")
+            with path.open(encoding="utf-8", newline="") as source:
+                text = source.read()
         except UnicodeDecodeError:
             continue
         updated, kept = protect_attribution(text)
@@ -160,7 +161,8 @@ def main() -> int:
         if kept is not None:
             updated = updated.replace("\0ATTRIBUTION\0", kept)
         if updated != text:
-            path.write_text(updated, "utf-8", newline="")
+            with path.open("w", encoding="utf-8", newline="") as target:
+                target.write(updated)
             changed += 1
 
     for path in tracked_files():
