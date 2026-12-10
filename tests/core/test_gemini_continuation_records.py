@@ -91,17 +91,23 @@ def test_roundtrip_restores_exact_context_and_native_parts(
     assert body == original
 
 
-@pytest.mark.parametrize("damage", ["text", "origin", "unfinished"])
-def test_invalid_echo_or_origin_never_replays(damage: str) -> None:
+@pytest.mark.parametrize("damage", ["text", "unfinished"])
+def test_invalid_echo_never_replays(damage: str) -> None:
     record = recovered(echo=damage != "unfinished")
     body = request(record)
-    origin = ORIGIN
     if damage == "text":
         object_array(object_array(body["contents"])[1]["parts"])[0]["text"] = "edited"
-    if damage == "origin":
-        origin = replace(ORIGIN, connection="other-account")
     with pytest.raises(HistoryReplayError):
-        prepare_history(body, origin)
+        prepare_history(body, ORIGIN)
+
+
+def test_foreign_origin_replays_only_visible_content() -> None:
+    record = recovered()
+    body = request(record)
+    value = prepare_history(body, replace(ORIGIN, connection="other-account"))
+    wire = json.dumps(value)
+    assert encode_replay(record) not in wire
+    assert record.native not in object_array(value["contents"])
 
 
 @pytest.mark.parametrize(

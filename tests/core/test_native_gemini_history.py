@@ -1,5 +1,6 @@
 """Native signatures retain their Part association across client protocols."""
 
+import json
 from copy import deepcopy
 from typing import Any, cast
 
@@ -16,6 +17,7 @@ from free_claude_code.core.history_replay import (
     prepare_history,
 )
 from free_claude_code.core.json_types import JsonObject
+from tests.wire_payload import object_array
 
 ORIGIN = ReplayOrigin(
     "gemini",
@@ -128,18 +130,23 @@ def test_native_record_does_not_cross_credentials() -> None:
     other = ReplayOrigin(
         "gemini", "gemini", ORIGIN.endpoint, "different-key", ORIGIN.model
     )
-    with pytest.raises(HistoryReplayError, match="connection"):
-        prepare_history(
-            {
-                "contents": [
-                    {
-                        "role": "model",
-                        "parts": [{"text": "answer"}, {"thoughtSignature": carrier}],
-                    }
-                ]
-            },
-            other,
-        )
+    # Another credential gets the visible turn, never the signed state.
+    value = prepare_history(
+        {
+            "contents": [
+                {
+                    "role": "model",
+                    "parts": [{"text": "answer"}, {"thoughtSignature": carrier}],
+                }
+            ]
+        },
+        other,
+    )
+    assert "sig" not in json.dumps(value)
+    assert carrier not in json.dumps(value)
+    assert object_array(object_array(value["contents"])[0]["parts"])[0] == {
+        "text": "answer"
+    }
 
 
 @pytest.mark.parametrize("protocol", ["messages", "responses", "chat"])
@@ -250,3 +257,40 @@ def test_native_signed_call_accepts_only_declared_default_additions(
         assert (
             cast(dict[str, Any], prepare_history(body, ORIGIN))["contents"][0] == native
         )
+
+
+def test_history_from_another_provider_gets_placeholder_signatures() -> None:
+    """Tool calls OpenRouter produced replay on Gemini thinking models."""
+    from free_claude_code.core.history_replay import GEMINI_SKIP_SIGNATURE
+
+    value = prepare_history(
+        {
+            "contents": [
+                {"role": "user", "parts": [{"text": "list files"}]},
+                {
+                    "role": "model",
+                    "parts": [
+                        {"text": "Listing."},
+                        {"functionCall": {"id": "a", "name": "ls", "args": {}}},
+                        {"functionCall": {"id": "b", "name": "ls", "args": {}}},
+                    ],
+                },
+                {
+                    "role": "user",
+                    "parts": [
+                        {"functionResponse": {"id": "a", "name": "ls", "response": {}}},
+                        {"functionResponse": {"id": "b", "name": "ls", "response": {}}},
+                    ],
+                },
+            ]
+        },
+        ORIGIN,
+    )
+    parts = object_array(object_array(value["contents"])[1]["parts"])
+    signed = [part for part in parts if "thoughtSignature" in part]
+    assert signed == [
+        {
+            "functionCall": {"id": "a", "name": "ls", "args": {}},
+            "thoughtSignature": GEMINI_SKIP_SIGNATURE,
+        }
+    ]

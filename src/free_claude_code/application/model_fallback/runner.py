@@ -11,6 +11,7 @@ from free_claude_code.core.stream_output import StreamOutput
 from free_claude_code.core.stream_recovery import ContinuationSeed
 from free_claude_code.core.trace import close_stream_input
 
+from ..errors import ApplicationError
 from ..routing import ProviderModelCandidate
 from .decision import CandidateFailure, Fail, Fallback, Handoff, next_step
 from .traces import trace_fallback_selected, trace_fallback_started
@@ -44,11 +45,19 @@ async def stream_model_candidates(
         provider_stream: AsyncIterator[StreamOutput] | None = None
         candidate_committed = False
         candidate_failure: ExecutionFailure | None = None
+        # A candidate may reject a request it cannot represent (for example a
+        # history another provider wrote). That is local to this candidate, so
+        # the next one still gets its turn; the original error is kept for the
+        # client when no candidate remains.
+        rejection: ApplicationError | None = None
         try:
             try:
                 provider_stream = await open_candidate(index, candidate, continuation)
             except ExecutionFailure as failure:
                 candidate_failure = failure
+            except ApplicationError as error:
+                rejection = error
+                candidate_failure = _rejection_failure(error)
 
             if provider_stream is None and candidate_failure is None:
                 raise TypeError("provider stream method must return an async iterator")
@@ -59,6 +68,12 @@ async def stream_model_candidates(
                     break
                 except ExecutionFailure as failure:
                     candidate_failure = failure
+                    break
+                except ApplicationError as error:
+                    if candidate_committed:
+                        raise
+                    rejection = error
+                    candidate_failure = _rejection_failure(error)
                     break
                 if not any(chunk.frames) and not chunk.completed_calls:
                     await asyncio.sleep(0)
@@ -107,6 +122,8 @@ async def stream_model_candidates(
         )
         match step:
             case Fail():
+                if rejection is not None:
+                    raise rejection
                 raise candidate_failure
             case Handoff():
                 delivery.begin_continuation(handoff=True)
@@ -127,3 +144,13 @@ async def stream_model_candidates(
                     recovery_action=action.value,
                     recovery_reason=reason,
                 )
+
+
+def _rejection_failure(error: ApplicationError) -> ExecutionFailure:
+    """Describe a candidate's request rejection as a non-retryable failure."""
+    return ExecutionFailure(
+        kind=error.kind,
+        status_code=error.status_code,
+        message=error.message,
+        retryable=False,
+    )
