@@ -138,7 +138,7 @@ def main() -> int:
     # Wheel/sdist file names (<stem>-<version>...); the import package
     # free_claude_code is never followed by "-<version>".
     stem_pattern = re.compile(
-        rf"(?<![A-Za-z0-9_/]){re.escape(wheel_stem(old['slug']))}(?=-[0-9{{$])"
+        rf"(?<![A-Za-z0-9_]){re.escape(wheel_stem(old['slug']))}(?=-[0-9{{$])"
     )
     changed = 0
     for path in tracked_files():
