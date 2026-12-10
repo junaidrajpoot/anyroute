@@ -29,7 +29,7 @@ UV_NEWER = ".".join(
     [*UV_MINIMUM.split(".")[:2], str(int(UV_MINIMUM.split(".")[2]) + 1)]
 )
 RELEASE_VERSION = "2.0.0"
-METADATA_URL = f"https://raw.githubusercontent.com/Alishahryar1/free-claude-code/v{RELEASE_VERSION}/pyproject.toml"
+METADATA_URL = f"https://raw.githubusercontent.com/your-github-user/relay-code/v{RELEASE_VERSION}/pyproject.toml"
 
 FCC_COMMANDS = (
     "fcc-desktop",
@@ -48,7 +48,7 @@ FCC_COMMANDS = (
     "fcc-doctor",
     "fcc-update",
     "fcc-init",
-    "free-claude-code",
+    "relay-code",
 )
 
 CODING_AGENTS = (
@@ -159,9 +159,7 @@ def test_install_sh_pins_selected_fcc_release(posix_harness: PosixHarness, voice
         f"voice_local={int(voice)}\nvalidate_args\ninstall_free_claude_code\ninstaller_path=''\nprint_installer_retry"
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    spec = (
-        "free-claude-code[voice_local]==2.0.0" if voice else "free-claude-code==2.0.0"
-    )
+    spec = "relay-code[voice_local]==2.0.0" if voice else "relay-code==2.0.0"
     assert any(call.endswith(spec) for call in posix_harness.calls())
     assert "/v2.0.0/scripts/install.sh" in result.stdout
     assert "FCC_INSTALL_VERSION=" in result.stdout
@@ -178,9 +176,7 @@ def test_install_ps1_pins_selected_fcc_release(
         *(["-VoiceLocal"] if voice else []),
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    spec = (
-        "free-claude-code[voice_local]==2.0.0" if voice else "free-claude-code==2.0.0"
-    )
+    spec = "relay-code[voice_local]==2.0.0" if voice else "relay-code==2.0.0"
     assert any(call.endswith(spec) for call in powershell_harness.calls())
     assert "/v2.0.0/scripts/install.ps1" in result.stdout
     assert "$env:FCC_INSTALL_VERSION = '2.0.0'" in result.stdout
@@ -246,7 +242,7 @@ def test_install_sh_update_compares_installed_fcc_with_selected_release(
             uv_bin / "uv",
             f"""#!/bin/sh
 [ "$*" = "tool list" ] || exit 35
-printf 'other-tool v9.9.9\\n- other\\nfree-claude-code v{installed}\\n- fcc-server\\n'
+printf 'other-tool v9.9.9\\n- other\\nrelay-code v{installed}\\n- fcc-server\\n'
 """,
         )
     result = posix_harness.run_functions(
@@ -273,7 +269,7 @@ def test_install_ps1_update_compares_installed_fcc_with_selected_release(
             f"""@echo off
 if not "%~1 %~2"=="tool list" exit /b 35
 echo other-tool v9.9.9
-echo free-claude-code v{installed}
+echo relay-code v{installed}
 exit /b 0
 """,
         )
@@ -490,7 +486,7 @@ def _repo_root() -> Path:
 
 def _assert_uv_ready_without_fcc_install(calls: list[str]) -> None:
     assert "uv:--version" in calls
-    assert not any("--refresh-package free-claude-code" in call for call in calls)
+    assert not any("--refresh-package relay-code" in call for call in calls)
 
 
 def _write_executable(path: Path, text: str) -> None:
@@ -889,7 +885,7 @@ while [ "$#" -gt 0 ]; do
     shift
 done
 echo "download:$url" >> "$CALL_LOG"
-if [ "$url" = "https://raw.githubusercontent.com/Alishahryar1/free-claude-code/v${FCC_INSTALL_VERSION}/pyproject.toml" ]; then
+if [ "$url" = "https://raw.githubusercontent.com/your-github-user/relay-code/v${FCC_INSTALL_VERSION}/pyproject.toml" ]; then
     [ "$FAIL_STEP" != "toolchain-download" ] || exit 41
     cat "$FAKE_FIXTURES/pyproject.toml"
     exit 0
@@ -1091,7 +1087,7 @@ if [ "$name" = "fcc-desktop" ] && [ "${1:-}" = "--install-macos-app" ]; then
     [ "$FAIL_STEP" = "macos-app-setup" ] && exit 37
 fi
 if [ "$name" = "fcc-server" ] && [ "${1:-}" = "--version" ]; then
-    echo "free-claude-code 3.5.18"
+    echo "relay-code 3.5.18"
 fi
 """,
     )
@@ -1326,7 +1322,7 @@ def test_install_sh_fresh_install_is_verified(posix_harness: PosixHarness) -> No
     result = posix_harness.run()
 
     assert result.returncode == 0, result.stderr
-    assert "Free Claude Code is installed and verified." in result.stdout
+    assert "Relay Code is installed and verified." in result.stdout
     calls = posix_harness.calls()
     assert calls.index("claude-install") < calls.index("claude:--version")
     assert calls.index("codex-install:1") < calls.index("codex:--version")
@@ -1349,8 +1345,8 @@ def test_install_sh_fresh_install_is_verified(posix_harness: PosixHarness) -> No
     assert calls.index(aider_install) < calls.index("aider:--version")
     assert any(
         call.startswith(
-            "uv:tool install --refresh-package free-claude-code "
-            f"--python {PYTHON_VERSION} free-claude-code=={RELEASE_VERSION}"
+            "uv:tool install --refresh-package relay-code "
+            f"--python {PYTHON_VERSION} relay-code=={RELEASE_VERSION}"
         )
         for call in calls
     )
@@ -1410,7 +1406,7 @@ def test_install_sh_stops_when_selected_hermes_install_fails(
     )
 
     assert result.returncode != 0
-    assert "Free Claude Code is installed and verified." not in result.stdout
+    assert "Relay Code is installed and verified." not in result.stdout
     _assert_uv_ready_without_fcc_install(posix_harness.calls())
 
 
@@ -1472,7 +1468,7 @@ def test_install_sh_stops_when_grok_install_fails(
     )
 
     assert result.returncode != 0
-    assert "Free Claude Code is installed and verified." not in result.stdout
+    assert "Relay Code is installed and verified." not in result.stdout
     _assert_uv_ready_without_fcc_install(posix_harness.calls())
 
 
@@ -1487,7 +1483,7 @@ def test_install_sh_stops_when_muse_install_fails(
     )
 
     assert result.returncode != 0
-    assert "Free Claude Code is installed and verified." not in result.stdout
+    assert "Relay Code is installed and verified." not in result.stdout
     _assert_uv_ready_without_fcc_install(posix_harness.calls())
 
 
@@ -1500,14 +1496,14 @@ def test_install_sh_stops_when_aider_install_fails(
     )
 
     assert result.returncode != 0
-    assert "Free Claude Code is installed and verified." not in result.stdout
+    assert "Relay Code is installed and verified." not in result.stdout
     calls = posix_harness.calls()
     aider_install = (
         "uv:tool install --force --python python3.12 --with pip aider-chat@latest"
     )
     assert calls.index("uv:--version") < calls.index(aider_install)
     assert not any("aider.chat/install" in call for call in calls)
-    assert not any("--refresh-package free-claude-code" in call for call in calls)
+    assert not any("--refresh-package relay-code" in call for call in calls)
 
 
 def test_install_sh_accepts_aider_as_the_only_selected_agent(
@@ -1658,7 +1654,7 @@ def test_install_sh_rejects_incompatible_node_for_selected_dsh(
     result = posix_harness.run_interactive("n\nn\nn\nn\nn\nn\ny\nn\nn\nn\nn\nn\n")
 
     assert result.returncode != 0
-    assert "Free Claude Code is installed and verified." not in result.stdout
+    assert "Relay Code is installed and verified." not in result.stdout
     assert not any(
         call.startswith(("uv:", "download:", "npm:install"))
         and call != f"download:{METADATA_URL}"
@@ -1689,7 +1685,7 @@ def test_install_sh_stops_when_selected_dsh_install_fails(
     )
 
     assert result.returncode != 0
-    assert "Free Claude Code is installed and verified." not in result.stdout
+    assert "Relay Code is installed and verified." not in result.stdout
     _assert_uv_ready_without_fcc_install(posix_harness.calls())
 
 
@@ -1821,7 +1817,7 @@ def test_install_sh_stops_when_rtk_setup_fails(
     result = posix_harness.run("--rtk-headroom", fail_step=failure)
 
     assert result.returncode != 0
-    assert "Free Claude Code is installed and verified." in result.stdout
+    assert "Relay Code is installed and verified." in result.stdout
     assert "fcc-server:--version" in posix_harness.calls()
     assert re.search(r"failed.*RTK configuration", result.stdout, re.IGNORECASE)
 
@@ -1858,7 +1854,7 @@ def test_install_sh_installs_then_updates_only_selected_agent(
     assert [call for call in update_calls if call.startswith("download:")] == [
         f"download:{METADATA_URL}"
     ]
-    assert any("--refresh-package free-claude-code" in call for call in update_calls)
+    assert any("--refresh-package relay-code" in call for call in update_calls)
 
 
 def test_install_sh_rejects_uninstalled_only_selection(
@@ -1886,9 +1882,7 @@ def test_install_sh_delegates_macos_bundle_to_installed_helper(
     assert calls.index("fcc-server:--version") < calls.index(
         "fcc-desktop:--install-macos-app"
     )
-    install = next(
-        call for call in calls if "--refresh-package free-claude-code" in call
-    )
+    install = next(call for call in calls if "--refresh-package relay-code" in call)
     assert "--managed-python" in install and "+gil" in install
 
 
@@ -1916,9 +1910,7 @@ def test_install_sh_macos_python_selection_overrides_only_its_preference(
     result = posix_harness.run_functions("install_free_claude_code")
     assert result.returncode == 0, result.stderr
     calls = posix_harness.calls()
-    install = next(
-        call for call in calls if "--refresh-package free-claude-code" in call
-    )
+    install = next(call for call in calls if "--refresh-package relay-code" in call)
     expected = []
     if system == "Darwin":
         expected.append(
@@ -1965,12 +1957,10 @@ def test_install_sh_stops_if_macos_bundle_setup_fails(
 
     assert result.returncode != 0
     assert "Command failed with exit code 37" in result.stderr
-    assert "Free Claude Code is installed and verified." in result.stdout
+    assert "Relay Code is installed and verified." in result.stdout
     assert "Start the proxy with: fcc-server" in result.stdout
-    assert "Open Free Claude Code from Applications" not in result.stdout
-    assert not (
-        posix_harness.root / "home" / "Desktop" / "Free Claude Code.app"
-    ).exists()
+    assert "Open Relay Code from Applications" not in result.stdout
+    assert not (posix_harness.root / "home" / "Desktop" / "Relay Code.app").exists()
 
 
 @pytest.mark.parametrize("uv_version", (UV_MINIMUM, f"{UV_MINIMUM}+build.1", UV_NEWER))
@@ -2240,7 +2230,7 @@ def test_install_sh_stops_without_success_on_each_failure(
     result = posix_harness.run(fail_step=failure)
 
     assert result.returncode != 0
-    assert "Free Claude Code is installed and verified." not in result.stdout
+    assert "Relay Code is installed and verified." not in result.stdout
     calls = posix_harness.calls()
     if failure == "path-update":
         failure_index = calls.index("uv:tool update-shell")
@@ -2285,7 +2275,7 @@ def test_install_sh_dry_run_never_executes_commands(
     assert result.returncode == 0, result.stderr
     assert posix_harness.calls() == []
     assert "Dry run complete. No changes were made." in result.stdout
-    assert "Free Claude Code is installed and verified." not in result.stdout
+    assert "Relay Code is installed and verified." not in result.stdout
 
 
 def test_install_sh_rejects_broken_existing_client_without_replacing_it(
@@ -2318,11 +2308,11 @@ def test_install_sh_rejects_unparseable_existing_uv(
 @pytest.mark.parametrize(
     ("args", "package"),
     [
-        ((), "free-claude-code"),
-        (("--voice-local",), "free-claude-code[voice_local]"),
+        ((), "relay-code"),
+        (("--voice-local",), "relay-code[voice_local]"),
         (
             ("--voice-local", "--torch-backend", "cu130"),
-            "free-claude-code[voice_local]",
+            "relay-code[voice_local]",
         ),
     ],
 )
@@ -2337,7 +2327,7 @@ def test_install_sh_voice_flags_only_change_fcc_spec(
     install_calls = [
         call
         for call in posix_harness.calls()
-        if "tool install" in call and "--refresh-package free-claude-code" in call
+        if "tool install" in call and "--refresh-package relay-code" in call
     ]
     assert len(install_calls) == 1
     assert install_calls[0].endswith(f"{package}=={RELEASE_VERSION}")
@@ -2393,7 +2383,7 @@ def test_install_sh_rechecks_for_fcc_process_before_tool_replacement(
     assert result.returncode != 0
     assert "fcc-server (PID 4242)" in result.stderr
     assert not any(
-        "--refresh-package free-claude-code" in call for call in posix_harness.calls()
+        "--refresh-package relay-code" in call for call in posix_harness.calls()
     )
 
 
@@ -2410,7 +2400,7 @@ def test_install_sh_ignores_similarly_named_process(
 @pytest.mark.parametrize(
     ("command_name", "process_args"),
     (
-        ("free-claude-code", "/home/user/.local/bin/free-claude-code"),
+        ("relay-code", "/home/user/.local/bin/relay-code"),
         ("fcc-server", "/usr/bin/python3 /home/user/.local/bin/fcc-server"),
     ),
 )
@@ -2828,7 +2818,7 @@ if "%FCC_NAME%"=="fcc-desktop" if "%1"=="--export-icon" (
     if not exist "%~dp2" mkdir "%~dp2"
     echo fake icon>"%~2"
 )
-if "%FCC_NAME%"=="fcc-server" if "%1"=="--version" echo free-claude-code 3.5.18
+if "%FCC_NAME%"=="fcc-server" if "%1"=="--version" echo relay-code 3.5.18
 exit /b 0
 """,
         encoding="utf-8",
@@ -3023,7 +3013,7 @@ function Invoke-RestMethod {
     }
 
     Add-Content -LiteralPath $env:CALL_LOG -Value "download:$Uri"
-    if ($Uri -eq "https://raw.githubusercontent.com/Alishahryar1/free-claude-code/v$env:FCC_INSTALL_VERSION/pyproject.toml") {
+    if ($Uri -eq "https://raw.githubusercontent.com/your-github-user/relay-code/v$env:FCC_INSTALL_VERSION/pyproject.toml") {
         if ($env:FAIL_STEP -eq "toolchain-download") { throw "simulated metadata failure" }
         return [IO.File]::ReadAllText((Join-Path $env:FAKE_FIXTURES "pyproject.toml"))
     }
@@ -3494,7 +3484,7 @@ def _assert_setup_preserves_other_commands(
         assert not any(call.startswith("stale-uv:tool") for call in calls)
     else:
         assert not any(call.startswith(f"stale-{other}:") for call in calls)
-    assert any("--refresh-package free-claude-code" in call for call in calls)
+    assert any("--refresh-package relay-code" in call for call in calls)
 
 
 @pytest.mark.parametrize(
@@ -3781,7 +3771,7 @@ def test_install_ps1_fresh_install_is_verified(
     result = powershell_harness.run()
 
     assert result.returncode == 0, result.stderr
-    assert "Free Claude Code is installed and verified." in result.stdout
+    assert "Relay Code is installed and verified." in result.stdout
     calls = powershell_harness.calls()
     assert calls.index("claude-install") < calls.index("claude:--version")
     assert calls.index("codex-install:1") < calls.index("codex:--version")
@@ -3807,9 +3797,9 @@ def test_install_ps1_fresh_install_is_verified(
     assert calls.index(aider_install) < calls.index("aider:--version")
     assert any(
         call.startswith(
-            "uv:tool install --refresh-package free-claude-code "
+            "uv:tool install --refresh-package relay-code "
             f"--python cpython-{PYTHON_VERSION}-windows-x86_64-none "
-            "free-claude-code"
+            "relay-code"
         )
         for call in calls
     )
@@ -3826,7 +3816,7 @@ def test_install_ps1_fresh_install_is_verified(
     icon = home / ".fcc" / "app-icon.ico"
     assert icon.read_text(encoding="utf-8").strip() == "fake icon"
     assert calls[-1] == f'fcc-desktop:--export-icon "{icon}"'
-    desktop_shortcut = home / "Desktop" / "Free Claude Code.lnk"
+    desktop_shortcut = home / "Desktop" / "Relay Code.lnk"
     assert desktop_shortcut.is_file()
     assert (
         _windows_shortcut_icon(
@@ -3842,7 +3832,7 @@ def test_install_ps1_fresh_install_is_verified(
         / "Windows"
         / "Start Menu"
         / "Programs"
-        / "Free Claude Code.lnk"
+        / "Relay Code.lnk"
     ).is_file()
 
 
@@ -3965,7 +3955,7 @@ def test_install_ps1_stops_when_aider_install_fails(
     )
     assert calls.index("uv:--version") < calls.index(aider_install)
     assert not any("aider.chat/install" in call for call in calls)
-    assert not any("--refresh-package free-claude-code" in call for call in calls)
+    assert not any("--refresh-package relay-code" in call for call in calls)
 
 
 def test_install_ps1_discovers_aider_in_custom_uv_tool_bin(
@@ -4339,11 +4329,11 @@ def test_install_ps1_stops_if_windows_icon_export_fails(
 
     assert result.returncode != 0
     assert "Command failed with exit code 56" in result.stderr
-    assert "Free Claude Code is installed and verified." in result.stdout
+    assert "Relay Code is installed and verified." in result.stdout
     assert "start the proxy with: fcc-server" in result.stdout
-    assert "Open the Free Claude Code desktop shortcut" not in result.stdout
+    assert "Open the Relay Code desktop shortcut" not in result.stdout
     home = Path(powershell_harness.env["USERPROFILE"])
-    assert not (home / "Desktop" / "Free Claude Code.lnk").exists()
+    assert not (home / "Desktop" / "Relay Code.lnk").exists()
 
 
 def test_install_ps1_preserves_unowned_desktop_shortcut(
@@ -4351,7 +4341,7 @@ def test_install_ps1_preserves_unowned_desktop_shortcut(
 ) -> None:
     powershell_harness.add_uv(UV_MINIMUM)
     desktop_shortcut = (
-        Path(powershell_harness.env["USERPROFILE"]) / "Desktop" / "Free Claude Code.lnk"
+        Path(powershell_harness.env["USERPROFILE"]) / "Desktop" / "Relay Code.lnk"
     )
     unrelated_target = powershell_harness.root / "unrelated.cmd"
     unrelated_target.write_text("@echo off\n", encoding="utf-8")
@@ -4367,9 +4357,9 @@ def test_install_ps1_preserves_unowned_desktop_shortcut(
     )
 
     assert result.returncode == 0, result.stderr
-    assert "not managed by Free Claude Code" in result.stdout
+    assert "not managed by Relay Code" in result.stdout
     assert desktop_shortcut.read_bytes() == original_shortcut
-    assert "Open the Free Claude Code desktop shortcut" not in result.stdout
+    assert "Open the Relay Code desktop shortcut" not in result.stdout
     assert "start the proxy with: fcc-server" in result.stdout
 
 
@@ -4397,8 +4387,7 @@ def test_install_ps1_preserves_valid_existing_tools(
     ]
     assert download_calls == [
         f"download:{METADATA_URL}",
-        "download:https://raw.githubusercontent.com/Alishahryar1/"
-        "free-claude-code/main/scripts/install-muse.ps1",
+        "download:https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/install-muse.ps1",
     ]
     assert "muse-install:external" in powershell_harness.calls()
     assert "leaving it unchanged" in result.stdout
@@ -4672,7 +4661,7 @@ def test_install_ps1_stops_without_success_on_each_failure(
         assert "Installer scenario completed." not in result.stdout
 
     assert result.returncode != 0
-    assert "Free Claude Code is installed and verified." not in result.stdout
+    assert "Relay Code is installed and verified." not in result.stdout
     calls = powershell_harness.calls()
     if failure == "path-update":
         failure_index = calls.index("uv:tool update-shell")
@@ -4711,7 +4700,7 @@ def test_install_ps1_dry_run_never_executes_commands(
     assert result.returncode == 0, result.stderr
     assert powershell_harness.calls() == []
     assert "Dry run complete. No changes were made." in result.stdout
-    assert "Free Claude Code is installed and verified." not in result.stdout
+    assert "Relay Code is installed and verified." not in result.stdout
 
 
 def test_install_ps1_rejects_broken_existing_client_without_replacing_it(
@@ -4748,11 +4737,11 @@ def test_install_ps1_rejects_unparseable_existing_uv(
 @pytest.mark.parametrize(
     ("args", "package"),
     [
-        ((), "free-claude-code"),
-        (("-VoiceLocal",), "free-claude-code[voice_local]"),
+        ((), "relay-code"),
+        (("-VoiceLocal",), "relay-code[voice_local]"),
         (
             ("-VoiceLocal", "-TorchBackend", "cu130"),
-            "free-claude-code[voice_local]",
+            "relay-code[voice_local]",
         ),
     ],
 )
@@ -4770,7 +4759,7 @@ def test_install_ps1_voice_flags_only_change_fcc_spec(
     install_calls = [
         call
         for call in powershell_harness.calls()
-        if "tool install" in call and "--refresh-package free-claude-code" in call
+        if "tool install" in call and "--refresh-package relay-code" in call
     ]
     assert len(install_calls) == 1
     assert install_calls[0].endswith(f"{package}=={RELEASE_VERSION}")
@@ -4834,8 +4823,7 @@ def test_install_ps1_rechecks_for_fcc_process_before_tool_replacement(
     assert result.returncode != 0
     assert "fcc-server (PID 4242)" in result.stderr
     assert not any(
-        "--refresh-package free-claude-code" in call
-        for call in powershell_harness.calls()
+        "--refresh-package relay-code" in call for call in powershell_harness.calls()
     )
 
 
@@ -4862,7 +4850,7 @@ def test_installers_use_native_clients_and_single_python_selection() -> None:
         assert "git+" not in text
         assert "git --version" not in text
         assert (
-            "https://github.com/Alishahryar1/free-claude-code/archive/refs/heads/main.zip"
+            "https://github.com/your-github-user/relay-code/archive/refs/heads/main.zip"
             not in text
         )
         assert "--refresh-package" in text
@@ -4877,7 +4865,7 @@ def test_installers_use_native_clients_and_single_python_selection() -> None:
     assert "https://x.ai/cli/install.ps1" in powershell
     assert "https://dev.meta.ai/install.sh" in shell
     assert (
-        "https://raw.githubusercontent.com/Alishahryar1/free-claude-code/"
+        "https://raw.githubusercontent.com/your-github-user/relay-code/"
         "main/scripts/install-muse.ps1"
     ) in powershell
 
@@ -5002,7 +4990,7 @@ def test_install_ps1_installs_then_updates_only_selected_agent(
     assert [call for call in update_calls if call.startswith("download:")] == [
         f"download:{METADATA_URL}"
     ]
-    assert any("--refresh-package free-claude-code" in call for call in update_calls)
+    assert any("--refresh-package relay-code" in call for call in update_calls)
 
 
 @pytest.mark.parametrize("powershell", _powershells())
@@ -6119,8 +6107,8 @@ def _assert_installer_recovers_after_verification_failure(
 
     assert failed.returncode != 0
     assert not any(call.startswith("rtk:init") for call in harness.calls())
-    assert not (home / "Desktop" / "Free Claude Code.lnk").exists()
-    assert "Free Claude Code is installed and verified." not in failed.stdout
+    assert not (home / "Desktop" / "Relay Code.lnk").exists()
+    assert "Relay Code is installed and verified." not in failed.stdout
     assert re.search(r"completed.*FCC package", failed.stdout, re.IGNORECASE)
     assert re.search(r"failed.*FCC verification", failed.stdout, re.IGNORECASE)
     assert re.search(r"not attempted.*RTK", failed.stdout, re.IGNORECASE)
@@ -6138,7 +6126,7 @@ def _assert_installer_recovers_after_verification_failure(
     recovered = harness.run(*options)
 
     assert recovered.returncode == 0, recovered.stderr
-    assert "Free Claude Code is installed and verified." in recovered.stdout
+    assert "Relay Code is installed and verified." in recovered.stdout
     retry_calls = harness.calls()[calls_before_retry:]
     assert "claude-install" not in retry_calls
     assert "codex-install:1" not in retry_calls
@@ -6330,7 +6318,7 @@ def test_install_ps1_preview_creates_no_log_or_probe(
     assert powershell_harness.calls() == []
     assert not (Path(powershell_harness.env["USERPROFILE"]) / ".fcc/logs").exists()
     if option == "-DryRun":
-        assert "free-claude-code==<selected-release>" in result.stdout
+        assert "relay-code==<selected-release>" in result.stdout
 
 
 @pytest.mark.parametrize("option", ["--help", "--dry-run"])
@@ -6344,7 +6332,7 @@ def test_install_sh_preview_creates_no_log_or_probe(
     assert posix_harness.calls() == []
     assert not (Path(posix_harness.env["HOME"]) / ".fcc/logs").exists()
     if option == "--dry-run":
-        assert "free-claude-code==<selected-release>" in result.stdout
+        assert "relay-code==<selected-release>" in result.stdout
 
 
 def _assert_pi_supplies_selected_agent_toolchain(
@@ -6424,7 +6412,7 @@ def test_install_sh_piped_failure_retries_downloaded_installer(
         line for line in result.stdout.splitlines() if line.startswith("Retry:")
     )
     assert (
-        f"https://raw.githubusercontent.com/Alishahryar1/free-claude-code/v{RELEASE_VERSION}/scripts/install.sh"
+        f"https://raw.githubusercontent.com/your-github-user/relay-code/v{RELEASE_VERSION}/scripts/install.sh"
         in retry
     )
     assert f"| FCC_INSTALL_VERSION='{RELEASE_VERSION}' sh -s --" in retry
@@ -6484,7 +6472,7 @@ def _assert_installer_keeps_launch_instructions_after_rtk_failure(
         "-RtkHeadroom" if windows else "--rtk-headroom", fail_step="rtk-init-claude"
     )
     assert result.returncode != 0
-    assert "Free Claude Code is installed and verified." in result.stdout
+    assert "Relay Code is installed and verified." in result.stdout
     assert "Run Claude Code with: fcc-claude" in result.stdout
     assert "Failed: RTK configuration" in result.stdout
     assert "Retry:" in result.stdout

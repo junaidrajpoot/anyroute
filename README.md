@@ -2,12 +2,12 @@
 
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: light)" srcset="assets/free-claude-code-wordmark-light.svg">
-    <img src="assets/free-claude-code-wordmark-dark.svg" alt="Free Claude Code" width="610">
+    <source media="(prefers-color-scheme: light)" srcset="assets/relay-code-wordmark-light.svg">
+    <img src="assets/relay-code-wordmark-dark.svg" alt="Relay Code" width="610">
   </picture>
 </h1>
 
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-2e7d32.svg?style=for-the-badge)](https://github.com/Alishahryar1/free-claude-code/blob/main/LICENSE)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-2e7d32.svg?style=for-the-badge)](https://github.com/your-github-user/relay-code/blob/main/LICENSE)
 [![Python 3.14](https://img.shields.io/badge/python-3.14-3776ab.svg?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/downloads/)
 [![Package Manager: uv](assets/package-manager-uv.svg)](https://github.com/astral-sh/uv)
 [![Testing: Pytest](https://img.shields.io/badge/Testing-Pytest-ad1457.svg?style=for-the-badge)](https://github.com/pytest-dev/pytest)
@@ -22,6 +22,10 @@
 <p align="center">
   <em>Independent open-source project. Not affiliated with or endorsed by Anthropic. Claude and Claude Code are trademarks of Anthropic.</em>
 </p>
+
+<!-- rebrand:attribution:start -->
+> **Relay Code** is an independently maintained fork of [free-claude-code](https://github.com/Alishahryar1/free-claude-code) by Ali Khokhar and contributors, licensed under the GNU AGPL v3. It adds cross-provider fallback fixes and extra providers. See [LICENSE](LICENSE); the source of every release is available in this repository.
+<!-- rebrand:attribution:end -->
 
 ## Features
 
@@ -46,7 +50,7 @@
 Free-tier availability and limits are controlled by each provider and may change.
 
 <div align="center">
-  <img src="assets/pic.png" alt="Claude Code running with Free Claude Code" width="700">
+  <img src="assets/pic.png" alt="Claude Code running with Relay Code" width="700">
   <p><em>Claude Code running with FCC.</em></p>
 </div>
 
@@ -64,13 +68,13 @@ Free-tier availability and limits are controlled by each provider and may change
 macOS/Linux:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/Alishahryar1/free-claude-code/main/scripts/install.sh" | sh
+curl -fsSL "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/install.sh" | sh
 ```
 
 Windows PowerShell:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/Alishahryar1/free-claude-code/main/scripts/install.ps1")))
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/install.ps1")))
 ```
 
 When prompted, choose at least one coding agent and optionally enable [RTK](https://github.com/rtk-ai/rtk) + [Headroom](https://github.com/headroomlabs-ai/headroom) token optimization for supported agents.
@@ -79,11 +83,11 @@ When prompted, choose at least one coding agent and optionally enable [RTK](http
 
 #### Windows
 
-Open **Free Claude Code** from your desktop or Start menu.
+Open **Relay Code** from your desktop or Start menu.
 
 #### macOS
 
-Open **Free Claude Code** from your desktop or Applications folder.
+Open **Relay Code** from your desktop or Applications folder.
 
 #### Linux
 
@@ -111,7 +115,7 @@ To protect the local proxy with a bearer token, enable **Proxy Authentication**
 in Admin.
 
 <div align="center">
-  <img src="assets/admin-page.png" alt="Free Claude Code Admin UI" width="700">
+  <img src="assets/admin-page.png" alt="Relay Code Admin UI" width="700">
 </div>
 
 ### 4. Run Your Coding Agent
@@ -522,13 +526,13 @@ macOS/Linux:
 Local Whisper on CPU or CUDA:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/Alishahryar1/free-claude-code/main/scripts/install.sh" | sh -s -- --voice-local
+curl -fsSL "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/install.sh" | sh -s -- --voice-local
 ```
 
 Local Whisper with CUDA 13.0:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/Alishahryar1/free-claude-code/main/scripts/install.sh" | sh -s -- --voice-local --torch-backend cu130
+curl -fsSL "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/install.sh" | sh -s -- --voice-local --torch-backend cu130
 ```
 
 Windows PowerShell:
@@ -536,13 +540,13 @@ Windows PowerShell:
 Local Whisper on CPU or CUDA:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/Alishahryar1/free-claude-code/main/scripts/install.ps1"))) -VoiceLocal
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/install.ps1"))) -VoiceLocal
 ```
 
 Local Whisper with CUDA 13.0:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/Alishahryar1/free-claude-code/main/scripts/install.ps1"))) -VoiceLocal -TorchBackend cu130
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/install.ps1"))) -VoiceLocal -TorchBackend cu130
 ```
 
 After installing local support, restart `fcc-server`. In **Admin UI → Messaging → Voice**, enable voice notes, select `cpu` or `cuda`, and choose the Whisper model. Local gated models need `HUGGINGFACE_API_KEY`.
@@ -574,13 +578,13 @@ For local voice support, include `--voice-local` (macOS/Linux) or `-VoiceLocal` 
 To install or update only Muse Code:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/Alishahryar1/free-claude-code/main/scripts/install-muse.ps1")))
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/install-muse.ps1")))
 ```
 
 To remove the Muse Code copy installed by FCC, keeping its data:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/Alishahryar1/free-claude-code/main/scripts/uninstall-muse.ps1")))
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/uninstall-muse.ps1")))
 ```
 
 Uninstalling FCC leaves Muse Code installed.
@@ -591,7 +595,7 @@ Stop every running FCC command and quit connected desktop/editor apps before uni
 
 **Removes**
 
-- Free Claude Code, including its desktop launcher and commands
+- Relay Code, including its desktop launcher and commands
 - `~/.fcc/`
 
 **Keeps**
@@ -602,13 +606,13 @@ Stop every running FCC command and quit connected desktop/editor apps before uni
 macOS/Linux:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/Alishahryar1/free-claude-code/main/scripts/uninstall.sh" | sh
+curl -fsSL "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/uninstall.sh" | sh
 ```
 
 Windows PowerShell:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/Alishahryar1/free-claude-code/main/scripts/uninstall.ps1")))
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/uninstall.ps1")))
 ```
 
 ## Project Links
@@ -619,7 +623,7 @@ For a problem after installation, run the command below and paste its output int
 fcc-doctor
 ```
 
-- [Report bugs or request features](https://github.com/Alishahryar1/free-claude-code/issues)
+- [Report bugs or request features](https://github.com/your-github-user/relay-code/issues)
 - [Contributing guide](CONTRIBUTING.md)
 
 ## Maintainers

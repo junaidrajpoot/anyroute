@@ -250,7 +250,7 @@ def test_opencode_cli_prompt_e2e(smoke_config: SmokeConfig, tmp_path: Path) -> N
             "--format",
             "json",
             "--model",
-            f"free-claude-code/{provider_model.full_model}",
+            f"relay-code/{provider_model.full_model}",
             "--auto",
             "Use the file-reading tool to read fcc-smoke-marker.txt. "
             "Reply with exactly its contents. Do not modify any files.",
@@ -713,7 +713,7 @@ def test_dsh_cli_tools_and_resume_e2e(
                     {
                         "id": "agent-default-model",
                         "config": {
-                            "provider": "free-claude-code",
+                            "provider": "relay-code",
                             "model": full_model,
                             "reasoningEffort": "high",
                         },
@@ -1259,7 +1259,7 @@ def test_claude_cli_web_search_e2e(smoke_config: SmokeConfig, tmp_path: Path) ->
                         "role": "user",
                         "content": (
                             "You must use the available web search tool to find the "
-                            "Free Claude Code GitHub repository."
+                            "Relay Code GitHub repository."
                         ),
                     }
                 ],
@@ -1279,7 +1279,7 @@ def test_claude_cli_web_search_e2e(smoke_config: SmokeConfig, tmp_path: Path) ->
             cwd=tmp_path,
             bare=False,
             prompt=(
-                "Use WebSearch exactly once to find the Free Claude Code GitHub "
+                "Use WebSearch exactly once to find the Relay Code GitHub "
                 "repository. Then reply with FCC_SMOKE_WEB_SEARCH and one source URL."
             ),
             tools="WebSearch",

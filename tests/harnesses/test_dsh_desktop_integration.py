@@ -16,7 +16,7 @@ from tests.wire_payload import object_array, object_payload
 
 URL = "http://127.0.0.1:8182"
 TOKEN = "desktop-test-token"
-ROUTE = "free-claude-code"
+ROUTE = "relay-code"
 REF = desktop.DSH_DESKTOP_API_KEY
 
 

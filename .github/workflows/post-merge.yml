@@ -78,7 +78,7 @@ jobs:
           key: ${{ steps.environment.outputs.dependencies-key }}
 
   publish:
-    name: Publish to PyPI
+    name: Publish release
     if: github.ref == 'refs/heads/main'
     runs-on: macos-latest
     timeout-minutes: 15
@@ -106,6 +106,9 @@ jobs:
           RELEASE_REPOSITORY: ${{ github.repository }}
           RELEASE_COMMIT: ${{ inputs.release_commit || github.sha }}
           CI_PYTHON: ${{ steps.environment.outputs.python-version }}
+          # Set the repository variable PUBLISH_TO_PYPI=1 after configuring
+          # PyPI trusted publishing; releases otherwise ship on GitHub only.
+          PUBLISH_TO_PYPI: ${{ vars.PUBLISH_TO_PYPI || '0' }}
         run: |
           uv run --no-project --python "$CI_PYTHON" python -m scripts.publish_release \
             --repository "$RELEASE_REPOSITORY" --commit "$RELEASE_COMMIT"

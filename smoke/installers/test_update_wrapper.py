@@ -14,8 +14,8 @@ from typing import override
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-RAW_URL = "https://raw.githubusercontent.com/Alishahryar1/free-claude-code"
-RELEASES_URL = "https://github.com/Alishahryar1/free-claude-code/releases"
+RAW_URL = "https://raw.githubusercontent.com/your-github-user/relay-code"
+RELEASES_URL = "https://github.com/your-github-user/relay-code/releases"
 SCRIPTS = ("fcc-update", "fcc-update.cmd")
 INSTALLED = "1.0.0"
 LATEST = {"current": INSTALLED, "newer-installed": "0.9.0"}
@@ -70,12 +70,12 @@ def installer_server(body: str, status: int, latest: str):
 
 
 def fixture_wheel(area: Path, url: str):
-    wheel = area / f"free_claude_code-{INSTALLED}-py3-none-any.whl"
-    dist = f"free_claude_code-{INSTALLED}"
+    wheel = area / f"relay_code-{INSTALLED}-py3-none-any.whl"
+    dist = f"relay_code-{INSTALLED}"
     with zipfile.ZipFile(wheel, "w") as archive:
         archive.writestr(
             f"{dist}.dist-info/METADATA",
-            f"Metadata-Version: 2.1\nName: free-claude-code\nVersion: {INSTALLED}\n",
+            f"Metadata-Version: 2.1\nName: relay-code\nVersion: {INSTALLED}\n",
         )
         archive.writestr(
             f"{dist}.dist-info/WHEEL",
@@ -244,7 +244,7 @@ printf 'exit 99\\n' > "$FCC_TEST_LAUNCHER"
                 assert "installer:" not in result.stdout
                 assert "marker:" not in result.stdout
         result = subprocess.run(
-            [uv, "tool", "uninstall", "free-claude-code"],
+            [uv, "tool", "uninstall", "relay-code"],
             env=env,
             capture_output=True,
             timeout=30,

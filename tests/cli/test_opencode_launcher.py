@@ -59,7 +59,7 @@ def test_opencode_config_uses_native_responses_and_model_budgets() -> None:
 
     provider = config.file["providers"]
     assert isinstance(provider, dict)
-    fcc = provider["free-claude-code"]
+    fcc = provider["relay-code"]
     assert isinstance(fcc, dict)
     assert fcc["package"] == "@opencode/ai/providers/openai/responses"
     assert fcc["settings"] == {
@@ -96,8 +96,8 @@ def test_opencode_config_uses_native_responses_and_model_budgets() -> None:
     assert config.overlay == {
         "compaction": {"buffer": 16384},
         "providers": {
-            "free-claude-code": {
-                "name": "Free Claude Code",
+            "relay-code": {
+                "name": "Relay Code",
                 "package": "@opencode/ai/providers/openai/responses",
                 "settings": {
                     "baseURL": "http://127.0.0.1:9191/v1",
@@ -113,13 +113,13 @@ def test_opencode_config_uses_native_responses_and_model_budgets() -> None:
                 {"action": "provider.use", "resource": "*", "effect": "deny"},
                 {
                     "action": "provider.use",
-                    "resource": "free-claude-code",
+                    "resource": "relay-code",
                     "effect": "allow",
                 },
             ]
         },
-        "model": "free-claude-code/nvidia_nim/vendor/model",
-        "agents": {"title": {"model": "free-claude-code/nvidia_nim/vendor/model"}},
+        "model": "relay-code/nvidia_nim/vendor/model",
+        "agents": {"title": {"model": "relay-code/nvidia_nim/vendor/model"}},
     }
     serialized = json.dumps(config.file | config.overlay)
     assert "proxy-token" not in serialized
@@ -160,7 +160,7 @@ def test_opencode_context_reserves_fit_small_models(
     )
     provider = config.file["providers"]
     assert isinstance(provider, dict)
-    fcc = provider["free-claude-code"]
+    fcc = provider["relay-code"]
     assert isinstance(fcc, dict)
     models = fcc["models"]
     assert isinstance(models, dict)
@@ -189,7 +189,7 @@ def test_opencode_child_receives_private_catalog_and_overlay(
     def inspect(command: object, env: Mapping[str, str]):
         config = decode_object(Path(env["OPENCODE_CONFIG"]).read_text())
         overlay = decode_object(env["OPENCODE_CONFIG_CONTENT"])
-        provider = object_payload(config["providers"])["free-claude-code"]
+        provider = object_payload(config["providers"])["relay-code"]
         assert (
             object_payload(object_payload(provider)["settings"])["baseURL"]
             == "http://127.0.0.1:8182/v1"
@@ -198,9 +198,9 @@ def test_opencode_child_receives_private_catalog_and_overlay(
             assert object_payload(object_payload(provider)["settings"])[key] is False
             assert (
                 object_payload(
-                    object_payload(
-                        object_payload(overlay["providers"])["free-claude-code"]
-                    )["settings"]
+                    object_payload(object_payload(overlay["providers"])["relay-code"])[
+                        "settings"
+                    ]
                 )[key]
                 is False
             )
@@ -211,7 +211,7 @@ def test_opencode_child_receives_private_catalog_and_overlay(
             object_array(object_payload(overlay["experimental"])["policies"])[-1][
                 "resource"
             ]
-            == "free-claude-code"
+            == "relay-code"
         )
         assert env["FCC_OPENCODE_API_KEY"] == "launcher-test-token"
 

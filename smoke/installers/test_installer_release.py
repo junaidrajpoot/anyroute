@@ -12,8 +12,8 @@ from typing import Protocol, override
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-REPOSITORY = "https://github.com/Alishahryar1/free-claude-code"
-RAW = "https://raw.githubusercontent.com/Alishahryar1/free-claude-code"
+REPOSITORY = "https://github.com/your-github-user/relay-code"
+RAW = "https://raw.githubusercontent.com/your-github-user/relay-code"
 
 
 @contextlib.contextmanager

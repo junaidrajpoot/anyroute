@@ -3,10 +3,12 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 from typing import Literal, NotRequired, Protocol, TypedDict, cast, overload
 
@@ -51,7 +53,11 @@ def command(args: list[str], *, cwd: Path | None = None) -> str:
 
 
 def distribution_names(version: str) -> tuple[str, str]:
-    stem = f"free_claude_code-{version}"
+    project: dict[str, object] = tomllib.loads(
+        (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text("utf-8")
+    )["project"]
+    name = str(project["name"])
+    stem = f"{re.sub(r'[-_.]+', '_', name).lower()}-{version}"
     return f"{stem}-py3-none-any.whl", f"{stem}.tar.gz"
 
 
@@ -189,15 +195,18 @@ class Publisher:
                 if command(["git", "status", "--porcelain"], cwd=source).strip():
                     raise ValueError("Release source must be clean")
                 self.stage(tag, release["id"], version, source, dist)
-                command(
-                    [
-                        "uv",
-                        "publish",
-                        "--trusted-publishing",
-                        "always",
-                        *(str(dist / name) for name in distribution_names(version)),
-                    ]
-                )
+                # Installers use the GitHub release wheel; the release workflow
+                # sets PUBLISH_TO_PYPI=0 unless the repository opts in.
+                if os.environ.get("PUBLISH_TO_PYPI", "1") == "1":
+                    command(
+                        [
+                            "uv",
+                            "publish",
+                            "--trusted-publishing",
+                            "always",
+                            *(str(dist / name) for name in distribution_names(version)),
+                        ]
+                    )
                 self.gh("edit", tag, "--draft=false", "--latest", "--verify-tag")
             finally:
                 if not source.is_relative_to(root):

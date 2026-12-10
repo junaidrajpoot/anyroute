@@ -16,8 +16,8 @@ from packaging.specifiers import SpecifierSet
 
 from free_claude_code.cli.desktop_assets import export_app_icon
 
-BUNDLE_ID = "io.github.alishahryar1.free-claude-code"
-OWNER_FILE = ".free-claude-code-owner"
+BUNDLE_ID = "io.github.your-github-user.relay-code"
+OWNER_FILE = ".relay-code-owner"
 
 
 def runtime_settings() -> tuple[dict[str, str], str]:
@@ -31,11 +31,9 @@ def runtime_settings() -> tuple[dict[str, str], str]:
             "The desktop app requires a GIL-enabled CPython release build."
         )
     version = platform.python_version()
-    requirement = metadata("free-claude-code")["Requires-Python"]
+    requirement = metadata("relay-code")["Requires-Python"]
     if not requirement or version not in SpecifierSet(requirement):
-        raise ValueError(
-            "The installed Python version does not match Free Claude Code."
-        )
+        raise ValueError("The installed Python version does not match Relay Code.")
     architecture = platform.machine()
     if architecture not in {"arm64", "x86_64"}:
         raise ValueError(f"Unsupported macOS Python architecture: {architecture}")
@@ -72,11 +70,9 @@ def install() -> Path:
     if sys.platform != "darwin":
         raise ValueError("Application installation is supported only on macOS.")
     home = Path.home()
-    app = home / "Applications/Free Claude Code.app"
+    app = home / "Applications/Relay Code.app"
     if (app.exists() or app.is_symlink()) and not is_owned(app):
-        raise ValueError(
-            f"An app not managed by Free Claude Code already exists at {app}."
-        )
+        raise ValueError(f"An app not managed by Relay Code already exists at {app}.")
     settings, architecture = runtime_settings()
     template = (
         files("free_claude_code")
@@ -103,11 +99,11 @@ def install() -> Path:
         with (contents / "Info.plist").open("wb") as stream:
             plistlib.dump(
                 {
-                    "CFBundleDisplayName": "Free Claude Code",
+                    "CFBundleDisplayName": "Relay Code",
                     "CFBundleExecutable": "fcc-desktop",
                     "CFBundleIdentifier": BUNDLE_ID,
                     "CFBundleIconFile": "AppIcon",
-                    "CFBundleName": "Free Claude Code",
+                    "CFBundleName": "Relay Code",
                     "CFBundlePackageType": "APPL",
                     "LSMultipleInstancesProhibited": True,
                     "LSUIElement": True,
@@ -136,7 +132,7 @@ def install() -> Path:
             print(
                 f"The previous application is preserved at {backup}.", file=sys.stderr
             )
-    desktop = home / "Desktop/Free Claude Code.app"
+    desktop = home / "Desktop/Relay Code.app"
     desktop.parent.mkdir(parents=True, exist_ok=True)
     if desktop.is_symlink() and desktop.readlink() == app:
         return app

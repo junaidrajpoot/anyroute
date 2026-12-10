@@ -109,9 +109,9 @@ def test_dsh_desktop_native_composition_e2e(
         "fixture-only",
         ModelCatalog((model,), model.wire_slug),
     )
-    assert composed()["providers"] == ["free-claude-code", "native-user-provider"]
+    assert composed()["providers"] == ["relay-code", "native-user-provider"]
     assert composed()["default"] == {
-        "provider": "free-claude-code",
+        "provider": "relay-code",
         "model": "fixture/model",
     }
     rows = dsh_files.read_yaml(path, sequence=True)
@@ -369,7 +369,7 @@ def test_dsh_desktop_live_catalog_credentials_and_restart_e2e(
             "DESKTOP_TOOL_WITNESS" in json.dumps(item["body"]) for item in requests
         )
     saved = (home / "profiles/desktop/cordis.patch.yml").read_text(encoding="utf-8")
-    assert "free-claude-code" not in saved
+    assert "relay-code" not in saved
     assert (
         "ui-settings-account" in saved
     )  # Native onboarding writes survived all FCC edits.

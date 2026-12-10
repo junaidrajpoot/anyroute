@@ -12,7 +12,7 @@ from free_claude_code.core.model_capabilities import ModelInputModality
 
 DSH_API_KEY_ENV = "FCC_DSH_API_KEY"
 DSH_ENV_PREFIX = "FCC_DSH_"
-DSH_PROVIDER_ID = "free-claude-code"
+DSH_PROVIDER_ID = "relay-code"
 
 _MAX_TIMER_DELAY_MS = 2_147_483_647
 _REASONING_EFFORTS: JsonObject = {
@@ -77,7 +77,7 @@ def build_dsh_provider(
         raise ValueError("DeepSeek Harness requires at least one routable FCC model")
 
     return {
-        "displayName": "Free Claude Code",
+        "displayName": "Relay Code",
         "apiKeyEnv": credential_ref,
         "api": "openai-responses",
         "baseURL": proxy_v1_url(proxy_root_url),

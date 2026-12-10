@@ -16,11 +16,12 @@ MUSE_INSTALL_URL="https://dev.meta.ai/install.sh"
 AGY_INSTALL_URL="https://antigravity.google/cli/install.sh"
 MIN_AGY_VERSION="1.5.9"
 RTK_VERSION="0.44.2"
+FCC_WHEEL_STEM="relay_code"
 HEADROOM_PACKAGE="headroom-ai[mcp]==0.40.0"
 RTK_RELEASE_BASE_URL="https://github.com/rtk-ai/rtk/releases/download/v$RTK_VERSION"
 UV_INSTALL_URL="https://astral.sh/uv/install.sh"
 # Include retired entry points so updates reject older FCC processes before replacement.
-FCC_COMMANDS="fcc-desktop fcc-server fcc-claude fcc-codex fcc-pi fcc-opencode fcc-cline fcc-hermes fcc-dsh fcc-grok fcc-muse fcc-aider fcc-agy fcc-doctor fcc-update fcc-init free-claude-code"
+FCC_COMMANDS="fcc-desktop fcc-server fcc-claude fcc-codex fcc-pi fcc-opencode fcc-cline fcc-hermes fcc-dsh fcc-grok fcc-muse fcc-aider fcc-agy fcc-doctor fcc-update fcc-init relay-code"
 
 dry_run=0
 update_only=0
@@ -67,7 +68,7 @@ show_usage() {
     cat <<'USAGE'
 Usage: install.sh [options]
 
-Installs or updates Free Claude Code and lets you choose which coding agents to install or verify.
+Installs or updates Relay Code and lets you choose which coding agents to install or verify.
 
 Options:
   --voice-local            Install local Whisper voice transcription support.
@@ -102,7 +103,7 @@ initialize_install_log() {
     log_timestamp=$(date '+%Y%m%d-%H%M%S' 2>/dev/null) || log_timestamp=unknown
     install_log="${HOME:-}/.fcc/logs/install-$log_timestamp-$$.log"
     if [ -n "${HOME:-}" ] && (umask 077; mkdir -p "$HOME/.fcc/logs" && set -C && : >"$install_log") 2>/dev/null; then
-        write_install_log "Starting Free Claude Code installer"
+        write_install_log "Starting Relay Code installer"
     else
         install_log=""
         install_log_warning=1
@@ -152,7 +153,7 @@ print_installer_retry() {
     else
         installer_ref=main
         [ -z "$fcc_install_version" ] || installer_ref="v$fcc_install_version"
-        printf "curl -fsSL 'https://raw.githubusercontent.com/Alishahryar1/free-claude-code/%s/scripts/install.sh' | " "$installer_ref"
+        printf "curl -fsSL 'https://raw.githubusercontent.com/your-github-user/relay-code/%s/scripts/install.sh' | " "$installer_ref"
         if [ -n "$fcc_install_version" ]; then
             printf 'FCC_INSTALL_VERSION='
             shell_quote "$fcc_install_version"
@@ -528,7 +529,7 @@ assert_no_fcc_processes_running() {
     done
 
     if [ -n "$running" ]; then
-        fail "Free Claude Code is still running ($running). Stop those processes, then rerun the installer."
+        fail "Relay Code is still running ($running). Stop those processes, then rerun the installer."
     fi
 }
 
@@ -1634,23 +1635,23 @@ validate_args() {
 }
 
 package_spec() {
+    # This fork is not on PyPI: install the release tag straight from GitHub.
     if [ "$voice_local" -eq 1 ]; then
-        printf '%s' 'free-claude-code[voice_local]'
+        printf '%s' 'relay-code[voice_local]'
     else
-        printf '%s' 'free-claude-code'
+        printf '%s' 'relay-code'
     fi
-    if [ -n "$fcc_install_version" ]; then
-        printf '==%s' "$fcc_install_version"
-    elif [ "$dry_run" -eq 1 ]; then
-        printf '%s' '==<selected-release>'
-    fi
+    # The wheel attached to the GitHub release includes the macOS launcher.
+    version=${fcc_install_version:-<selected-release>}
+    printf ' @ https://github.com/your-github-user/relay-code/releases/download/v%s/%s-%s-py3-none-any.whl' \
+        "$version" "$FCC_WHEEL_STEM" "$version"
 }
 
 install_free_claude_code() {
     assert_no_fcc_processes_running
     spec=$(package_spec)
 
-    set -- uv tool install --refresh-package free-claude-code
+    set -- uv tool install --refresh-package relay-code
     if [ "$(uname -s)" = "Darwin" ]; then
         # Keep interpreter discovery outside the caller's project. uv can select
         # an installed +gil build but needs the plain version to download it.
@@ -1683,7 +1684,7 @@ configure_and_verify_free_claude_code() {
     start_install_step "FCC verification"
 
     for command_name in fcc-desktop fcc-server fcc-claude fcc-codex fcc-pi fcc-opencode fcc-cline fcc-hermes fcc-dsh fcc-grok fcc-muse fcc-aider fcc-agy fcc-doctor fcc-update; do
-        [ -x "$tool_bin/$command_name" ] || fail "Free Claude Code installation did not create $tool_bin/$command_name."
+        [ -x "$tool_bin/$command_name" ] || fail "Relay Code installation did not create $tool_bin/$command_name."
     done
 
     run "$tool_bin/fcc-server" --version
@@ -1706,10 +1707,10 @@ install_macos_desktop_app() {
 
 show_installer_next_steps() {
     if [ "$desktop_ready" -eq 1 ]; then
-        printf '\nFree Claude Code is installed and verified. Open Free Claude Code from Applications or the desktop to run it in the background.\n'
+        printf '\nRelay Code is installed and verified. Open Relay Code from Applications or the desktop to run it in the background.\n'
         printf 'For terminal use, start the proxy with: fcc-server\n'
     else
-        printf '\nFree Claude Code is installed and verified. Start the proxy with: fcc-server\n'
+        printf '\nRelay Code is installed and verified. Start the proxy with: fcc-server\n'
     fi
     if [ "$install_claude" -eq 1 ]; then
         printf 'Run Claude Code with: fcc-claude\n'
@@ -1753,7 +1754,7 @@ installed_fcc_version() {
         command -v uv >/dev/null 2>&1 || exit 1
         uv tool list 2>/dev/null
     ) || return 1
-    version=$(printf '%s\n' "$listing" | awk '$1 == "free-claude-code" && $2 ~ /^v/ { print substr($2, 2); exit }')
+    version=$(printf '%s\n' "$listing" | awk '$1 == "relay-code" && $2 ~ /^v/ { print substr($2, 2); exit }')
     [ -n "$version" ] || return 1
     printf '%s\n' "$version"
 }
@@ -1798,7 +1799,7 @@ fcc_update_is_needed() {
 }
 
 dispatch_release() {
-    release_base="https://github.com/Alishahryar1/free-claude-code/releases"
+    release_base="https://github.com/your-github-user/relay-code/releases"
     if [ -z "$fcc_install_version" ]; then
         selected_url=$(curl -fsSL --max-time 10 --max-redirs 5 -o /dev/null -w '%{url_effective}' "$release_base/latest") ||
             fail "Could not resolve the latest completed FCC release."
@@ -1808,7 +1809,7 @@ dispatch_release() {
         esac
         validate_args
     fi
-    if ! selected_installer=$(curl -fsSL --max-time 10 --max-redirs 5 "https://raw.githubusercontent.com/Alishahryar1/free-claude-code/v$fcc_install_version/scripts/install.sh") ||
+    if ! selected_installer=$(curl -fsSL --max-time 10 --max-redirs 5 "https://raw.githubusercontent.com/your-github-user/relay-code/v$fcc_install_version/scripts/install.sh") ||
         [ -z "$selected_installer" ] || ! sh -n -c "$selected_installer"; then
         print_installer_retry >&2
         fail "Could not load the installer for FCC $fcc_install_version."
@@ -1855,7 +1856,7 @@ parse_toolchain_requirements() {
 }
 
 load_toolchain() {
-    metadata_url="https://raw.githubusercontent.com/Alishahryar1/free-claude-code/v$fcc_install_version/pyproject.toml"
+    metadata_url="https://raw.githubusercontent.com/your-github-user/relay-code/v$fcc_install_version/pyproject.toml"
     if ! toolchain_text=$(curl -fsSL --max-time 10 --max-redirs 5 "$metadata_url"); then
         print_installer_retry >&2
         fail "Could not fetch toolchain requirements for FCC $fcc_install_version."
@@ -1894,7 +1895,7 @@ fi
 if ! command -v hermes >/dev/null 2>&1 && ! hermes_platform_is_supported; then
     install_hermes=0
 fi
-step "Checking for running Free Claude Code processes"
+step "Checking for running Relay Code processes"
 assert_no_fcc_processes_running
 
 if ! installer_is_interactive && ! command -v dsh >/dev/null 2>&1; then
@@ -1923,7 +1924,7 @@ pending_steps=$(
     [ "$install_aider" -eq 0 ] || printf 'Aider\n'
     [ "$install_agy" -eq 0 ] || printf 'Antigravity CLI\n'
 )
-printf '\nInstallation plan:\n  Install or update Free Claude Code.\n  Verify or install: '
+printf '\nInstallation plan:\n  Install or update Relay Code.\n  Verify or install: '
 printf '%s\n' "$pending_steps" | while IFS= read -r agent; do
     printf '%s%s' "${separator:-}" "$agent"
     separator=', '
@@ -1973,13 +1974,13 @@ ensure_uv
 
 ensure_selected_coding_agents
 
-start_install_step "FCC package" "Installing or updating Free Claude Code"
+start_install_step "FCC package" "Installing or updating Relay Code"
 install_free_claude_code
 
 configure_and_verify_free_claude_code
 
 if [ "$(uname -s)" = "Darwin" ]; then
-    start_install_step "Desktop integration" "Installing the Free Claude Code desktop launcher"
+    start_install_step "Desktop integration" "Installing the Relay Code desktop launcher"
     install_macos_desktop_app
     desktop_ready=1
 fi
