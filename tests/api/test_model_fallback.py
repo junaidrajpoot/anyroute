@@ -226,3 +226,31 @@ def test_nonstreaming_partial_failure_discards_draft_before_fallback() -> None:
     assert response.status_code == 200
     assert partial_text not in response.text
     assert fallback.stream_models == ["fallback-model"]
+
+
+@pytest.mark.parametrize(
+    ("path", "payload"),
+    (
+        ("/v1/messages", messages_payload(stream=True)),
+        ("/v1/responses", responses_payload()),
+    ),
+)
+def test_primary_request_rejection_opens_fallback(
+    path: str,
+    payload: JsonObject,
+) -> None:
+    """A primary that cannot represent the history hands the job on."""
+    primary = ControlledFallbackProvider(
+        validation_error=InvalidRequestError(
+            "Native Gemini cannot represent this history"
+        )
+    )
+    fallback = ControlledFallbackProvider(text="FALLBACK_AFTER_REJECTION_OK")
+
+    with fallback_client(primary, fallback) as client:
+        response = client.post(path, json=payload)
+
+    assert response.status_code == 200, response.text
+    assert "FALLBACK_AFTER_REJECTION_OK" in response.text
+    assert "cannot represent" not in response.text
+    assert len(fallback.stream_models) == 1
