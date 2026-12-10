@@ -695,6 +695,15 @@ OPENAI_CHAT_PROFILES: dict[str, OpenAIChatProfile] = {
             context_window_tokens_path=("context_window", "tokens"),
         ),
     ),
+    "ovhcloud": OpenAIChatProfile(
+        _policy(
+            "OVHCLOUD",
+            ReasoningReplayMode.REASONING_CONTENT,
+            default_max_tokens=ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS,
+        ),
+        NO_REASONING,
+        model_listing=OpenAIModelListing(path="/models"),
+    ),
     "lightning": OpenAIChatProfile(
         _policy(
             "LIGHTNING",

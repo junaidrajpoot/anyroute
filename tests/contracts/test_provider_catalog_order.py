@@ -64,6 +64,7 @@ _EXPECTED_PROVIDER_ORDER: tuple[str, ...] = (
     "xkiro",
     "opper",
     "ollama_cloud",
+    "ovhcloud",
     "lmstudio",
     "llamacpp",
     "ollama",
