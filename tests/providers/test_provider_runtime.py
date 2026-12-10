@@ -118,6 +118,7 @@ _BASE_ENV: dict[str, object] = {
     "LLAMACPP_BASE_URL": "http://localhost:8080/v1",
     "OLLAMA_BASE_URL": "http://localhost:11434",
     "OLLAMA_API_KEY": "test_ollama_cloud_key",
+    "OVHCLOUD_API_KEY": "test_ovhcloud_key",
     "POOLSIDE_API_KEY": "test_poolside_key",
     "LLM7_API_KEY": "test_llm7_key",
     "LIGHTNING_API_KEY": "test_lightning_key",
@@ -1125,6 +1126,7 @@ async def test_create_provider_instantiates_each_builtin() -> None:
         "llamacpp": OpenAIChatProvider,
         "ollama": OpenAIChatProvider,
         "ollama_cloud": OpenAIChatProvider,
+        "ovhcloud": OpenAIChatProvider,
         "wafer": OpenAIChatProvider,
         "opencode_zen": OpenCodeProvider,
         "poolside": OpenAIChatProvider,
@@ -1690,3 +1692,13 @@ def test_xkiro_requires_key_despite_public_catalog() -> None:
         build_provider_config(
             PROVIDER_CATALOG["xkiro"], _make_settings(XKIRO_API_KEY=None)
         )
+
+
+def test_ovhcloud_descriptor_targets_openai_compatible_endpoint() -> None:
+    descriptor = PROVIDER_CATALOG["ovhcloud"]
+    assert descriptor.credential_env == "OVHCLOUD_API_KEY"
+    assert (
+        descriptor.default_base_url
+        == "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1"
+    )
+    assert descriptor.proxy_env == "OVHCLOUD_PROXY"

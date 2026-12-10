@@ -97,6 +97,8 @@ ATLASCLOUD_DEFAULT_BASE = "https://api.atlascloud.ai/v1"
 XKIRO_DEFAULT_BASE = "https://api.xkiro.com/v1"
 # Opper OpenAI-compatible Chat Completions gateway.
 OPPER_DEFAULT_BASE = "https://api.opper.ai/v3/compat"
+# OVHcloud AI Endpoints OpenAI-compatible API (free tier, higher limits with a key).
+OVHCLOUD_DEFAULT_BASE = "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1"
 # Agnes AI OpenAI-compatible Chat Completions API.
 AGNES_DEFAULT_BASE = "https://apihub.agnes-ai.com/v1"
 # ZenMux OpenAI-compatible Chat Completions gateway.
@@ -791,6 +793,16 @@ PROVIDER_CATALOG: dict[str, ProviderDescriptor] = {
         credential_url="https://ollama.com/settings/keys",
         default_base_url=OLLAMA_CLOUD_DEFAULT_BASE,
         proxy_env="OLLAMA_CLOUD_PROXY",
+    ),
+    "ovhcloud": ProviderDescriptor(
+        provider_id="ovhcloud",
+        display_name="OVHcloud AI Endpoints",
+        website_url="https://www.ovhcloud.com/en/public-cloud/ai-endpoints/",
+        logo_filename="ovhcloud.svg",
+        credential_env="OVHCLOUD_API_KEY",
+        credential_url="https://www.ovh.com/manager/#/public-cloud/",
+        default_base_url=OVHCLOUD_DEFAULT_BASE,
+        proxy_env="OVHCLOUD_PROXY",
     ),
     "lmstudio": ProviderDescriptor(
         provider_id="lmstudio",
