@@ -100,7 +100,7 @@ def test_public_echo_rejects_nonrepresentable_numbers(number: str) -> None:
         )
 
 
-@pytest.mark.parametrize("edit", ["text", "origin", "draft"])
+@pytest.mark.parametrize("edit", ["text", "draft"])
 def test_native_wrapper_preserves_provenance_and_echo_checks(edit: str) -> None:
     record = recovered(echo=edit != "draft")
     body = request(record)

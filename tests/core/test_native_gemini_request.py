@@ -215,3 +215,51 @@ def test_responses_openai_request_hints_are_omitted() -> None:
     )
     with pytest.raises(GeminiConversionError, match="unsupported_future_field"):
         responses_to_gemini(bad_request)
+
+
+def test_messages_history_written_by_another_provider_converts() -> None:
+    """Switching a job from OpenRouter back to Gemini keeps working."""
+    from free_claude_code.core.anthropic.models import MessagesRequest
+    from free_claude_code.core.gemini.native_request import messages_to_gemini
+
+    request = MessagesRequest.model_validate(
+        {
+            "model": "models/model",
+            "max_tokens": 100,
+            "messages": [
+                {"role": "user", "content": "read it"},
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "thinking",
+                            "thinking": "plan",
+                            "signature": "openrouter-native-signature",
+                        },
+                        {
+                            "type": "tool_use",
+                            "id": "call_1",
+                            "name": "read",
+                            "input": {},
+                            "extra_content": {"google": {"thought_signature": "x"}},
+                        },
+                    ],
+                },
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "call_1",
+                            "content": "ok",
+                        }
+                    ],
+                },
+            ],
+        }
+    )
+    body = messages_to_gemini(request)
+    model_parts = object_array(object_array(body["contents"])[1]["parts"])
+    assert {"text": "plan", "thought": True} in model_parts
+    assert "openrouter-native-signature" not in str(body)
+    assert any("functionCall" in part for part in model_parts)

@@ -99,10 +99,11 @@ def _reasoning(item: Mapping[str, JsonValue]) -> list[JsonObject]:
     carrier = item.get("encrypted_content") or item.get("signature") or item.get("data")
     if carrier:
         if not is_replay(carrier):
-            # Foreign provider native state is never a Google thought signature.
-            raise GeminiConversionError(
-                "Native Gemini cannot replay another provider's protected reasoning"
-            )
+            # Another provider's native state is never a Google thought
+            # signature: keep only what is readable.
+            return [
+                {"text": text, "thought": True} for text, _ in readable_reasoning(item)
+            ]
         record = decode_replay(carrier)
         if not protected_reasoning(record.native):
             return [
@@ -368,10 +369,8 @@ def messages_to_gemini(
             elif kind in ("thinking", "redacted_thinking"):
                 parts.extend(_reasoning(block))
             elif kind == "tool_use":
-                if block.get("extra_content"):
-                    raise GeminiConversionError(
-                        "Saved compatibility tool metadata cannot be replayed on native Gemini; start a fresh conversation"
-                    )
+                # Compatibility metadata (extra_content) belongs to the
+                # connection that produced the call; native Gemini ignores it.
                 call_id, name = str(block["id"]), str(block["name"])
                 calls[call_id] = name
                 parts.append(
@@ -571,10 +570,6 @@ def responses_to_gemini(
         elif kind == "reasoning":
             _append(contents, "model", _reasoning(item))
         elif kind == "function_call":
-            if item.get("extra_content"):
-                raise GeminiConversionError(
-                    "Saved compatibility tool metadata cannot be replayed on native Gemini; start a fresh conversation"
-                )
             if any(
                 not isinstance(item.get(key), str) or not item[key]
                 for key in ("call_id", "name", "arguments")

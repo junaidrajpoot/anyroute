@@ -16,6 +16,9 @@ from .recovery_limits import RECOVERY_RETENTION_BYTES
 
 type HistoryProtocol = Literal["responses", "messages", "chat", "gemini"]
 _PREFIX = "fcc:history:v1:"
+# Google's documented placeholder for a functionCall that has no real signature
+# (for example one another provider produced). Native JSON carries bytes as base64.
+GEMINI_SKIP_SIGNATURE = base64.b64encode(b"skip_thought_signature_validator").decode()
 _ASSOCIATED_PREFIX = "fcc:history:v2:"
 _LEGACY_PREFIX = "fcc:anthropic-reasoning:v1:"
 
@@ -1165,26 +1168,28 @@ def _restore_gemini_parts(
                 except ValueError:
                     decoded = b""
                 if decoded.startswith(b"fcc:gemini-replay:"):
-                    raise HistoryReplayError(
-                        "Saved compatibility signatures require a fresh Gemini turn"
-                    )
+                    # Bound to the old compatibility connection: keep the
+                    # visible content and let Gemini re-sign from here.
+                    part = {
+                        key: value
+                        for key, value in part.items()
+                        if key != "thoughtSignature"
+                    }
+                    if not part:
+                        continue
             echo.append(part)
     if not records:
         return parts, None, ()
     native = [record for record in records if record.origin.protocol == "gemini"]
-    if not native:
-        # A compatibility signature is bound to the old Chat representation.
-        # Google does not document a lossless cross-API signature migration.
-        raise HistoryReplayError(
-            "Saved non-native reasoning cannot be replayed on the native Gemini connection; start a fresh turn"
-        )
+    if not native or (len(native) == 1 and not origin.accepts(native[0].origin)):
+        # The turn was written by another provider, key, endpoint or model (a
+        # fallback or a mid-job switch). Its signature cannot be verified here
+        # and Google documents no cross-connection migration, so replay only
+        # the visible content; unsigned calls get the documented placeholder.
+        return _unsigned_gemini_parts(echo), None, ()
     if len(native) != 1 or len(records) != 1:
         raise HistoryReplayError("Conflicting native Gemini replay records")
     record = native[0]
-    if not origin.accepts(record.origin):
-        raise HistoryReplayError(
-            "Native Gemini state belongs to a different connection"
-        )
     tool_defaults = cast(dict[str, dict[str, Any]], record.tool_defaults or {})
     restored = cast(list[dict[str, Any]], deepcopy(record.native["parts"]))
     continuation = record.continuation
@@ -1247,6 +1252,42 @@ def _restore_gemini_parts(
         carrier_index,
         deepcopy(continuation.context) if continuation else (),
     )
+
+
+def _unsigned_gemini_parts(parts: list[JsonObject]) -> list[dict[str, Any]]:
+    """Return visible parts without signatures this connection cannot verify."""
+    visible: list[dict[str, Any]] = []
+    for part in parts:
+        stripped = {
+            key: deepcopy(value)
+            for key, value in part.items()
+            if key != "thoughtSignature"
+        }
+        if stripped.get("thought") and not stripped.get("text"):
+            continue
+        if stripped:
+            visible.append(stripped)
+    return visible
+
+
+def sign_unsigned_gemini_calls(contents: list[dict[str, Any]]) -> None:
+    """Give each model turn whose calls carry no signature the placeholder.
+
+    Gemini thinking models reject a replayed functionCall without a
+    thoughtSignature. Calls another provider produced never have one.
+    """
+    for content in contents:
+        if content.get("role") != "model":
+            continue
+        parts = content.get("parts")
+        if not isinstance(parts, list) or any(
+            isinstance(part, dict) and part.get("thoughtSignature") for part in parts
+        ):
+            continue
+        for part in parts:
+            if isinstance(part, dict) and "functionCall" in part:
+                part["thoughtSignature"] = GEMINI_SKIP_SIGNATURE
+                break
 
 
 def _prepare_gemini_history(
@@ -1333,4 +1374,5 @@ def _prepare_gemini_history(
         if kept:
             content["parts"] = kept
             projected.append(content)
+    sign_unsigned_gemini_calls(projected)
     body["contents"] = projected
