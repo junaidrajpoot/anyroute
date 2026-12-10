@@ -1,1 +1,1 @@
-"""Free Claude Code package."""
+"""Relay Code package."""

@@ -231,7 +231,7 @@ def test_muse_installer_validates_owner_record(tmp_path: Path, powershell: str) 
         json.dumps(
             {
                 "schema_version": 1,
-                "owner": "free-claude-code-muse-installer",
+                "owner": "relay-code-muse-installer",
                 "release_version": "0.2.1-R1215.1",
                 "artifact_key": "x86_windows",
                 "sha256": "a" * 64,
@@ -246,7 +246,7 @@ def test_muse_installer_validates_owner_record(tmp_path: Path, powershell: str) 
     )
 
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout)["owner"] == "free-claude-code-muse-installer"
+    assert json.loads(result.stdout)["owner"] == "relay-code-muse-installer"
 
 
 @pytest.mark.parametrize("powershell", POWERSHELLS)
@@ -258,7 +258,7 @@ def test_muse_installer_validates_owner_record(tmp_path: Path, powershell: str) 
         json.dumps(
             {
                 "schema_version": 2,
-                "owner": "free-claude-code-muse-installer",
+                "owner": "relay-code-muse-installer",
             }
         ),
     ],
@@ -351,7 +351,7 @@ def _owner_record(
 ) -> dict[str, object]:
     return {
         "schema_version": 1,
-        "owner": "free-claude-code-muse-installer",
+        "owner": "relay-code-muse-installer",
         "release_version": release_version,
         "artifact_key": "x86_windows",
         "sha256": hashlib.sha256(payload).hexdigest(),

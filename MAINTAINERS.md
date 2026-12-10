@@ -1,10 +1,15 @@
 # Maintainers
 
-These people maintain Free Claude Code.
+These people maintain Relay Code.
 
-| Name | GitHub | Role | Maintainer since | Areas of responsibility |
-|---|---|---|---|---|
-| Ali Khokhar | [@Alishahryar1](https://github.com/Alishahryar1) | Lead maintainer (owner) | Project start | Project direction and all areas |
-| FNU Rahul (Rahul Rai) | [@rahul-fnu](https://github.com/rahul-fnu) | Maintainer | November 2026 | Code review, merging pull requests, issue triage, release management |
+| Name | GitHub | Role | Areas of responsibility |
+|---|---|---|---|
+| zahid | [@your-github-user](https://github.com/your-github-user) | Lead maintainer (owner) | Project direction and all areas |
+
+<!-- rebrand:attribution:start -->
+This project is a fork of
+[free-claude-code](https://github.com/Alishahryar1/free-claude-code); its
+original maintainers are credited in that repository.
+<!-- rebrand:attribution:end -->
 
 For how to contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).

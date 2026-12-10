@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping improve Free Claude Code. Keep changes focused, test the behavior you change, and preserve the public Claude Code and Codex workflows.
+Thanks for helping improve Relay Code. Keep changes focused, test the behavior you change, and preserve the public Claude Code and Codex workflows.
 
 ## Before Opening A Pull Request
 
@@ -21,8 +21,8 @@ PRs without changes to those paths must not use a release prefix. Do not edit ve
 Install [uv](https://docs.astral.sh/uv/), then run directly from the checkout. uv automatically installs the Python version required by the project.
 
 ```bash
-git clone https://github.com/Alishahryar1/free-claude-code.git
-cd free-claude-code
+git clone https://github.com/your-github-user/relay-code.git
+cd relay-code
 uv run fcc-server
 ```
 

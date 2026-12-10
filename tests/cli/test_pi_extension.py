@@ -38,10 +38,10 @@ await extension({
 });
 const results = [];
 for (const [provider, session] of [
-    ["free-claude-code", "conversation-a"],
-    ["free-claude-code", "conversation-a"],
-    ["free-claude-code", "conversation-b"],
-    ["free-claude-code", "conversation-a"],
+    ["relay-code", "conversation-a"],
+    ["relay-code", "conversation-a"],
+    ["relay-code", "conversation-b"],
+    ["relay-code", "conversation-a"],
     ["another-provider", "another-session"],
 ]) {
     const headers = { "x-existing": "preserve" };
@@ -134,7 +134,7 @@ def test_pi_sends_selected_effort_without_an_exact_budget_or_native_thinking_mod
 ):
     model = {
         "id": "github_copilot/gpt-5.6-luna",
-        "provider": "free-claude-code",
+        "provider": "relay-code",
         "api": "anthropic-messages",
         "reasoning": True,
     }
@@ -162,7 +162,7 @@ def test_pi_preserves_disabled_thinking_and_requests_outside_its_budget_translat
 ):
     model = {
         "id": "github_copilot/gpt-5.6-luna",
-        "provider": "free-claude-code",
+        "provider": "relay-code",
         "api": "anthropic-messages",
         "reasoning": True,
     }
@@ -224,7 +224,7 @@ async def test_pi_named_effort_reaches_each_copilot_transport(
             {
                 "model": {
                     "id": model_id,
-                    "provider": "free-claude-code",
+                    "provider": "relay-code",
                     "api": "anthropic-messages",
                     "reasoning": True,
                 },

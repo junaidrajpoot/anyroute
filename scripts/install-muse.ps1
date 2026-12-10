@@ -11,7 +11,7 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
 $script:MuseStableChannelUrl = "https://api.meta.ai/muse-code/channels/muse-stable"
-$script:MuseOwner = "free-claude-code-muse-installer"
+$script:MuseOwner = "relay-code-muse-installer"
 $script:MuseOwnerSchemaVersion = 1
 $script:MuseMinimumVersion = [version] "0.2.1"
 

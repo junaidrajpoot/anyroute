@@ -9,7 +9,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$script:MuseOwner = "free-claude-code-muse-installer"
+$script:MuseOwner = "relay-code-muse-installer"
 $script:MuseOwnerSchemaVersion = 1
 
 function Show-MuseUninstallerUsage {

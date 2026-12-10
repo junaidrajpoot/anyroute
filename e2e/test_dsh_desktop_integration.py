@@ -52,7 +52,7 @@ def test_connect_disconnect_preserves_native_settings(
     expect(opener).to_have_text("Disconnect")
     expect(opener).to_have_css("color", "rgb(239, 68, 68)")
     page.screenshot(path=str(tmp_path / "dsh-integrations.png"), full_page=True)
-    assert "free-claude-code" in patch.read_text()
+    assert "relay-code" in patch.read_text()
     page.reload()
     expect(opener).to_have_text("Disconnect")
     opener.click()
@@ -61,7 +61,7 @@ def test_connect_disconnect_preserves_native_settings(
     )
     dialog.get_by_role("button", name="Disconnect", exact=True).click()
     expect(opener).to_have_text("Connect")
-    assert "free-claude-code" not in patch.read_text()
+    assert "relay-code" not in patch.read_text()
     rows: list[JsonObject] = YAML().load(patch.read_text())
     assert rows[0] == {"id": "unrelated", "config": {"keep": "unchanged"}}
     expect(page.locator("#dirtyState")).to_have_text("No changes")

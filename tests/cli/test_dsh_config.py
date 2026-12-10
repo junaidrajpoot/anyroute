@@ -66,11 +66,9 @@ def test_dsh_config_pins_responses_models_retries_and_private_state(
     }
 
     llm = _row_by_id(launch, "llm-pi-ai")
-    provider = object_payload(object_payload(llm["config"])["providers"])[
-        "free-claude-code"
-    ]
+    provider = object_payload(object_payload(llm["config"])["providers"])["relay-code"]
     assert provider == {
-        "displayName": "Free Claude Code",
+        "displayName": "Relay Code",
         "apiKeyEnv": "FCC_DSH_API_KEY",
         "api": "openai-responses",
         "baseURL": "http://127.0.0.1:9191/v1",
@@ -122,7 +120,7 @@ def test_dsh_config_pins_responses_models_retries_and_private_state(
         "id": "agent-default-model",
         "name": "@deepseek-ai/dsh-agent-default-model",
         "config": {
-            "provider": "free-claude-code",
+            "provider": "relay-code",
             "model": "nvidia_nim/vendor/model",
         },
     }

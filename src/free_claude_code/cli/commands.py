@@ -1,4 +1,4 @@
-"""Implementations for installed Free Claude Code commands."""
+"""Implementations for installed Relay Code commands."""
 
 import errno
 import socket

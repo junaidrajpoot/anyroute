@@ -218,7 +218,7 @@ def test_collapsing_leaves_other_or_invalid_reports_untouched(body: str) -> None
         ("0.0.0", "0.0.0"),
         ("1.22.333", "1.22.333"),
         ("The version is 1.22.333", "1.22.333"),
-        ("free-claude-code 4.11.4", "4.11.4"),
+        ("relay-code 4.11.4", "4.11.4"),
         ("v123.45.678", "123.45.678"),
         ("Version 4.6.1.", "4.6.1"),
     ],
@@ -240,8 +240,8 @@ def test_version_pattern_extracts_a_contained_version(
         ".4.6.1",
         "4.6.x",
         "none",
-        "free-claude-code",
-        "free-claude-code 4.6",
+        "relay-code",
+        "relay-code 4.6",
         "the version is 4.6.1.2",
         "upgraded from 4.6.1 to 4.11.4",
         "build4.6.1",
@@ -517,7 +517,7 @@ process.stdout.write(JSON.stringify({failed, deleted}));
 def test_development_versions_are_accepted_without_stable_release_comparison(
     value: str,
 ) -> None:
-    assert _reported_version(f"free-claude-code {value}") == value
+    assert _reported_version(f"relay-code {value}") == value
     source = f"return (async () => {{\n{_workflow_script()}\n}})();"
     harness = """
 const run = new Function("github", "context", __SOURCE__);
@@ -529,7 +529,7 @@ const github = {
   ],
   rest: {
     issues: {
-      get: async () => ({data: {labels: [{name: "needs-fcc-version"}], body: "### FCC version\\n\\nfree-claude-code " + __VERSION__}}),
+      get: async () => ({data: {labels: [{name: "needs-fcc-version"}], body: "### FCC version\\n\\nrelay-code " + __VERSION__}}),
       removeLabel: async () => calls.push("removeLabel"),
       deleteComment: async ({comment_id}) => calls.push(comment_id),
     },

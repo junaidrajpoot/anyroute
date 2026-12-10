@@ -16,9 +16,7 @@ from free_claude_code.config.server_urls import same_proxy_url
 from free_claude_code.core.json_types import JsonObject
 from free_claude_code.harnesses.config_file import atomic_write_text, decode_json
 
-_IDENTITY = (
-    "https://github.com/Alishahryar1/free-claude-code/integrations/claude-desktop"
-)
+_IDENTITY = "https://github.com/your-github-user/relay-code/integrations/claude-desktop"
 FCC_ID = str(uuid5(NAMESPACE_URL, _IDENTITY))
 DEFAULT_ID = str(uuid5(NAMESPACE_URL, _IDENTITY + "/default"))
 _VIEW_HEADER = "X-FCC-Model-View"

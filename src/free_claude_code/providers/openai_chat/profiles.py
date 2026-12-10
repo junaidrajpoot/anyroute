@@ -573,7 +573,7 @@ OPENAI_CHAT_PROFILES: dict[str, OpenAIChatProfile] = {
             disabled_value="none",
             enabled_value="max",
         ),
-        user_agent="free-claude-code",
+        user_agent="relay-code",
     ),
     "minimax": OpenAIChatProfile(
         _policy(

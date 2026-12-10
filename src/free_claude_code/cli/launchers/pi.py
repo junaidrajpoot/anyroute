@@ -29,16 +29,14 @@ def _configure(
 ) -> PreparedLaunch:
     extension_path = pi_extension_path()
     if not extension_path.is_file():
-        raise ValueError(
-            "Free Claude Code's bundled Pi extension is missing. Reinstall FCC."
-        )
+        raise ValueError("Relay Code's bundled Pi extension is missing. Reinstall FCC.")
     return PreparedLaunch(
         [
             ctx.binary_path,
             "-e",
             str(extension_path),
             "--models",
-            "free-claude-code/**",
+            "relay-code/**",
             *args,
         ],
         client_environment(

@@ -608,7 +608,7 @@ wheels = [
 ]
 
 [[package]]
-name = "free-claude-code"
+name = "relay-code"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },

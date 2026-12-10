@@ -11,7 +11,7 @@ from free_claude_code.core.json_types import JsonObject
 from free_claude_code.core.model_capabilities import ModelInputModality
 
 OPENCODE_API_KEY_ENV = "FCC_OPENCODE_API_KEY"
-OPENCODE_PROVIDER_ID = "free-claude-code"
+OPENCODE_PROVIDER_ID = "relay-code"
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,7 +34,7 @@ def build_opencode_config(
         model.wire_slug: _model_config(model) for model in models
     }
     provider_config: JsonObject = {
-        "name": "Free Claude Code",
+        "name": "Relay Code",
         "package": "@opencode/ai/providers/openai/responses",
         "settings": {
             "baseURL": proxy_v1_url(proxy_root_url),

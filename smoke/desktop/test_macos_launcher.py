@@ -76,8 +76,8 @@ def test_finder_launch_keeps_fcc_bundle_identity(
     installed_desktop: InstalledDesktop, observed_launches: LaunchReports
 ):
     _terminal, legacy, actual = observed_launches
-    assert legacy["bundle_id"] != "io.github.alishahryar1.free-claude-code"
-    assert actual["bundle_id"] == "io.github.alishahryar1.free-claude-code"
+    assert legacy["bundle_id"] != "io.github.your-github-user.relay-code"
+    assert actual["bundle_id"] == "io.github.your-github-user.relay-code"
     assert (
         Path(string_payload(actual["bundle_path"])).resolve()
         == installed_desktop["app"].resolve()

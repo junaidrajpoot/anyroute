@@ -102,7 +102,7 @@ def test_launch_default_is_server_selection_not_first_row_or_local_settings(
             assert (
                 config["model"]
                 == object_payload(object_payload(config["agents"])["title"])["model"]
-                == f"free-claude-code/{selected}"
+                == f"relay-code/{selected}"
             )
         elif name == "cline":
             path = Path(env["CLINE_PROVIDER_SETTINGS_PATH"])

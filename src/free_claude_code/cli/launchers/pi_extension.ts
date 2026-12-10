@@ -147,8 +147,8 @@ export default async function freeClaudeCode(pi: ExtensionAPI): Promise<void> {
 	const apiKey = requireEnvironment(API_KEY_ENV);
 	const models = await fetchFccModels(baseUrl, apiKey);
 
-	pi.registerProvider("free-claude-code", {
-		name: "Free Claude Code",
+	pi.registerProvider("relay-code", {
+		name: "Relay Code",
 		baseUrl,
 		apiKey: `$${API_KEY_ENV}`,
 		authHeader: true,
@@ -157,7 +157,7 @@ export default async function freeClaudeCode(pi: ExtensionAPI): Promise<void> {
 	});
 
 	pi.on("before_provider_headers", (event, ctx) => {
-		if (ctx.model?.provider === "free-claude-code") {
+		if (ctx.model?.provider === "relay-code") {
 			event.headers["x-opencode-session"] = ctx.sessionManager.getSessionId();
 		}
 	});
@@ -165,7 +165,7 @@ export default async function freeClaudeCode(pi: ExtensionAPI): Promise<void> {
 	pi.on("before_provider_request", (event, ctx) => {
 		const payload = event.payload;
 		if (
-			ctx.model?.provider !== "free-claude-code" ||
+			ctx.model?.provider !== "relay-code" ||
 			ctx.model.api !== "anthropic-messages" ||
 			ctx.model.reasoning === false ||
 			!isRecord(payload) || payload.model !== ctx.model.id ||
