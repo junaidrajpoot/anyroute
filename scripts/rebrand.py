@@ -10,10 +10,9 @@ slug, regenerates the wordmarks and refreshes the upstream attribution block in
 README.md. The current brand is recorded in branding.toml, so running it again
 with new values renames from whatever is current.
 
-Kept on purpose so existing code and configs keep working:
-  * the Python import package ``anyroute``
-  * the ``ar-*`` commands and ``AR_*`` environment variables
-  * LICENSE (the AGPL text and upstream copyright stay verbatim)
+Not touched: the Python package ``anyroute``, the ``ar-*`` commands, the
+``AR_*`` environment variables and LICENSE (the AGPL text and upstream
+copyright stay verbatim).
 """
 
 import argparse
