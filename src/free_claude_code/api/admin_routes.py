@@ -50,6 +50,7 @@ _ADMIN_ASSET_MEDIA_TYPES = {
 _ADMIN_ASSET_FILENAMES = frozenset(
     {
         "admin.css",
+        "theme.css",
         "admin.js",
         "form_controls.js",
         "app-icon.svg",

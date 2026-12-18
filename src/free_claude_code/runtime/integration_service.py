@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from functools import partial
+from pathlib import Path
 from typing import Literal
 
 from loguru import logger
@@ -23,6 +24,7 @@ from free_claude_code.harnesses import (
     claude_desktop_integration,
     claude_integration,
     claude_onboarding,
+    claude_user_settings,
     jetbrains_acp_integration,
 )
 
@@ -259,14 +261,19 @@ class IntegrationService:
     async def _jetbrains_acp(self, action: IntegrationAction) -> JsonObject:
         def operate(url: str, token: str, ready: bool) -> JsonObject:
             path = jetbrains_acp_integration.config_path()
+            window = self.settings.claude_context_window
             if action == "refresh":
                 return {
                     "changed": jetbrains_acp_integration.refresh_connected(
-                        path, url, token
+                        path, url, token, window
                     )
                 }
             return jetbrains_acp_integration.configure(
-                path, url, token, None if action == "status" else action == "connect"
+                path,
+                url,
+                token,
+                None if action == "status" else action == "connect",
+                window,
             )
 
         try:
@@ -297,24 +304,45 @@ class IntegrationService:
         )
 
     async def _claude_desktop(self, action: IntegrationAction) -> JsonObject:
+        def desktop_connected(root: Path, url: str, token: str) -> bool:
+            # A connection made before this version has no window record yet.
+            status = claude_desktop_integration.configure(
+                root, url, token, None, disconnect_path=claude_desktop_disconnect_path()
+            )
+            return status.get("connected") is True
+
         def operate(url: str, token: str, ready: bool) -> JsonObject:
             root = claude_desktop_integration.config_root()
-            if action == "refresh":
-                return {
-                    "changed": claude_desktop_integration.refresh_connected(
-                        root,
-                        url,
-                        token,
-                        disconnect_path=claude_desktop_disconnect_path(),
-                    )
-                }
-            return claude_desktop_integration.configure(
-                root,
-                url,
-                token,
-                None if action == "status" else action == "connect",
-                disconnect_path=claude_desktop_disconnect_path(),
+            # Desktop's Code tab reads ~/.claude/settings.json, not our env.
+            window_state = claude_desktop_disconnect_path().with_name(
+                "claude-context-window.json"
             )
+            if action == "refresh":
+                changed = claude_desktop_integration.refresh_connected(
+                    root,
+                    url,
+                    token,
+                    disconnect_path=claude_desktop_disconnect_path(),
+                )
+                result: JsonObject = {"changed": changed}
+            else:
+                result = claude_desktop_integration.configure(
+                    root,
+                    url,
+                    token,
+                    None if action == "status" else action == "connect",
+                    disconnect_path=claude_desktop_disconnect_path(),
+                )
+            if action == "disconnect":
+                claude_user_settings.remove(window_state)
+            elif action == "connect" or (
+                action == "refresh"
+                and (window_state.exists() or desktop_connected(root, url, token))
+            ):
+                claude_user_settings.apply(
+                    self.settings.claude_context_window, window_state
+                )
+            return result
 
         try:
             return await self._run_integration(
@@ -352,18 +380,22 @@ class IntegrationService:
                         "claude_state": str(claude_onboarding.state_path().absolute()),
                     },
                 }
+            window = self.settings.claude_context_window
             if action == "refresh":
                 return {
-                    "changed": claude_integration.refresh_connected(path, url, token)
+                    "changed": claude_integration.refresh_connected(
+                        path, url, token, window
+                    )
                 }
             if action == "connect":
-                claude_integration.configure(path, url, token)
+                claude_integration.configure(path, url, token, context_window=window)
                 claude_onboarding.complete(claude_onboarding.state_path())
             result = claude_integration.configure(
                 path,
                 url,
                 token,
                 None if action == "status" else action == "connect",
+                window,
             )
             if action == "status":
                 result["paths"] = {

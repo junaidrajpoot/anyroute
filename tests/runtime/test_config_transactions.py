@@ -34,11 +34,15 @@ async def test_integration_write_finishes_before_configuration_publication(
     configure = claude_integration.configure
 
     def held(
-        path: Path, proxy_root_url: str, auth_token: str, connected: bool | None = None
+        path: Path,
+        proxy_root_url: str,
+        auth_token: str,
+        connected: bool | None = None,
+        context_window: int = 1_000_000,
     ):
         entered.set()
         assert release.wait(5)
-        return configure(path, proxy_root_url, auth_token, connected)
+        return configure(path, proxy_root_url, auth_token, connected, context_window)
 
     async def apply_config():
         apply_started.set()
