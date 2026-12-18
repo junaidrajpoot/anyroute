@@ -943,6 +943,8 @@ dispatch_release() {
             fail "Could not resolve the latest completed AnyRoute release."
         case "$selected_url" in
             "$release_base/tag/v"[0-9]*) ar_install_version=${selected_url#"$release_base/tag/v"} ;;
+            # GitHub sends /releases/latest back to /releases until a release exists.
+            "$release_base" | "$release_base/") fail "No AnyRoute release has been published yet. Try again in a few minutes." ;;
             *) fail "GitHub returned an unexpected AnyRoute release URL." ;;
         esac
         validate_args

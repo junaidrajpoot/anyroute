@@ -1091,6 +1091,8 @@ function Invoke-SelectedReleaseInstaller {
                 $response.BaseResponse.ResponseUri.AbsoluteUri
             } else { $response.BaseResponse.RequestMessage.RequestUri.AbsoluteUri }
             $prefix = "$releaseBase/tag/v"
+            # GitHub sends /releases/latest back to /releases until a release exists.
+            if ($selectedUrl.TrimEnd('/') -ceq $releaseBase) { throw "No AnyRoute release has been published yet. Try again in a few minutes." }
             if (-not $selectedUrl.StartsWith($prefix, [StringComparison]::Ordinal)) { throw "GitHub returned an unexpected AnyRoute release URL." }
             $ArInstallVersion = $selectedUrl.Substring($prefix.Length)
             if ($ArInstallVersion -cnotmatch $ArReleasePattern) { throw "GitHub did not return a canonical AnyRoute release version." }
