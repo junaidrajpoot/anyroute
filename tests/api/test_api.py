@@ -6,17 +6,17 @@ from fastapi.applications import FastAPI
 from fastapi.testclient import TestClient
 from httpx import Response
 
-from free_claude_code.application.ports import ProviderCall
-from free_claude_code.config.constants import DEFAULT_MODEL
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.anthropic import ReasoningReplayMode
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.failures import ExecutionFailure, FailureKind
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.core.reasoning import ReasoningPolicy
-from free_claude_code.core.stream_output import StreamOutput
-from free_claude_code.providers.nvidia_nim import NvidiaNimProvider
-from free_claude_code.providers.openai_chat import (
+from anyroute.application.ports import ProviderCall
+from anyroute.config.constants import DEFAULT_MODEL
+from anyroute.config.settings import Settings
+from anyroute.core.anthropic import ReasoningReplayMode
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.failures import ExecutionFailure, FailureKind
+from anyroute.core.json_types import JsonObject
+from anyroute.core.reasoning import ReasoningPolicy
+from anyroute.core.stream_output import StreamOutput
+from anyroute.providers.nvidia_nim import NvidiaNimProvider
+from anyroute.providers.openai_chat import (
     NO_REASONING,
     OpenAIChatProfile,
     OpenAIChatProvider,
@@ -135,7 +135,7 @@ def client(app: FastAPI):
     """HTTP client with provider resolution stubbed; patch only for this file."""
     with (
         patch(
-            "free_claude_code.api.routes.resolve_provider",
+            "anyroute.api.routes.resolve_provider",
             return_value=mock_provider,
         ),
         TestClient(app) as test_client,
@@ -248,7 +248,7 @@ def test_create_message_ingress_error_has_request_id_without_terminal_header(
 
 def test_create_message_rejects_unportable_image_as_invalid_request() -> None:
     with patch(
-        "free_claude_code.providers.openai_chat.client.AsyncOpenAI",
+        "anyroute.providers.openai_chat.client.AsyncOpenAI",
         return_value=MagicMock(),
     ):
         provider = OpenAIChatProvider(
@@ -267,7 +267,7 @@ def test_create_message_rejects_unportable_image_as_invalid_request() -> None:
         )
     test_app = create_test_app()
     with (
-        patch("free_claude_code.api.routes.resolve_provider", return_value=provider),
+        patch("anyroute.api.routes.resolve_provider", return_value=provider),
         TestClient(test_app) as test_client,
     ):
         response = test_client.post(
@@ -321,8 +321,8 @@ def test_create_message_pre_start_provider_error_returns_terminal_json(
     }
 
     with (
-        patch("free_claude_code.api.response_streams.trace_event") as trace,
-        patch("free_claude_code.application.execution.trace_event") as execution_trace,
+        patch("anyroute.api.response_streams.trace_event") as trace,
+        patch("anyroute.application.execution.trace_event") as execution_trace,
     ):
         response = client.post("/v1/messages", json=payload)
 
@@ -333,18 +333,17 @@ def test_create_message_pre_start_provider_error_returns_terminal_json(
     route_trace = next(
         call.kwargs
         for call in execution_trace.call_args_list
-        if call.kwargs.get("event") == "free_claude_code.api.route.resolved"
+        if call.kwargs.get("event") == "anyroute.api.route.resolved"
     )
     assert route_trace["request_id"] == request_id
     terminal_trace = next(
         call.kwargs
         for call in trace.call_args_list
-        if call.kwargs.get("event")
-        == "free_claude_code.api.response.terminal_execution_error"
+        if call.kwargs.get("event") == "anyroute.api.response.terminal_execution_error"
     )
     assert terminal_trace == {
         "stage": "egress",
-        "event": "free_claude_code.api.response.terminal_execution_error",
+        "event": "anyroute.api.response.terminal_execution_error",
         "source": "api",
         "wire_api": "messages",
         "request_id": request_id,

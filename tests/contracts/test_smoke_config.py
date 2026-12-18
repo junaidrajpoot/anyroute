@@ -2,9 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from free_claude_code.config.loader import settings_from_env
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.json_types import JsonValue
+from anyroute.config.loader import settings_from_env
+from anyroute.config.settings import Settings
+from anyroute.core.json_types import JsonValue
 from smoke.conftest import (
     DISABLED_PROVIDER_MODEL,
     provider_model_params,

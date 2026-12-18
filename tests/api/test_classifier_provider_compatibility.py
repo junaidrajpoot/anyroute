@@ -11,20 +11,20 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from openai import APIError, AsyncOpenAI, BadRequestError
 from openai.types.chat import ChatCompletionChunk
 
-from free_claude_code.api.handlers import MessagesHandler
-from free_claude_code.application.model_metadata import ProviderModelInfo
-from free_claude_code.config.constants import ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS
-from free_claude_code.config.reasoning import (
+from anyroute.api.handlers import MessagesHandler
+from anyroute.application.model_metadata import ProviderModelInfo
+from anyroute.config.constants import ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS
+from anyroute.config.reasoning import (
     FALLBACK_REASONING_PREFERENCES,
     ReasoningPreference,
 )
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.json_types import JsonObject, JsonValue
-from free_claude_code.core.reasoning import ReasoningCapability
-from free_claude_code.providers.gemini import GeminiProvider
-from free_claude_code.providers.open_router import OpenRouterProvider
+from anyroute.config.settings import Settings
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.json_types import JsonObject, JsonValue
+from anyroute.core.reasoning import ReasoningCapability
+from anyroute.providers.gemini import GeminiProvider
+from anyroute.providers.open_router import OpenRouterProvider
 from tests.api.model_fallback_support import (
     ControlledFallbackProvider,
     execution_failure,
@@ -241,7 +241,7 @@ async def test_openrouter_numeric_sse_rejection_uses_classifier_correction(
         )
 
     with patch(
-        "free_claude_code.providers.openai_chat.client.AsyncOpenAI",
+        "anyroute.providers.openai_chat.client.AsyncOpenAI",
         return_value=AsyncOpenAI(
             api_key="test",
             base_url="https://provider.invalid/v1",

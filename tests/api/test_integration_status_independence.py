@@ -4,8 +4,8 @@ import threading
 import httpx
 import pytest
 
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.harnesses import jetbrains_acp_integration as jetbrains
+from anyroute.core.json_types import JsonObject
+from anyroute.harnesses import jetbrains_acp_integration as jetbrains
 from tests.api.support import create_test_app, runtime_for_app
 
 

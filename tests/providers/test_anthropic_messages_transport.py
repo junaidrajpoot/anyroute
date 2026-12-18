@@ -8,29 +8,29 @@ from typing import override
 import httpx
 import pytest
 
-from free_claude_code.application.errors import InvalidRequestError
-from free_claude_code.application.model_metadata import ProviderModelInfo
-from free_claude_code.application.response_collection import collect_response
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.failures import ExecutionFailure, FailureKind
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.core.openai_responses import OpenAIResponsesRequest
-from free_claude_code.core.reasoning import ReasoningPolicy
-from free_claude_code.core.stream_delivery import current_stream_delivery
-from free_claude_code.core.stream_output import StreamOutput
-from free_claude_code.providers.admission import (
+from anyroute.application.errors import InvalidRequestError
+from anyroute.application.model_metadata import ProviderModelInfo
+from anyroute.application.response_collection import collect_response
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.failures import ExecutionFailure, FailureKind
+from anyroute.core.json_types import JsonObject
+from anyroute.core.openai_responses import OpenAIResponsesRequest
+from anyroute.core.reasoning import ReasoningPolicy
+from anyroute.core.stream_delivery import current_stream_delivery
+from anyroute.core.stream_output import StreamOutput
+from anyroute.providers.admission import (
     ProviderAdmission,
     ProviderAdmissionController,
 )
-from free_claude_code.providers.anthropic_messages.request_policy import (
+from anyroute.providers.anthropic_messages.request_policy import (
     MessagesModelCapabilities,
 )
-from free_claude_code.providers.anthropic_messages.transport import (
+from anyroute.providers.anthropic_messages.transport import (
     AnthropicMessagesTransport,
 )
-from free_claude_code.providers.endpoint_types import HttpEndpoint
-from free_claude_code.providers.http import maybe_await_aclose
+from anyroute.providers.endpoint_types import HttpEndpoint
+from anyroute.providers.http import maybe_await_aclose
 from tests.provider_calls import provider_call
 from tests.providers.support import immediate_admission
 from tests.wire_payload import decode_object, int_payload, object_array, object_payload

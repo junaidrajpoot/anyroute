@@ -12,11 +12,11 @@ import pytest
 from fastapi.testclient import TestClient
 from typing_extensions import TypedDict
 
-from free_claude_code.config.constants import PROVIDER_MAX_ATTEMPTS_DEFAULT
-from free_claude_code.config.loader import settings_from_env
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.providers.admission import ProviderAdmissionController
-from free_claude_code.providers.admission_capacity import ProviderCapacityLimiter
+from anyroute.config.constants import PROVIDER_MAX_ATTEMPTS_DEFAULT
+from anyroute.config.loader import settings_from_env
+from anyroute.core.json_types import JsonObject
+from anyroute.providers.admission import ProviderAdmissionController
+from anyroute.providers.admission_capacity import ProviderCapacityLimiter
 from tests.api.support import create_test_app
 from tests.api.test_delivered_stream_recovery import text_events
 from tests.fixture_parameters import fixture_parameter

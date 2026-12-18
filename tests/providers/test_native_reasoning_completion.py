@@ -9,27 +9,27 @@ from typing import override
 import httpx2
 import pytest
 
-from free_claude_code.application.response_collection import WireProtocol
-from free_claude_code.core.anthropic import ReasoningReplayMode
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.history_replay import ReplayOrigin, decode_replay
-from free_claude_code.core.json_types import JsonObject, JsonValue
-from free_claude_code.core.openai_responses.chat_request import (
+from anyroute.application.response_collection import WireProtocol
+from anyroute.core.anthropic import ReasoningReplayMode
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.history_replay import ReplayOrigin, decode_replay
+from anyroute.core.json_types import JsonObject, JsonValue
+from anyroute.core.openai_responses.chat_request import (
     build_responses_chat_request,
 )
-from free_claude_code.core.openai_responses.models import OpenAIResponsesRequest
-from free_claude_code.core.openai_responses.provider_input import (
+from anyroute.core.openai_responses.models import OpenAIResponsesRequest
+from anyroute.core.openai_responses.provider_input import (
     build_responses_provider_request,
 )
-from free_claude_code.core.openai_responses.provider_stream import (
+from anyroute.core.openai_responses.provider_stream import (
     ResponsesProviderStream,
 )
-from free_claude_code.core.reasoning import ReasoningPolicy
-from free_claude_code.core.stream_output import StreamOutput
-from free_claude_code.providers.google_openai import GoogleOpenAIProvider
-from free_claude_code.providers.openai_chat.provider import OpenAIChatProvider
-from free_claude_code.providers.vertex.client import _PROFILE as GOOGLE_PROFILE
+from anyroute.core.reasoning import ReasoningPolicy
+from anyroute.core.stream_output import StreamOutput
+from anyroute.providers.google_openai import GoogleOpenAIProvider
+from anyroute.providers.openai_chat.provider import OpenAIChatProvider
+from anyroute.providers.vertex.client import _PROFILE as GOOGLE_PROFILE
 from tests.api.test_hidden_stream_retries import delivered
 from tests.provider_calls import provider_call
 from tests.providers.support import immediate_admission, make_provider_config

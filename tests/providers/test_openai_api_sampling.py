@@ -7,16 +7,16 @@ from typing import Any, Literal, overload
 import httpx2
 import pytest
 
-from free_claude_code.application.response_collection import (
+from anyroute.application.response_collection import (
     collect_response,
 )
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.failures import ExecutionFailure
-from free_claude_code.core.json_types import JsonValue
-from free_claude_code.core.openai_responses import OpenAIResponsesRequest
-from free_claude_code.core.reasoning import ReasoningPolicy
-from free_claude_code.providers.openai_api.provider import OpenAIAPIProvider
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.failures import ExecutionFailure
+from anyroute.core.json_types import JsonValue
+from anyroute.core.openai_responses import OpenAIResponsesRequest
+from anyroute.core.reasoning import ReasoningPolicy
+from anyroute.providers.openai_api.provider import OpenAIAPIProvider
 from tests.api.test_hidden_stream_retries import delivered
 from tests.provider_calls import provider_call
 from tests.providers.support import without_empty_reasoning

@@ -4,15 +4,15 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.providers.google_openai import (
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.json_types import JsonObject
+from anyroute.providers.google_openai import (
     GOOGLE_SKIP_THOUGHT_SIGNATURE_VALIDATOR,
     GoogleOpenAIProvider,
 )
-from free_claude_code.providers.google_openai.provider import GoogleChatBehavior
-from free_claude_code.providers.history_replay import replay_origin
-from free_claude_code.providers.vertex.client import _PROFILE
+from anyroute.providers.google_openai.provider import GoogleChatBehavior
+from anyroute.providers.history_replay import replay_origin
+from anyroute.providers.vertex.client import _PROFILE
 from tests.provider_calls import provider_call
 from tests.providers.request_factory import make_messages_request
 from tests.providers.support import (

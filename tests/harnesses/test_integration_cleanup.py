@@ -5,12 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from free_claude_code.core.json_types import load_json_value
-from free_claude_code.harnesses import (
+from anyroute.core.json_types import load_json_value
+from anyroute.harnesses import (
     claude_desktop_integration,
     claude_integration,
 )
-from free_claude_code.harnesses.integration_cleanup import (
+from anyroute.harnesses.integration_cleanup import (
     IntegrationCleanupError,
     IntegrationPaths,
     disconnect_integrations,

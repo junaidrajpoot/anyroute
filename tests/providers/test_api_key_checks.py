@@ -7,10 +7,10 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from free_claude_code.config.admin.credentials import CredentialSubmission
-from free_claude_code.config.loader import settings_from_env
-from free_claude_code.config.settings import Settings
-from free_claude_code.providers import credential_validation as validation
+from anyroute.config.admin.credentials import CredentialSubmission
+from anyroute.config.loader import settings_from_env
+from anyroute.config.settings import Settings
+from anyroute.providers import credential_validation as validation
 
 
 def mock_http(

@@ -12,44 +12,44 @@ import httpx
 import httpx2
 import pytest
 
-from free_claude_code.application.errors import InvalidRequestError
-from free_claude_code.application.model_metadata import ProviderModelInfo
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.failures import ExecutionFailure
-from free_claude_code.core.history_replay import (
+from anyroute.application.errors import InvalidRequestError
+from anyroute.application.model_metadata import ProviderModelInfo
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.failures import ExecutionFailure
+from anyroute.core.history_replay import (
     ReplayOrigin,
     ReplayRecord,
     encode_replay,
 )
-from free_claude_code.core.json_types import JsonObject, load_json_value
-from free_claude_code.core.openai_responses import (
+from anyroute.core.json_types import JsonObject, load_json_value
+from anyroute.core.openai_responses import (
     OpenAIResponsesRequest,
 )
-from free_claude_code.core.reasoning import (
+from anyroute.core.reasoning import (
     DEFAULT_REASONING_POLICY,
     ReasoningCapability,
     ReasoningEffort,
     ReasoningPolicy,
 )
-from free_claude_code.core.stream_output import StreamOutput
-from free_claude_code.core.stream_recovery import ContinuationSeed
-from free_claude_code.providers.anthropic_messages.request_policy import (
+from anyroute.core.stream_output import StreamOutput
+from anyroute.core.stream_recovery import ContinuationSeed
+from anyroute.providers.anthropic_messages.request_policy import (
     MessagesModelCapabilities,
 )
-from free_claude_code.providers.anthropic_messages.transport import (
+from anyroute.providers.anthropic_messages.transport import (
     AnthropicMessagesTransport,
 )
-from free_claude_code.providers.endpoint_types import HttpEndpoint
-from free_claude_code.providers.github_copilot.auth import CopilotAuthManager
-from free_claude_code.providers.github_copilot.provider import GitHubCopilotProvider
-from free_claude_code.providers.github_copilot.types import (
+from anyroute.providers.endpoint_types import HttpEndpoint
+from anyroute.providers.github_copilot.auth import CopilotAuthManager
+from anyroute.providers.github_copilot.provider import GitHubCopilotProvider
+from anyroute.providers.github_copilot.types import (
     CopilotEgress,
     CopilotEndpoint,
     CopilotModel,
 )
-from free_claude_code.providers.openai_chat import OpenAIChatTransport
-from free_claude_code.providers.openai_responses.transport import (
+from anyroute.providers.openai_chat import OpenAIChatTransport
+from anyroute.providers.openai_responses.transport import (
     OpenAIResponsesTransport,
 )
 from tests.provider_calls import provider_call

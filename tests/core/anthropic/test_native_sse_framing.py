@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.anthropic.streaming.decoder import AnthropicSSEDecoder
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.anthropic.streaming.decoder import AnthropicSSEDecoder
 
 
 @pytest.mark.parametrize("newline", ["\r", "\n", "\r\n"])

@@ -13,16 +13,16 @@ import pytest
 from fastapi.testclient import TestClient
 from openai import AsyncOpenAI
 
-from free_claude_code.config.model_refs import ModelFallback
-from free_claude_code.config.provider_catalog import GEMINI_DEFAULT_BASE
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.anthropic import aggregate_anthropic_sse_to_message
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.chat_completions.response import ChatResponseAccumulator
-from free_claude_code.core.gemini.response import GeminiResponseAccumulator
-from free_claude_code.core.json_types import JsonObject, JsonValue
-from free_claude_code.providers.gemini import GeminiProvider
-from free_claude_code.providers.open_router import OpenRouterProvider
+from anyroute.config.model_refs import ModelFallback
+from anyroute.config.provider_catalog import GEMINI_DEFAULT_BASE
+from anyroute.config.settings import Settings
+from anyroute.core.anthropic import aggregate_anthropic_sse_to_message
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.chat_completions.response import ChatResponseAccumulator
+from anyroute.core.gemini.response import GeminiResponseAccumulator
+from anyroute.core.json_types import JsonObject, JsonValue
+from anyroute.providers.gemini import GeminiProvider
+from anyroute.providers.open_router import OpenRouterProvider
 from tests.api.support import create_test_app, provider_manager_for_app
 from tests.api.test_delivered_stream_recovery import text_events
 from tests.providers.support import (
@@ -182,7 +182,7 @@ def matrix_app(
             http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(sdk_handler)),
         )
         with patch(
-            "free_claude_code.providers.openai_chat.client.AsyncOpenAI",
+            "anyroute.providers.openai_chat.client.AsyncOpenAI",
             return_value=client,
         ):
             instance = OpenRouterProvider(

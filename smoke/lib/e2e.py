@@ -13,10 +13,10 @@ from typing import Any
 import httpx
 import pytest
 
-from free_claude_code.config.provider_catalog import SUPPORTED_PROVIDER_IDS
-from free_claude_code.core.anthropic.sse import SSEEvent, parse_sse_lines
-from free_claude_code.core.json_types import JsonObject, JsonValue, load_json_value
-from free_claude_code.harnesses.claude import build_claude_proxy_env
+from anyroute.config.provider_catalog import SUPPORTED_PROVIDER_IDS
+from anyroute.core.anthropic.sse import SSEEvent, parse_sse_lines
+from anyroute.core.json_types import JsonObject, JsonValue, load_json_value
+from anyroute.harnesses.claude import build_claude_proxy_env
 from smoke.lib.child_process import run_captured_text
 from smoke.lib.config import ProviderModel, SmokeConfig, auth_headers
 from smoke.lib.http import conversation_headers

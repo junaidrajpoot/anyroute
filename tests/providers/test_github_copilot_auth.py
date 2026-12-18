@@ -10,15 +10,15 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from free_claude_code.application.connected_accounts import (
+from anyroute.application.connected_accounts import (
     ConnectedAccountLoginMode,
     ConnectedAccountState,
 )
-from free_claude_code.application.errors import InvalidRequestError
-from free_claude_code.core.failures import ExecutionFailure
-from free_claude_code.providers.github_copilot.auth import CopilotAuthManager
-from free_claude_code.providers.github_copilot.login import DeviceChallenge
-from free_claude_code.providers.github_copilot.types import (
+from anyroute.application.errors import InvalidRequestError
+from anyroute.core.failures import ExecutionFailure
+from anyroute.providers.github_copilot.auth import CopilotAuthManager
+from anyroute.providers.github_copilot.login import DeviceChallenge
+from anyroute.providers.github_copilot.types import (
     CopilotIdentity,
     CopilotUnavailable,
 )

@@ -11,19 +11,19 @@ from typing import Any
 import httpx
 import pytest
 
-from free_claude_code.core.failures import ExecutionFailure, FailureKind
-from free_claude_code.core.history_replay import (
+from anyroute.core.failures import ExecutionFailure, FailureKind
+from anyroute.core.history_replay import (
     ReplayOrigin,
     ReplayRecord,
     encode_replay,
 )
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.providers.history_negotiation import (
+from anyroute.core.json_types import JsonObject
+from anyroute.providers.history_negotiation import (
     HistoryModeCache,
     RequestHistory,
 )
-from free_claude_code.providers.reasoning_compatibility import ReasoningCorrection
-from free_claude_code.providers.request_correction import (
+from anyroute.providers.reasoning_compatibility import ReasoningCorrection
+from anyroute.providers.request_correction import (
     Correction,
     CorrectionStep,
     NextHistoryMode,

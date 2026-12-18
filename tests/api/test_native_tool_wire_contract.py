@@ -9,19 +9,19 @@ from openai.types.responses.response_output_item_added_event import (
     ResponseOutputItemAddedEvent,
 )
 
-from free_claude_code.api.response_streams import (
+from anyroute.api.response_streams import (
     ManagedStreamingResponse,
     chat_sse_streaming_response,
 )
-from free_claude_code.application.response_collection import (
+from anyroute.application.response_collection import (
     WireProtocol,
     collect_response,
 )
-from free_claude_code.core.anthropic.passthrough import NativeMessagesRequest
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.chat_completions.request import ChatRequest
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.core.stream_output import StreamOutput
+from anyroute.core.anthropic.passthrough import NativeMessagesRequest
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.chat_completions.request import ChatRequest
+from anyroute.core.json_types import JsonObject
+from anyroute.core.stream_output import StreamOutput
 from tests.api.test_tool_call_buffer import _response
 from tests.provider_calls import provider_call
 from tests.providers.test_anthropic_messages_transport import Wire, _sse
@@ -320,7 +320,7 @@ async def test_native_json_messages_validate_the_same_complete_call_identity(
 
     p = provider(callback)
     try:
-        from free_claude_code.core.failures import ExecutionFailure
+        from anyroute.core.failures import ExecutionFailure
 
         with pytest.raises(ExecutionFailure):
             await collect_response(
@@ -388,7 +388,7 @@ async def test_generated_alias_with_arguments_waits_for_remaining_name_and_sourc
 async def test_contradictory_snapshot_never_replaces_a_completed_native_call(
     kind: str, public: bool
 ) -> None:
-    from free_claude_code.core.failures import ExecutionFailure
+    from anyroute.core.failures import ExecutionFailure
 
     events = tool_events("responses", "{}")
     final = deepcopy(events[-1])

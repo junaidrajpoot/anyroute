@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from free_claude_code.config.settings import Settings
-from free_claude_code.harnesses import claude_user_settings
-from free_claude_code.harnesses.claude import (
+from anyroute.config.settings import Settings
+from anyroute.harnesses import claude_user_settings
+from anyroute.harnesses.claude import (
     build_claude_proxy_env,
     claude_ide_values,
 )

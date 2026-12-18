@@ -2,10 +2,10 @@
 
 from collections.abc import Mapping
 
-from free_claude_code.application.model_metadata import ProviderModelInfo
-from free_claude_code.application.ports import ProviderCall
-from free_claude_code.core.reasoning import DEFAULT_REASONING_POLICY, ReasoningPolicy
-from free_claude_code.core.stream_recovery import ContinuationSeed
+from anyroute.application.model_metadata import ProviderModelInfo
+from anyroute.application.ports import ProviderCall
+from anyroute.core.reasoning import DEFAULT_REASONING_POLICY, ReasoningPolicy
+from anyroute.core.stream_recovery import ContinuationSeed
 
 
 def provider_call(

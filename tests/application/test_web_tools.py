@@ -6,16 +6,16 @@ from typing import override
 
 import pytest
 
-from free_claude_code.application.errors import InvalidRequestError
-from free_claude_code.application.execution import ProviderExecutor
-from free_claude_code.application.routing import ModelRouter
-from free_claude_code.application.web_tools.ports import WebFetchEgressPolicy
-from free_claude_code.application.web_tools.service import WebToolService
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.anthropic.models import Message, MessagesRequest, Tool
-from free_claude_code.core.anthropic.tokens import TokenCounter
-from free_claude_code.core.stream_output import StreamOutput
-from free_claude_code.core.web_tools import WebFetchResult
+from anyroute.application.errors import InvalidRequestError
+from anyroute.application.execution import ProviderExecutor
+from anyroute.application.routing import ModelRouter
+from anyroute.application.web_tools.ports import WebFetchEgressPolicy
+from anyroute.application.web_tools.service import WebToolService
+from anyroute.config.settings import Settings
+from anyroute.core.anthropic.models import Message, MessagesRequest, Tool
+from anyroute.core.anthropic.tokens import TokenCounter
+from anyroute.core.stream_output import StreamOutput
+from anyroute.core.web_tools import WebFetchResult
 from tests.web_tools_support import StubWebToolsClient
 
 

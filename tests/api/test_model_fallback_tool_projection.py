@@ -5,13 +5,13 @@ from copy import deepcopy
 
 import pytest
 
-from free_claude_code.api.response_streams import (
+from anyroute.api.response_streams import (
     openai_responses_sse_streaming_response,
 )
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.core.openai_responses import ResponsesToolPolicy
-from free_claude_code.core.stream_output import StreamOutput
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.json_types import JsonObject
+from anyroute.core.openai_responses import ResponsesToolPolicy
+from anyroute.core.stream_output import StreamOutput
 from tests.api.test_delivered_stream_recovery import public_text, text_events
 from tests.api.test_midstream_model_fallback import delivered_candidates
 from tests.api.test_response_streams import _json_error

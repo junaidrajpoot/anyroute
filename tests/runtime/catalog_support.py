@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from free_claude_code.application.model_catalog import read_model_catalog
-from free_claude_code.application.ports import ModelCatalogPort
-from free_claude_code.core.async_rwlock import AsyncReadWriteLock
-from free_claude_code.runtime.provider_manager import ProviderRuntimeManager
+from anyroute.application.model_catalog import read_model_catalog
+from anyroute.application.ports import ModelCatalogPort
+from anyroute.core.async_rwlock import AsyncReadWriteLock
+from anyroute.runtime.provider_manager import ProviderRuntimeManager
 
 
 class FileCatalogPublisher:

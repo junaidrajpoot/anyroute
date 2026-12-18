@@ -7,18 +7,18 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from fastapi.testclient import TestClient
 
-from free_claude_code.api.generation_paths import generation_api
-from free_claude_code.application.ports import ProviderCall
-from free_claude_code.cli.uvicorn_server import (
+from anyroute.api.generation_paths import generation_api
+from anyroute.application.ports import ProviderCall
+from anyroute.cli.uvicorn_server import (
     QueryCredentialFilter,
     uvicorn_log_config,
 )
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.gemini.models import GeminiRequest
-from free_claude_code.core.gemini.native_request import native_gemini_body
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.core.reasoning import ReasoningEffort
-from free_claude_code.core.stream_output import StreamOutput
+from anyroute.config.settings import Settings
+from anyroute.core.gemini.models import GeminiRequest
+from anyroute.core.gemini.native_request import native_gemini_body
+from anyroute.core.json_types import JsonObject
+from anyroute.core.reasoning import ReasoningEffort
+from anyroute.core.stream_output import StreamOutput
 from tests.api.support import create_test_app, provider_manager_for_app
 from tests.wire_payload import object_array, object_payload, response_object
 

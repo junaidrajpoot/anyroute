@@ -37,21 +37,21 @@ dependencies = [
 ]
 
 [project.scripts]
-fcc-server = "free_claude_code.cli.entrypoints:serve"
-fcc-doctor = "free_claude_code.cli.entrypoints:doctor"
-fcc-claude = "free_claude_code.cli.launchers.claude:launch"
+fcc-server = "anyroute.cli.entrypoints:serve"
+fcc-doctor = "anyroute.cli.entrypoints:doctor"
+fcc-claude = "anyroute.cli.launchers.claude:launch"
 
 [project.gui-scripts]
-fcc-desktop = "free_claude_code.cli.desktop_entrypoint:launch"
+fcc-desktop = "anyroute.cli.desktop_entrypoint:launch"
 
 [tool.hatch.version]
 source = "vcs"
 
 [tool.hatch.build]
-artifacts = ["src/free_claude_code/assets/macos/fcc-desktop-*"]
+artifacts = ["src/anyroute/assets/macos/fcc-desktop-*"]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/free_claude_code"]
+packages = ["src/anyroute"]
 
 [tool.hatch.build.targets.wheel.shared-scripts]
 "scripts/update/fcc-update" = "fcc-update"
@@ -105,7 +105,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["free_claude_code", "smoke"]
+known-first-party = ["anyroute", "smoke"]
 
 [tool.ruff.format]
 quote-style = "double"

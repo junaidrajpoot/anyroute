@@ -3,14 +3,14 @@ from copy import deepcopy
 
 import pytest
 
-from free_claude_code.core.failures import ExecutionFailure, FailureKind
-from free_claude_code.core.json_types import JsonObject, JsonValue
-from free_claude_code.core.openai_responses import OpenAIResponsesRequest
-from free_claude_code.core.openai_responses.native import (
+from anyroute.core.failures import ExecutionFailure, FailureKind
+from anyroute.core.json_types import JsonObject, JsonValue
+from anyroute.core.openai_responses import OpenAIResponsesRequest
+from anyroute.core.openai_responses.native import (
     NativeResponsesRelay,
     build_native_responses_request,
 )
-from free_claude_code.core.reasoning import ReasoningEffort, ReasoningPolicy
+from anyroute.core.reasoning import ReasoningEffort, ReasoningPolicy
 from tests.wire_payload import object_payload
 
 

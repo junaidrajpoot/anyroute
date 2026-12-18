@@ -5,12 +5,12 @@ from copy import deepcopy
 import httpx
 import pytest
 
-from free_claude_code.config.provider_catalog import GEMINI_DEFAULT_BASE
-from free_claude_code.core.gemini.models import ThinkingConfig
-from free_claude_code.core.gemini.native_request import apply_reasoning
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.core.reasoning import ReasoningEffort, ReasoningPolicy
-from free_claude_code.providers.gemini import GeminiProvider
+from anyroute.config.provider_catalog import GEMINI_DEFAULT_BASE
+from anyroute.core.gemini.models import ThinkingConfig
+from anyroute.core.gemini.native_request import apply_reasoning
+from anyroute.core.json_types import JsonObject
+from anyroute.core.reasoning import ReasoningEffort, ReasoningPolicy
+from anyroute.providers.gemini import GeminiProvider
 from tests.provider_calls import provider_call
 from tests.providers.support import (
     immediate_admission,

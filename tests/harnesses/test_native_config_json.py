@@ -4,14 +4,14 @@ from pathlib import Path
 
 import pytest
 
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.harnesses import (
+from anyroute.core.json_types import JsonObject
+from anyroute.harnesses import (
     claude_desktop_integration as desktop,
 )
-from free_claude_code.harnesses import (
+from anyroute.harnesses import (
     claude_integration as claude,
 )
-from free_claude_code.harnesses import (
+from anyroute.harnesses import (
     jetbrains_acp_integration as jetbrains,
 )
 from tests.fixture_parameters import fixture_parameter

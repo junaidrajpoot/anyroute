@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Protocol
 from unittest.mock import patch
 
-from free_claude_code.core.json_types import JsonObject
+from anyroute.core.json_types import JsonObject
 
 
 class _Timer(Protocol):
@@ -22,13 +22,13 @@ _installed = False
 
 
 def _spawned_child(queue: Queue[dict[str, str | None]]):
-    import free_claude_code
+    import anyroute
 
     queue.put(
         {
             "executable": sys.executable,
             "prefix": sys.prefix,
-            "package": free_claude_code.__file__,
+            "package": anyroute.__file__,
         }
     )
 
@@ -59,16 +59,16 @@ def install():
     _installed = True
     identity = import_module("fcc_identity_probe")
     if case == "identity":
-        from free_claude_code.cli import desktop_entrypoint
+        from anyroute.cli import desktop_entrypoint
 
         main: Callable[[], None] | None = getattr(identity, "main", None)
         if main is None:
             raise RuntimeError("The native identity probe has no main entry point")
         patch.object(desktop_entrypoint, "launch", main).start()
         return
-    from free_claude_code.cli.desktop_tray import PystrayDesktopTray
-    from free_claude_code.runtime.integration_service import IntegrationService
-    from free_claude_code.runtime.provider_manager import ProviderRuntimeManager
+    from anyroute.cli.desktop_tray import PystrayDesktopTray
+    from anyroute.runtime.integration_service import IntegrationService
+    from anyroute.runtime.provider_manager import ProviderRuntimeManager
 
     # Keep the real tray/server lifecycle, with external discovery and harness writes disabled.
     def skip_refresh(manager: ProviderRuntimeManager) -> None:

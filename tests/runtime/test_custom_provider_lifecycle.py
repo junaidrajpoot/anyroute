@@ -2,15 +2,15 @@ import asyncio
 
 import pytest
 
-from free_claude_code.application.model_catalog import read_model_catalog
-from free_claude_code.application.model_metadata import ProviderModelInfo
-from free_claude_code.config.custom_providers import CustomProviderDefinition
-from free_claude_code.config.settings import Settings
-from free_claude_code.providers.admission_policy import ProviderAdmissionLimits
-from free_claude_code.providers.admission_registry import ProviderAdmissionRegistry
-from free_claude_code.providers.custom import CustomProvider
-from free_claude_code.providers.runtime import ProviderRuntime
-from free_claude_code.runtime.provider_manager import ProviderRuntimeManager
+from anyroute.application.model_catalog import read_model_catalog
+from anyroute.application.model_metadata import ProviderModelInfo
+from anyroute.config.custom_providers import CustomProviderDefinition
+from anyroute.config.settings import Settings
+from anyroute.providers.admission_policy import ProviderAdmissionLimits
+from anyroute.providers.admission_registry import ProviderAdmissionRegistry
+from anyroute.providers.custom import CustomProvider
+from anyroute.providers.runtime import ProviderRuntime
+from anyroute.runtime.provider_manager import ProviderRuntimeManager
 from tests.runtime.test_provider_manager import FakeRuntime, RuntimeFactory
 
 pytestmark = pytest.mark.asyncio

@@ -8,31 +8,31 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from free_claude_code.application.connected_accounts import (
+from anyroute.application.connected_accounts import (
     ConnectedAccountState,
     ConnectedAccountStatus,
 )
-from free_claude_code.application.errors import ApplicationUnavailableError
-from free_claude_code.application.model_metadata import ProviderModelInfo
-from free_claude_code.application.ports import ProviderCall
-from free_claude_code.config.admin.credentials import CredentialSubmission
-from free_claude_code.config.admin.persistence import PreparedAdminUpdate
-from free_claude_code.config.api_keys import normalize_api_keys
-from free_claude_code.config.loader import ManagedConfigSnapshot, settings_from_env
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.openai_responses import OpenAIResponsesRequest
-from free_claude_code.core.stream_output import StreamOutput
-from free_claude_code.providers.admission_registry import ProviderAdmissionRegistry
-from free_claude_code.providers.base import BaseProvider
-from free_claude_code.providers.credential_validation import (
+from anyroute.application.errors import ApplicationUnavailableError
+from anyroute.application.model_metadata import ProviderModelInfo
+from anyroute.application.ports import ProviderCall
+from anyroute.config.admin.credentials import CredentialSubmission
+from anyroute.config.admin.persistence import PreparedAdminUpdate
+from anyroute.config.api_keys import normalize_api_keys
+from anyroute.config.loader import ManagedConfigSnapshot, settings_from_env
+from anyroute.config.settings import Settings
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.openai_responses import OpenAIResponsesRequest
+from anyroute.core.stream_output import StreamOutput
+from anyroute.providers.admission_registry import ProviderAdmissionRegistry
+from anyroute.providers.base import BaseProvider
+from anyroute.providers.credential_validation import (
     CredentialCheck,
     CredentialStatus,
 )
-from free_claude_code.providers.runtime import ProviderRuntime
-from free_claude_code.runtime.application import ApplicationRuntime
-from free_claude_code.runtime.configuration import ConfigurationService
-from free_claude_code.runtime.provider_manager import ProviderRuntimeManager
+from anyroute.providers.runtime import ProviderRuntime
+from anyroute.runtime.application import ApplicationRuntime
+from anyroute.runtime.configuration import ConfigurationService
+from anyroute.runtime.provider_manager import ProviderRuntimeManager
 from tests.providers.support import make_provider_config
 
 
@@ -429,7 +429,7 @@ async def test_credential_checks_gate_both_apply_paths(
             return_value=prepared,
         ),
         patch(
-            "free_claude_code.runtime.application.check_credentials",
+            "anyroute.runtime.application.check_credentials",
             AsyncMock(return_value=checks),
         ) as check,
         patch.object(
@@ -476,7 +476,7 @@ async def test_cancelled_credential_check_never_commits(tmp_path: Path) -> None:
             return_value=prepared,
         ),
         patch(
-            "free_claude_code.runtime.application.check_credentials",
+            "anyroute.runtime.application.check_credentials",
             AsyncMock(side_effect=asyncio.CancelledError),
         ),
         patch.object(runtime._configuration, "commit") as commit,

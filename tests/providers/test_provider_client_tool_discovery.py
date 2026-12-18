@@ -6,15 +6,15 @@ import httpx2
 import pytest
 from openai import AsyncOpenAI
 
-from free_claude_code.config.constants import PROVIDER_MAX_ATTEMPTS_DEFAULT
-from free_claude_code.config.loader import settings_from_env
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.json_types import JsonObject, load_json_value
-from free_claude_code.core.openai_responses import OpenAIResponsesRequest
-from free_claude_code.providers.admission_policy import ProviderAdmissionLimits
-from free_claude_code.providers.admission_registry import ProviderAdmissionRegistry
-from free_claude_code.providers.openai_chat import OpenAIChatProvider
-from free_claude_code.providers.runtime.runtime import create_provider
+from anyroute.config.constants import PROVIDER_MAX_ATTEMPTS_DEFAULT
+from anyroute.config.loader import settings_from_env
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.json_types import JsonObject, load_json_value
+from anyroute.core.openai_responses import OpenAIResponsesRequest
+from anyroute.providers.admission_policy import ProviderAdmissionLimits
+from anyroute.providers.admission_registry import ProviderAdmissionRegistry
+from anyroute.providers.openai_chat import OpenAIChatProvider
+from anyroute.providers.runtime.runtime import create_provider
 from tests.core.openai_responses.test_client_tool_discovery import AGENTS, SEARCH
 from tests.provider_calls import provider_call
 from tests.providers.test_opencode import (
@@ -286,7 +286,7 @@ async def test_provider_discovery_call_and_result_round_trip(
             max_retries=0,
         )
         with patch(
-            "free_claude_code.providers.openai_chat.client.AsyncOpenAI",
+            "anyroute.providers.openai_chat.client.AsyncOpenAI",
             return_value=client,
         ):
             provider = cast(

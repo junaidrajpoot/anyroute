@@ -3,7 +3,7 @@
 import httpx
 import pytest
 
-from free_claude_code.core.anthropic.sse import SSEEvent
+from anyroute.core.anthropic.sse import SSEEvent
 from smoke.lib.outcomes import is_upstream_unavailable_text
 from tests.stream_contracts import text_content
 

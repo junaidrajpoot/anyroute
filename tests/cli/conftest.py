@@ -8,8 +8,8 @@ from urllib.request import Request
 
 import pytest
 
-from free_claude_code.cli import local_http
-from free_claude_code.config.loader import ManagedConfigStore
+from anyroute.cli import local_http
+from anyroute.config.loader import ManagedConfigStore
 
 
 class JsonResponse(io.BytesIO):
@@ -58,7 +58,7 @@ class LaunchCapture:
 
 @pytest.fixture
 def launch_capture(monkeypatch: pytest.MonkeyPatch) -> LaunchCapture:
-    from free_claude_code.cli.launchers import common
+    from anyroute.cli.launchers import common
 
     capture = LaunchCapture()
     store = ManagedConfigStore()

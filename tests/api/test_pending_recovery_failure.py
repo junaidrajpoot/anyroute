@@ -10,11 +10,11 @@ import httpx2
 import pytest
 from openai import AsyncOpenAI
 
-from free_claude_code.application.response_collection import WireProtocol
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.core.stream_delivery import current_stream_delivery
-from free_claude_code.core.stream_output import completed_output
+from anyroute.application.response_collection import WireProtocol
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.json_types import JsonObject
+from anyroute.core.stream_delivery import current_stream_delivery
+from anyroute.core.stream_output import completed_output
 from tests.api.test_delivered_stream_recovery import public_text, text_events
 from tests.api.test_hidden_stream_retries import delivered
 from tests.api.test_stream_delivery import drained

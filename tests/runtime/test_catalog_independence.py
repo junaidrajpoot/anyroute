@@ -8,19 +8,19 @@ import httpx
 import pytest
 import pytest_asyncio
 
-from free_claude_code.api.app import create_app
-from free_claude_code.api.ports import ApiServices
-from free_claude_code.application.errors import ApplicationUnavailableError
-from free_claude_code.application.model_metadata import ProviderModelInfo
-from free_claude_code.application.ports import ModelCatalogPort
-from free_claude_code.application.readiness import InitializationWait
-from free_claude_code.config.loader import ManagedConfigStore, settings_from_env
-from free_claude_code.core.gateway_model_ids import no_thinking_gateway_model_id
-from free_claude_code.providers.base import BaseProvider
-from free_claude_code.providers.runtime.runtime import ProviderRuntime
-from free_claude_code.runtime.application import ApplicationRuntime
-from free_claude_code.runtime.configuration import ConfigurationService
-from free_claude_code.runtime.provider_manager import ProviderRuntimeManager
+from anyroute.api.app import create_app
+from anyroute.api.ports import ApiServices
+from anyroute.application.errors import ApplicationUnavailableError
+from anyroute.application.model_metadata import ProviderModelInfo
+from anyroute.application.ports import ModelCatalogPort
+from anyroute.application.readiness import InitializationWait
+from anyroute.config.loader import ManagedConfigStore, settings_from_env
+from anyroute.core.gateway_model_ids import no_thinking_gateway_model_id
+from anyroute.providers.base import BaseProvider
+from anyroute.providers.runtime.runtime import ProviderRuntime
+from anyroute.runtime.application import ApplicationRuntime
+from anyroute.runtime.configuration import ConfigurationService
+from anyroute.runtime.provider_manager import ProviderRuntimeManager
 from tests.runtime.catalog_support import finish_publication
 from tests.web_tools_support import StubWebToolsClient
 from tests.wire_payload import array_payload, object_payload, response_object
@@ -265,7 +265,7 @@ async def test_file_waiter_exit_preserves_owned_publication(
             with pytest.raises(asyncio.CancelledError):
                 await waiting
         else:
-            from free_claude_code.application.errors import ApplicationUnavailableError
+            from anyroute.application.errors import ApplicationUnavailableError
 
             with pytest.raises(ApplicationUnavailableError, match="still starting"):
                 await waiting

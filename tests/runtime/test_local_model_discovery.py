@@ -8,21 +8,21 @@ from unittest.mock import AsyncMock, MagicMock
 import httpx
 import pytest
 
-from free_claude_code.application.model_catalog import read_model_catalog
-from free_claude_code.application.model_metadata import ProviderModelInfo
-from free_claude_code.config.loader import compose_settings_snapshot, settings_from_env
-from free_claude_code.config.model_refs import ModelFallback
-from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
-from free_claude_code.config.settings import Settings
-from free_claude_code.providers.admission import (
+from anyroute.application.model_catalog import read_model_catalog
+from anyroute.application.model_metadata import ProviderModelInfo
+from anyroute.config.loader import compose_settings_snapshot, settings_from_env
+from anyroute.config.model_refs import ModelFallback
+from anyroute.config.provider_catalog import PROVIDER_CATALOG
+from anyroute.config.settings import Settings
+from anyroute.providers.admission import (
     ProviderAdmissionController,
     ProviderOperationKind,
 )
-from free_claude_code.providers.base import BaseProvider
-from free_claude_code.providers.model_listing import ModelListResponseError
-from free_claude_code.providers.runtime import ProviderRuntime
-from free_claude_code.runtime import provider_manager
-from free_claude_code.runtime.provider_manager import (
+from anyroute.providers.base import BaseProvider
+from anyroute.providers.model_listing import ModelListResponseError
+from anyroute.providers.runtime import ProviderRuntime
+from anyroute.runtime import provider_manager
+from anyroute.runtime.provider_manager import (
     ModelCatalogPublisher,
     ProviderRuntimeManager,
 )

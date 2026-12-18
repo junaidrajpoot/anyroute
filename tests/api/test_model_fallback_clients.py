@@ -6,10 +6,10 @@ import pytest
 from fastapi.testclient import TestClient
 from openai import AsyncOpenAI
 
-from free_claude_code.config.model_refs import ModelFallback
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.json_types import JsonObject
+from anyroute.config.model_refs import ModelFallback
+from anyroute.config.settings import Settings
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.json_types import JsonObject
 from tests.api.support import create_test_app, provider_manager_for_app
 from tests.api.test_delivered_stream_recovery import (
     assert_completed,

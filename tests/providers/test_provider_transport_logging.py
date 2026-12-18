@@ -7,8 +7,8 @@ import httpx2
 import openai
 import pytest
 
-from free_claude_code.core.failures import ExecutionFailure
-from free_claude_code.providers.nvidia_nim import NvidiaNimProvider
+from anyroute.core.failures import ExecutionFailure
+from anyroute.providers.nvidia_nim import NvidiaNimProvider
 from tests.provider_calls import provider_call
 from tests.providers.request_factory import make_messages_request
 from tests.providers.support import (

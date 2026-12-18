@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, Route, expect
 
+from anyroute.harnesses import claude_integration, claude_onboarding
 from e2e.layout import visible_bounds
-from free_claude_code.harnesses import claude_integration, claude_onboarding
 from tests.wire_payload import (
     array_payload,
     decode_object,

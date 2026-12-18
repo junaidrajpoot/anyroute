@@ -161,7 +161,7 @@ initialize_uv_context() {
     [ -n "$uv_tool_bin" ] || fail "uv returned an empty tool bin directory; ~/.fcc was not deleted."
 }
 
-uninstall_free_claude_code() {
+uninstall_anyroute() {
     print_command uv tool uninstall "$PACKAGE_NAME"
     if [ "$dry_run" -eq 1 ]; then
         return 0
@@ -310,7 +310,7 @@ step "Disconnecting FCC editor/app integrations"
 disconnect_integrations
 
 step "Removing the AnyRoute CC uv tool"
-uninstall_free_claude_code
+uninstall_anyroute
 
 step "Verifying AnyRoute CC entry points were removed"
 verify_fcc_commands_removed

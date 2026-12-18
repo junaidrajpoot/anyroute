@@ -4,10 +4,10 @@ from collections.abc import Mapping, Sequence
 
 import pytest
 
-from free_claude_code.api.handlers.classifier_response import classifier_response
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.anthropic.streaming import format_sse_event
-from free_claude_code.core.json_types import JsonObject, JsonValue
+from anyroute.api.handlers.classifier_response import classifier_response
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.anthropic.streaming import format_sse_event
+from anyroute.core.json_types import JsonObject, JsonValue
 from tests.wire_payload import string_payload
 
 

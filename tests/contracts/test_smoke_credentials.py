@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
+from anyroute.config.provider_catalog import PROVIDER_CATALOG
 from smoke.lib.config import redacted
 
 

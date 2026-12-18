@@ -11,16 +11,16 @@ from unittest.mock import patch
 import httpx2
 import pytest
 
-from free_claude_code.config.provider_catalog import GROQ_DEFAULT_BASE
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.failures import ExecutionFailure
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.core.reasoning import ReasoningEffort, ReasoningPolicy
-from free_claude_code.core.stream_delivery import (
+from anyroute.config.provider_catalog import GROQ_DEFAULT_BASE
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.failures import ExecutionFailure
+from anyroute.core.json_types import JsonObject
+from anyroute.core.reasoning import ReasoningEffort, ReasoningPolicy
+from anyroute.core.stream_delivery import (
     StreamDeliveryState,
     bind_stream_delivery,
 )
-from free_claude_code.providers.groq import GroqProvider
+from anyroute.providers.groq import GroqProvider
 from tests.provider_calls import provider_call
 from tests.providers.support import immediate_admission, make_provider_config
 from tests.providers.test_openai_responses_transport import _client
@@ -95,7 +95,7 @@ def _groq(reply: Reply, bodies: list[JsonObject]) -> GroqProvider:
         return reply(bodies)
 
     with patch(
-        "free_claude_code.providers.openai_chat.client.AsyncOpenAI",
+        "anyroute.providers.openai_chat.client.AsyncOpenAI",
         return_value=_client(handle),
     ):
         return GroqProvider(

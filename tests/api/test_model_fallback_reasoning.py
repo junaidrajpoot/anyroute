@@ -2,10 +2,10 @@
 
 import pytest
 
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.anthropic import MessagesRequest
-from free_claude_code.core.openai_responses import OpenAIResponsesRequest
-from free_claude_code.core.reasoning import (
+from anyroute.config.settings import Settings
+from anyroute.core.anthropic import MessagesRequest
+from anyroute.core.openai_responses import OpenAIResponsesRequest
+from anyroute.core.reasoning import (
     ReasoningControl,
     ReasoningEffort,
     ReasoningPolicy,

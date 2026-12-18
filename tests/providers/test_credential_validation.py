@@ -6,12 +6,12 @@ from collections.abc import Callable, Coroutine
 import httpx
 import pytest
 
-from free_claude_code.config.admin.credentials import CredentialSubmission
-from free_claude_code.config.loader import settings_from_env
-from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
-from free_claude_code.config.settings import Settings, env_api_keys
-from free_claude_code.core.json_types import JsonObject, JsonValue
-from free_claude_code.providers import credential_validation as validation
+from anyroute.config.admin.credentials import CredentialSubmission
+from anyroute.config.loader import settings_from_env
+from anyroute.config.provider_catalog import PROVIDER_CATALOG
+from anyroute.config.settings import Settings, env_api_keys
+from anyroute.core.json_types import JsonObject, JsonValue
+from anyroute.providers import credential_validation as validation
 
 # Minimal published response shapes, independent of the implementation registry.
 CASES: list[tuple[str, str, JsonValue, int | None]] = [

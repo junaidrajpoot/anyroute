@@ -4,8 +4,8 @@ import pytest
 from fastapi.applications import FastAPI
 from fastapi.testclient import TestClient
 
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.json_types import JsonObject
+from anyroute.config.settings import Settings
+from anyroute.core.json_types import JsonObject
 from tests.api.support import create_test_app
 from tests.wire_payload import object_payload, response_object, string_payload
 
@@ -56,7 +56,7 @@ def test_count_tokens_endpoint(client: TestClient) -> None:
         "messages": [{"role": "user", "content": "hello"}],
     }
 
-    with patch("free_claude_code.api.routes.get_token_count", return_value=5):
+    with patch("anyroute.api.routes.get_token_count", return_value=5):
         response = client.post("/v1/messages/count_tokens", json=payload)
 
     assert response.status_code == 200
@@ -81,8 +81,8 @@ def test_count_tokens_retired_model_uses_replacement(
         Settings(MODEL="groq/default", MODEL_OPUS="deepseek/opus")
     )
     with (
-        patch("free_claude_code.api.routes.get_token_count", return_value=5),
-        patch("free_claude_code.api.handlers.token_count.trace_event") as trace,
+        patch("anyroute.api.routes.get_token_count", return_value=5),
+        patch("anyroute.api.handlers.token_count.trace_event") as trace,
     ):
         response = TestClient(test_app).post(
             "/v1/messages/count_tokens",
@@ -110,7 +110,7 @@ def test_count_tokens_error_returns_500(client: TestClient) -> None:
     }
 
     with patch(
-        "free_claude_code.api.routes.get_token_count",
+        "anyroute.api.routes.get_token_count",
         side_effect=RuntimeError("token error"),
     ):
         response = client.post("/v1/messages/count_tokens", json=payload)

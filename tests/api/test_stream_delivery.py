@@ -10,13 +10,13 @@ import pytest
 import simplejson
 from starlette.responses import StreamingResponse
 
-from free_claude_code.api.response_streams import anthropic_sse_streaming_response
-from free_claude_code.application.ports import ProviderCall
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.json_types import DecimalJsonObject, JsonObject
-from free_claude_code.core.stream_delivery import current_stream_delivery
-from free_claude_code.core.stream_output import StreamOutput, completed_output
+from anyroute.api.response_streams import anthropic_sse_streaming_response
+from anyroute.application.ports import ProviderCall
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.json_types import DecimalJsonObject, JsonObject
+from anyroute.core.stream_delivery import current_stream_delivery
+from anyroute.core.stream_output import StreamOutput, completed_output
 from tests.api.test_response_streams import _json_error, _serve
 from tests.api.test_tool_call_buffer import _call, _end, _frames, _response, _start
 from tests.api.test_web_server_tools import (

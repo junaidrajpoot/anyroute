@@ -9,28 +9,28 @@ from unittest.mock import AsyncMock, MagicMock
 import httpx
 import pytest
 
-from free_claude_code.api.app import create_app
-from free_claude_code.api.ports import ApiServices
-from free_claude_code.application.model_metadata import ProviderModelInfo
-from free_claude_code.application.readiness import InitializationWait
-from free_claude_code.config.loader import ManagedConfigStore, settings_from_env
-from free_claude_code.config.paths import claude_desktop_disconnect_path
-from free_claude_code.core.gateway_model_ids import desktop_model_id
-from free_claude_code.harnesses import (
+from anyroute.api.app import create_app
+from anyroute.api.ports import ApiServices
+from anyroute.application.model_metadata import ProviderModelInfo
+from anyroute.application.readiness import InitializationWait
+from anyroute.config.loader import ManagedConfigStore, settings_from_env
+from anyroute.config.paths import claude_desktop_disconnect_path
+from anyroute.core.gateway_model_ids import desktop_model_id
+from anyroute.harnesses import (
     claude_desktop_integration as desktop,
 )
-from free_claude_code.harnesses import (
+from anyroute.harnesses import (
     claude_integration,
     claude_onboarding,
 )
-from free_claude_code.harnesses import (
+from anyroute.harnesses import (
     jetbrains_acp_integration as jb,
 )
-from free_claude_code.providers.base import BaseProvider
-from free_claude_code.providers.runtime.runtime import ProviderRuntime
-from free_claude_code.runtime.application import ApplicationRuntime
-from free_claude_code.runtime.configuration import ConfigurationService
-from free_claude_code.runtime.provider_manager import ProviderRuntimeManager
+from anyroute.providers.base import BaseProvider
+from anyroute.providers.runtime.runtime import ProviderRuntime
+from anyroute.runtime.application import ApplicationRuntime
+from anyroute.runtime.configuration import ConfigurationService
+from anyroute.runtime.provider_manager import ProviderRuntimeManager
 from tests.assertions import require_present
 from tests.harnesses.test_integration_refresh import OLD_CLAUDE, TOKEN
 from tests.harnesses.test_jetbrains_acp_integration import install, write

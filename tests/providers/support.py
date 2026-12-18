@@ -14,24 +14,24 @@ from openai.types.chat import ChatCompletionChunk
 from openai.types.chat.completion_create_params import CompletionCreateParamsStreaming
 from pydantic import BaseModel
 
-from free_claude_code.application.reasoning import client_reasoning_policy
-from free_claude_code.config.constants import PROVIDER_MAX_ATTEMPTS_DEFAULT
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.async_iterators import AsyncCloseable
-from free_claude_code.core.chat_completions.request import ChatRequest
-from free_claude_code.core.gemini import GeminiRequest
-from free_claude_code.core.json_types import JsonObject, JsonValue
-from free_claude_code.core.openai_responses import OpenAIResponsesRequest
-from free_claude_code.core.reasoning import DEFAULT_REASONING_POLICY, ReasoningPolicy
-from free_claude_code.core.stream_output import StreamOutput
-from free_claude_code.core.stream_recovery import ContinuationSeed
-from free_claude_code.providers.admission import (
+from anyroute.application.reasoning import client_reasoning_policy
+from anyroute.config.constants import PROVIDER_MAX_ATTEMPTS_DEFAULT
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.async_iterators import AsyncCloseable
+from anyroute.core.chat_completions.request import ChatRequest
+from anyroute.core.gemini import GeminiRequest
+from anyroute.core.json_types import JsonObject, JsonValue
+from anyroute.core.openai_responses import OpenAIResponsesRequest
+from anyroute.core.reasoning import DEFAULT_REASONING_POLICY, ReasoningPolicy
+from anyroute.core.stream_output import StreamOutput
+from anyroute.core.stream_recovery import ContinuationSeed
+from anyroute.providers.admission import (
     ProviderAdmission,
     ProviderAdmissionController,
     _ClientAdmission,
 )
-from free_claude_code.providers.base import BaseProvider, ProviderConfig
-from free_claude_code.providers.openai_chat import (
+from anyroute.providers.base import BaseProvider, ProviderConfig
+from anyroute.providers.openai_chat import (
     OpenAIChatProvider,
     create_openai_chat_provider,
 )
@@ -315,7 +315,7 @@ def without_empty_reasoning(value: JsonValue) -> JsonValue:
 
 
 def continuation_seed(text: str = "", thinking: str = ""):
-    from free_claude_code.core.stream_recovery import ContinuationSeed
+    from anyroute.core.stream_recovery import ContinuationSeed
 
     items: list[JsonObject] = []
     if thinking:

@@ -3,7 +3,7 @@ from importlib.metadata import version as distribution_version
 
 import pytest
 
-import free_claude_code.core.version as version_module
+import anyroute.core.version as version_module
 
 
 def test_package_version_uses_installed_distribution_metadata() -> None:

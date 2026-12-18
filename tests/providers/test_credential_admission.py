@@ -5,15 +5,15 @@ import asyncio
 import httpx
 import pytest
 
-from free_claude_code.config.constants import PROVIDER_MAX_ATTEMPTS_DEFAULT
-from free_claude_code.config.loader import settings_from_env
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.providers.admission import ProviderOperationKind
-from free_claude_code.providers.admission_policy import ProviderAdmissionLimits
-from free_claude_code.providers.admission_registry import ProviderAdmissionRegistry
-from free_claude_code.providers.groq import GroqProvider
-from free_claude_code.providers.recovery_errors import ProviderRecoveryExhausted
-from free_claude_code.providers.runtime import ProviderRuntime
+from anyroute.config.constants import PROVIDER_MAX_ATTEMPTS_DEFAULT
+from anyroute.config.loader import settings_from_env
+from anyroute.core.json_types import JsonObject
+from anyroute.providers.admission import ProviderOperationKind
+from anyroute.providers.admission_policy import ProviderAdmissionLimits
+from anyroute.providers.admission_registry import ProviderAdmissionRegistry
+from anyroute.providers.groq import GroqProvider
+from anyroute.providers.recovery_errors import ProviderRecoveryExhausted
+from anyroute.providers.runtime import ProviderRuntime
 
 
 @pytest.mark.asyncio

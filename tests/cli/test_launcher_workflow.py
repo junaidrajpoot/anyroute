@@ -12,7 +12,7 @@ HARNESSES = ("claude",)
 
 
 def launcher(name: str) -> Callable[[list[str]], None]:
-    module = importlib.import_module(f"free_claude_code.cli.launchers.{name}")
+    module = importlib.import_module(f"anyroute.cli.launchers.{name}")
     entrypoint: object = getattr(module, "launch", None)
     assert callable(entrypoint)
     return entrypoint

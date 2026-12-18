@@ -6,17 +6,17 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from free_claude_code.config.admin.persistence import prepare_admin_update
-from free_claude_code.config.admin.values import load_config_response
-from free_claude_code.config.loader import (
+from anyroute.config.admin.persistence import prepare_admin_update
+from anyroute.config.admin.values import load_config_response
+from anyroute.config.loader import (
     ConfigSource,
     ManagedConfigSnapshot,
     compose_settings_snapshot,
 )
-from free_claude_code.config.model_refs import configured_chat_model_refs
-from free_claude_code.config.reasoning import ReasoningPreference
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.json_types import JsonValue
+from anyroute.config.model_refs import configured_chat_model_refs
+from anyroute.config.reasoning import ReasoningPreference
+from anyroute.config.settings import Settings
+from anyroute.core.json_types import JsonValue
 
 
 def _snapshot(

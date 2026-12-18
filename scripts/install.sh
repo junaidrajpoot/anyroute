@@ -817,7 +817,7 @@ package_spec() {
         "$version" "$FCC_WHEEL_STEM" "$version"
 }
 
-install_free_claude_code() {
+install_anyroute() {
     assert_no_fcc_processes_running
     spec=$(package_spec)
 
@@ -836,7 +836,7 @@ install_free_claude_code() {
     run "$@" "$spec"
 }
 
-configure_and_verify_free_claude_code() {
+configure_and_verify_anyroute() {
     start_install_step "PATH configuration"
     run uv tool update-shell
 
@@ -1074,9 +1074,9 @@ if [ "$install_claude" -eq 1 ]; then
 fi
 
 start_install_step "FCC package" "Installing or updating AnyRoute CC"
-install_free_claude_code
+install_anyroute
 
-configure_and_verify_free_claude_code
+configure_and_verify_anyroute
 
 if [ "$(uname -s)" = "Darwin" ]; then
     start_install_step "Desktop integration" "Installing the AnyRoute CC desktop launcher"

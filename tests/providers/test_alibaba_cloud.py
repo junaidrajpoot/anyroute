@@ -8,14 +8,14 @@ import httpx2
 import pytest
 from openai import AsyncOpenAI
 
-from free_claude_code.config.loader import settings_from_env
-from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.json_types import JsonObject, JsonValue, load_json_value
-from free_claude_code.core.model_capabilities import ModelInputModality
-from free_claude_code.core.openai_responses import OpenAIResponsesRequest
-from free_claude_code.providers.model_listing import ModelListResponseError
-from free_claude_code.providers.runtime import build_provider_config
+from anyroute.config.loader import settings_from_env
+from anyroute.config.provider_catalog import PROVIDER_CATALOG
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.json_types import JsonObject, JsonValue, load_json_value
+from anyroute.core.model_capabilities import ModelInputModality
+from anyroute.core.openai_responses import OpenAIResponsesRequest
+from anyroute.providers.model_listing import ModelListResponseError
+from anyroute.providers.runtime import build_provider_config
 from tests.provider_calls import provider_call
 from tests.providers.support import immediate_admission
 from tests.wire_payload import decode_object, object_array, object_payload
@@ -52,7 +52,7 @@ def page(
 async def provider_for(
     handler: Callable[[httpx2.Request], httpx2.Response], base_url: str = BASE_URL
 ):
-    from free_claude_code.providers.alibaba_cloud import AlibabaCloudProvider
+    from anyroute.providers.alibaba_cloud import AlibabaCloudProvider
 
     settings = settings_from_env(
         {"ALIBABA_CLOUD_API_KEY": "test-key", "ALIBABA_CLOUD_BASE_URL": base_url}
