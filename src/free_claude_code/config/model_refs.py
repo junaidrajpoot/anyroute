@@ -16,6 +16,7 @@ from pydantic import (
 )
 
 from .constants import DEFAULT_MODEL
+from .model_slots import MODEL_SLOTS, SLOT_FALLBACK_ENVS, SLOT_MODEL_ENVS
 from .reasoning import ReasoningPreference
 
 RETIRED_PROVIDER_IDS = frozenset({"github_models"})
@@ -98,7 +99,7 @@ def normalize_retired_model_settings(
     """Repair one source without changing its precedence or unrelated validation."""
 
     normalized = dict(values)
-    for key in ("MODEL", "MODEL_FABLE", "MODEL_OPUS", "MODEL_SONNET", "MODEL_HAIKU"):
+    for key in ("MODEL", *SLOT_MODEL_ENVS):
         if is_retired_model_ref(normalized.get(key, "")):
             if preserve_empty_overrides:
                 normalized[key] = DEFAULT_MODEL if key == "MODEL" else ""
@@ -106,17 +107,27 @@ def normalize_retired_model_settings(
                 normalized.pop(key)
         elif key in normalized:
             normalized[key] = replace_retired_model_ref(normalized[key])
+    for key in ("MODEL_FALLBACKS", *SLOT_FALLBACK_ENVS):
+        _normalize_retired_fallbacks(
+            normalized, key, preserve_empty_overrides=preserve_empty_overrides
+        )
+    return normalized
+
+
+def _normalize_retired_fallbacks(
+    normalized: dict[str, str], key: str, *, preserve_empty_overrides: bool
+) -> None:
     try:
-        fallbacks = decode_model_fallbacks(normalized.get("MODEL_FALLBACKS"))
+        fallbacks = decode_model_fallbacks(normalized.get(key))
     except ValueError:
-        return normalized  # Settings reports the original validation error.
+        return  # Settings reports the original validation error.
     if fallbacks:
         retained = tuple(
             entry for entry in fallbacks if not is_retired_model_ref(entry.model)
         )
         original_pairs = [(entry.model, entry.api_key_number) for entry in retained]
         if len(original_pairs) != len(set(original_pairs)):
-            return normalized  # Settings must still reject pre-existing duplicates.
+            return  # Settings must still reject pre-existing duplicates.
         migrated: list[ModelFallback] = []
         seen: set[tuple[str, int]] = set()
         for entry in retained:
@@ -127,12 +138,11 @@ def normalize_retired_model_settings(
                 migrated.append(entry.model_copy(update={"model": model}))
         retained = tuple(migrated)
         if retained:
-            normalized["MODEL_FALLBACKS"] = encode_model_fallbacks(retained)
+            normalized[key] = encode_model_fallbacks(retained)
         elif preserve_empty_overrides:
-            normalized["MODEL_FALLBACKS"] = ""
+            normalized[key] = ""
         else:
-            normalized.pop("MODEL_FALLBACKS", None)
-    return normalized
+            normalized.pop(key, None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,6 +173,15 @@ class ChatModelConfig(Protocol):
     @property
     def model_fallbacks(self) -> tuple[ModelFallback, ...] | None: ...
 
+    @property
+    def model_gpt_6_astra(self) -> str | None: ...
+
+    @property
+    def model_gpt_6_3_astra(self) -> str | None: ...
+
+    @property
+    def model_gpt_6_luna(self) -> str | None: ...
+
 
 def split_provider_model_ref(model_ref: str) -> tuple[str, str]:
     """Split one complete ``provider/model`` reference."""
@@ -185,6 +204,15 @@ def parse_model_name(model_ref: str) -> str:
     return split_provider_model_ref(model_ref)[1]
 
 
+def _slot_fallbacks(settings: object) -> tuple[ModelFallback, ...]:
+    entries: list[ModelFallback] = []
+    for slot in MODEL_SLOTS:
+        value: object = getattr(settings, slot.fallbacks_field, None)
+        if isinstance(value, tuple):
+            entries.extend(item for item in value if isinstance(item, ModelFallback))
+    return tuple(entries)
+
+
 def configured_chat_model_refs(
     settings: ChatModelConfig,
 ) -> tuple[ConfiguredChatModelRef, ...]:
@@ -198,7 +226,11 @@ def configured_chat_model_refs(
             settings.model_opus,
             settings.model_sonnet,
             settings.model_haiku,
+            settings.model_gpt_6_astra,
+            settings.model_gpt_6_3_astra,
+            settings.model_gpt_6_luna,
             *(entry.model for entry in settings.model_fallbacks or ()),
+            *(entry.model for entry in _slot_fallbacks(settings)),
         )
         if model_ref is not None
     )

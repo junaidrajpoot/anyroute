@@ -13,6 +13,7 @@ from free_claude_code.application.model_catalog import (
 from free_claude_code.application.ports import ModelCatalogPort
 from free_claude_code.application.routing import supports_native_messages
 from free_claude_code.config.constants import ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS
+from free_claude_code.config.model_slots import GPT_SLOTS, normalize_requested_model
 from free_claude_code.config.settings import Settings
 from free_claude_code.core.gateway_model_ids import (
     desktop_model_id,
@@ -138,8 +139,11 @@ def build_models_list_response(
     """Return the application model inventory in the requested client view."""
     catalog = read_model_catalog(runtime, settings)
     if view in {ModelCatalogView.CLAUDE, ModelCatalogView.CLAUDE_DESKTOP}:
+        desktop = view is ModelCatalogView.CLAUDE_DESKTOP
         return _build_claude_models_response(
-            catalog, desktop=view is ModelCatalogView.CLAUDE_DESKTOP
+            catalog,
+            desktop=desktop,
+            slot_models=gpt_slot_models(settings, desktop=desktop),
         )
     return _build_direct_models_response(catalog, view=view)
 
@@ -168,11 +172,39 @@ def build_muse_models_list_response(
     return catalog
 
 
+def gpt_slot_models(settings: Settings, *, desktop: bool) -> list[ModelResponse]:
+    """Advertise each GPT slot that is mapped to a model.
+
+    Desktop gets ``claude-``-prefixed, dash-only ids like its other gateway ids;
+    routing matches both spellings to the same slot.
+    """
+    models: list[ModelResponse] = []
+    for slot in GPT_SLOTS:
+        if getattr(settings, slot.model_field) is None or slot.client_id is None:
+            continue
+        model_id = (
+            f"claude-{normalize_requested_model(slot.client_id)}"
+            if desktop
+            else slot.client_id
+        )
+        models.append(
+            ModelResponse(
+                id=model_id,
+                display_name=slot.label,
+                created_at=DISCOVERED_MODEL_CREATED_AT,
+            )
+        )
+    return models
+
+
 def _build_claude_models_response(
-    catalog: ModelCatalog, *, desktop: bool = False
+    catalog: ModelCatalog,
+    *,
+    desktop: bool = False,
+    slot_models: list[ModelResponse] | None = None,
 ) -> ModelsListResponse:
     """Keep shortcuts first and provider variants together in catalog order."""
-    models = list(SUPPORTED_CLAUDE_MODELS)
+    models = [*SUPPORTED_CLAUDE_MODELS, *(slot_models or ())]
     for model in catalog.models:
         ref = model.provider_model_ref
         native = supports_native_messages(ref.partition("/")[0])

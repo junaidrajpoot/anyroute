@@ -364,3 +364,21 @@ async def database_factory() -> AsyncIterator[DatabaseFactory]:
     finally:
         for database in reversed(databases):
             await database.close()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_candidate_health():
+    """Model cooldowns are process-wide; no test may see another's failures."""
+    from free_claude_code.application.model_fallback.health import CANDIDATE_HEALTH
+
+    CANDIDATE_HEALTH.clear()
+    yield
+    CANDIDATE_HEALTH.clear()
+
+
+@pytest.fixture(autouse=True)
+def _instant_fallback_rounds(monkeypatch: pytest.MonkeyPatch):
+    """Whole-chain retry rounds keep their count but not their wall-clock wait."""
+    from free_claude_code.application.model_fallback import runner
+
+    monkeypatch.setattr(runner, "ROUND_BACKOFF_SECONDS", (0.0,))

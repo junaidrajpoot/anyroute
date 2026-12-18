@@ -83,3 +83,42 @@ def trace_fallback_selected(
         source="application",
         **fields,
     )
+
+
+def trace_fallback_round(
+    *,
+    request_id: str,
+    generation_id: int | None,
+    wire_api: WireApi,
+    round_number: int,
+    round_count: int,
+    delay_seconds: float,
+    failure: ExecutionFailure,
+) -> None:
+    fields: dict[str, object] = {
+        "request_id": request_id,
+        "wire_api": wire_api,
+        "round_number": round_number,
+        "round_count": round_count,
+        "delay_seconds": delay_seconds,
+        "failure_kind": failure.kind.value,
+        "status_code": failure.status_code,
+    }
+    if generation_id is not None:
+        fields["generation_id"] = generation_id
+    trace_event(
+        stage="execution",
+        event="free_claude_code.model_fallback.round_retry",
+        source="application",
+        **fields,
+    )
+    logger.warning(
+        "Model fallback: every model failed (failure_kind={} status_code={}); "
+        "retrying the chain in {:.0f}s, round {}/{} request_id={}",
+        failure.kind.value,
+        failure.status_code,
+        delay_seconds,
+        round_number,
+        round_count,
+        request_id,
+    )

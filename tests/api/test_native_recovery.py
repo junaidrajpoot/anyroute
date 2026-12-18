@@ -341,3 +341,15 @@ def test_count_generate_and_continue_native_tool_history_with_recovery() -> None
         {**continuation, "model": "primary"},
     ]
     assert provider_manager_for_app(app)._current.active_leases == 0
+
+
+@pytest.fixture(autouse=True)
+def _single_pass_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests pin one pass over the chain; long-job rounds are tested apart."""
+    from free_claude_code.application.model_fallback import runner
+    from free_claude_code.core.failures import ExecutionFailure
+
+    def never(_failure: ExecutionFailure) -> bool:
+        return False
+
+    monkeypatch.setattr(runner, "worth_another_round", never)

@@ -341,3 +341,15 @@ async def test_ordinary_terminal_failure_survives_cooldown_promotion(
         assert "ordinary recovery exhausted" in response.json()["error"]["message"]
         assert "Retry this provider route" not in response.text
         assert "extended shared cooldown" not in response.text
+
+
+@pytest.fixture(autouse=True)
+def _single_pass_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests pin one pass over the chain; long-job rounds are tested apart."""
+    from free_claude_code.application.model_fallback import runner
+    from free_claude_code.core.failures import ExecutionFailure
+
+    def never(_failure: ExecutionFailure) -> bool:
+        return False
+
+    monkeypatch.setattr(runner, "worth_another_round", never)

@@ -485,3 +485,15 @@ def test_compatibility_primary_keeps_conversion_when_anthropic_is_fallback() -> 
     assert sent[0]["max_tokens"] == 8192
     assert sent[0]["stream"] is True
     assert response.json()["model"] == "client-alias"
+
+
+@pytest.fixture(autouse=True)
+def _single_pass_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests pin one pass over the chain; long-job rounds are tested apart."""
+    from free_claude_code.application.model_fallback import runner
+    from free_claude_code.core.failures import ExecutionFailure
+
+    def never(_failure: ExecutionFailure) -> bool:
+        return False
+
+    monkeypatch.setattr(runner, "worth_another_round", never)

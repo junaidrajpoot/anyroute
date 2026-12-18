@@ -26,6 +26,7 @@ from .constants import (
 )
 from .custom_providers import CustomProviderDefinition, decode_custom_providers
 from .model_refs import ModelFallback, ModelFallbacks
+from .model_slots import MODEL_SLOTS
 from .provider_catalog import (
     PROVIDER_CATALOG,
     SUPPORTED_PROVIDER_IDS,
@@ -202,11 +203,9 @@ class Settings(BaseModel):
             raise ValueError("Custom provider names and IDs must be unique")
         for field in (
             "model",
-            "model_fable",
-            "model_opus",
-            "model_sonnet",
-            "model_haiku",
+            *(slot.model_field for slot in MODEL_SLOTS),
             "model_fallbacks",
+            *(slot.fallbacks_field for slot in MODEL_SLOTS),
         ):
             value: str | tuple[ModelFallback, ...] | None = getattr(self, field)
             refs = value if isinstance(value, tuple) else (value,) if value else ()
@@ -226,11 +225,11 @@ class Settings(BaseModel):
                         keys = self.providers[provider_id].api_keys
                     else:
                         raise ValueError(
-                            f"MODEL_FALLBACKS: {provider_id} has no API key list."
+                            f"{field.upper()}: {provider_id} has no API key list."
                         )
                     if ref.api_key_number > len(keys):
                         raise ValueError(
-                            f"MODEL_FALLBACKS: {ref.model} selects Key "
+                            f"{field.upper()}: {ref.model} selects Key "
                             f"{ref.api_key_number}, but only {len(keys)} keys are "
                             "configured. Update the fallback selection first."
                         )
@@ -275,6 +274,58 @@ class Settings(BaseModel):
         validation_alias="MODEL_FALLBACKS",
     )
 
+    # GPT model slots: Claude Code can select these names like Opus or Sonnet;
+    # each maps to any configured provider/model (MODEL when unset).
+    model_gpt_6_astra: OptionalNonEmptyString = Field(
+        default=None, validation_alias="MODEL_GPT_6_ASTRA"
+    )
+    model_gpt_6_3_astra: OptionalNonEmptyString = Field(
+        default=None, validation_alias="MODEL_GPT_6_3_ASTRA"
+    )
+    model_gpt_6_luna: OptionalNonEmptyString = Field(
+        default=None, validation_alias="MODEL_GPT_6_LUNA"
+    )
+
+    # Per-slot fallback chains; an unset slot uses MODEL_FALLBACKS.
+    model_fallbacks_fable: ModelFallbacks = Field(
+        default=None, validation_alias="MODEL_FALLBACKS_FABLE"
+    )
+    model_fallbacks_opus: ModelFallbacks = Field(
+        default=None, validation_alias="MODEL_FALLBACKS_OPUS"
+    )
+    model_fallbacks_sonnet: ModelFallbacks = Field(
+        default=None, validation_alias="MODEL_FALLBACKS_SONNET"
+    )
+    model_fallbacks_haiku: ModelFallbacks = Field(
+        default=None, validation_alias="MODEL_FALLBACKS_HAIKU"
+    )
+    model_fallbacks_gpt_6_astra: ModelFallbacks = Field(
+        default=None, validation_alias="MODEL_FALLBACKS_GPT_6_ASTRA"
+    )
+    model_fallbacks_gpt_6_3_astra: ModelFallbacks = Field(
+        default=None, validation_alias="MODEL_FALLBACKS_GPT_6_3_ASTRA"
+    )
+    model_fallbacks_gpt_6_luna: ModelFallbacks = Field(
+        default=None, validation_alias="MODEL_FALLBACKS_GPT_6_LUNA"
+    )
+
+    # Long-job resilience: rerun the whole chain after a backoff when every
+    # model failed with a transient error, and try recently failed models last.
+    model_fallback_retry_rounds: int = Field(
+        default=2, ge=0, le=10, validation_alias="MODEL_FALLBACK_RETRY_ROUNDS"
+    )
+    model_fallback_cooldown_seconds: float = Field(
+        default=60.0, ge=0, le=3600, validation_alias="MODEL_FALLBACK_COOLDOWN_SECONDS"
+    )
+
+    # Context window Claude Code plans for (auto-compact threshold).
+    claude_context_window: int = Field(
+        default=1_000_000,
+        ge=100_000,
+        le=1_000_000,
+        validation_alias="CLAUDE_CONTEXT_WINDOW",
+    )
+
     # ==================== Provider Rate Limiting ====================
     provider_rate_limit: int = Field(
         default=1, gt=0, validation_alias="PROVIDER_RATE_LIMIT"
@@ -309,6 +360,18 @@ class Settings(BaseModel):
     reasoning_haiku: ReasoningPreference = Field(
         default=ReasoningPreference.INHERIT,
         validation_alias="REASONING_HAIKU",
+    )
+    reasoning_gpt_6_astra: ReasoningPreference = Field(
+        default=ReasoningPreference.INHERIT,
+        validation_alias="REASONING_GPT_6_ASTRA",
+    )
+    reasoning_gpt_6_3_astra: ReasoningPreference = Field(
+        default=ReasoningPreference.INHERIT,
+        validation_alias="REASONING_GPT_6_3_ASTRA",
+    )
+    reasoning_gpt_6_luna: ReasoningPreference = Field(
+        default=ReasoningPreference.INHERIT,
+        validation_alias="REASONING_GPT_6_LUNA",
     )
 
     # ==================== HTTP Client Timeouts ====================
@@ -496,7 +559,14 @@ class Settings(BaseModel):
         return ",".join(schemes)
 
     @field_validator(
-        "model", "model_fable", "model_opus", "model_sonnet", "model_haiku"
+        "model",
+        "model_fable",
+        "model_opus",
+        "model_sonnet",
+        "model_haiku",
+        "model_gpt_6_astra",
+        "model_gpt_6_3_astra",
+        "model_gpt_6_luna",
     )
     @classmethod
     def validate_model_format(cls, v: str | None) -> str | None:
@@ -504,7 +574,16 @@ class Settings(BaseModel):
             return None
         return _validate_model_ref(v)
 
-    @field_validator("model_fallbacks")
+    @field_validator(
+        "model_fallbacks",
+        "model_fallbacks_fable",
+        "model_fallbacks_opus",
+        "model_fallbacks_sonnet",
+        "model_fallbacks_haiku",
+        "model_fallbacks_gpt_6_astra",
+        "model_fallbacks_gpt_6_3_astra",
+        "model_fallbacks_gpt_6_luna",
+    )
     @classmethod
     def validate_model_fallbacks(
         cls, value: tuple[ModelFallback, ...] | None
