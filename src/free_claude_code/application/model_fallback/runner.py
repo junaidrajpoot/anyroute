@@ -2,7 +2,8 @@
 
 import asyncio
 import sys
-from collections.abc import AsyncGenerator, AsyncIterator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
+from contextlib import aclosing
 
 from free_claude_code.core.failures import ExecutionFailure
 from free_claude_code.core.request_outcomes import record_request_route
@@ -14,8 +15,16 @@ from free_claude_code.core.trace import close_stream_input
 from ..errors import ApplicationError
 from ..routing import ProviderModelCandidate
 from .decision import CandidateFailure, Fail, Fallback, Handoff, next_step
-from .traces import trace_fallback_selected, trace_fallback_started
+from .health import CANDIDATE_HEALTH, CandidateHealth, worth_another_round
+from .traces import (
+    trace_fallback_round,
+    trace_fallback_selected,
+    trace_fallback_started,
+)
 from .types import CandidateStreamOpener, WireApi
+
+# Waits between whole-chain rounds; the last value repeats for later rounds.
+ROUND_BACKOFF_SECONDS = (5.0, 15.0, 30.0)
 
 
 async def stream_model_candidates(
@@ -26,18 +35,91 @@ async def stream_model_candidates(
     request_id: str,
     wire_api: WireApi,
     generation_id: int | None = None,
+    retry_rounds: int = 0,
+    cooldown_seconds: float = 0.0,
+    health: CandidateHealth = CANDIDATE_HEALTH,
+    sleep: Callable[[float], Awaitable[object]] = asyncio.sleep,
 ) -> AsyncGenerator[StreamOutput]:
     """Run candidates sequentially, closing each before a safe model transition.
 
     Delivery is acquired on first iteration, after the response consumer binds it.
     The opener owns protocol-specific preparation; this iterator owns its streams.
+
+    Candidates that failed recently are tried last (``cooldown_seconds``). When
+    every candidate fails with a transient error before anything reached the
+    client, the whole chain runs again after a backoff, up to ``retry_rounds``
+    more times, so a long job rides out a short outage instead of stopping.
     """
     delivery = get_delivery()
     if delivery is None:
         raise RuntimeError("Generation requires a response delivery context")
+    round_number = 0
+    while True:
+        try:
+            # Close the round (and its provider stream) as soon as the client
+            # stops reading, not when the generator is garbage collected.
+            async with aclosing(
+                _stream_round(
+                    candidates,
+                    open_candidate,
+                    delivery=delivery,
+                    request_id=request_id,
+                    wire_api=wire_api,
+                    generation_id=generation_id,
+                    cooldown_seconds=cooldown_seconds,
+                    health=health,
+                    first_round=round_number == 0,
+                )
+            ) as round_stream:
+                async for chunk in round_stream:
+                    yield chunk
+            return
+        except (ExecutionFailure, ApplicationError) as error:
+            failure = (
+                error
+                if isinstance(error, ExecutionFailure)
+                else _rejection_failure(error)
+            )
+            if (
+                round_number >= retry_rounds
+                or delivery.content_released
+                or not worth_another_round(failure)
+                or isinstance(error, ApplicationError)
+            ):
+                raise
+            delay = ROUND_BACKOFF_SECONDS[
+                min(round_number, len(ROUND_BACKOFF_SECONDS) - 1)
+            ]
+            round_number += 1
+            trace_fallback_round(
+                request_id=request_id,
+                generation_id=generation_id,
+                wire_api=wire_api,
+                round_number=round_number + 1,
+                round_count=retry_rounds + 1,
+                delay_seconds=delay,
+                failure=failure,
+            )
+            await sleep(delay)
+
+
+async def _stream_round(
+    candidates: tuple[ProviderModelCandidate, ...],
+    open_candidate: CandidateStreamOpener,
+    *,
+    delivery: StreamDeliveryState,
+    request_id: str,
+    wire_api: WireApi,
+    generation_id: int | None,
+    cooldown_seconds: float,
+    health: CandidateHealth,
+    first_round: bool,
+) -> AsyncGenerator[StreamOutput]:
+    """Try each candidate once, healthiest first; raise the last failure."""
     continuation: ContinuationSeed | None = None
-    for index, candidate in enumerate(candidates):
-        if index:
+    ordered = health.order(candidates)
+    for position, (index, candidate) in enumerate(ordered):
+        if position or not first_round:
             # A replacement can fail before its provider opens an attempt.
             delivery.begin_attempt()
         target = candidate.target
@@ -80,13 +162,13 @@ async def stream_model_candidates(
                     continue
                 if not candidate_committed:
                     candidate_committed = True
-                    if index > 0:
+                    if position > 0 or index > 0:
                         trace_fallback_selected(
                             request_id=request_id,
                             generation_id=generation_id,
                             wire_api=wire_api,
                             selected=target,
-                            candidate_index=index + 1,
+                            candidate_index=position + 1,
                             candidate_count=len(candidates),
                         )
                 yield chunk
@@ -102,7 +184,9 @@ async def stream_model_candidates(
                 )
 
         if candidate_failure is None:
+            health.record_success(candidate)
             return
+        health.record_failure(candidate, candidate_failure, cooldown_seconds)
         step = next_step(
             CandidateFailure(
                 context=candidate_failure.stream_context,
@@ -118,7 +202,7 @@ async def stream_model_candidates(
                 else None
             ),
             seed=continuation,
-            has_next=index + 1 < len(candidates),
+            has_next=position + 1 < len(ordered),
         )
         match step:
             case Fail():
@@ -137,9 +221,9 @@ async def stream_model_candidates(
                     generation_id=generation_id,
                     wire_api=wire_api,
                     failed=target,
-                    selected=candidates[index + 1].target,
+                    selected=ordered[position + 1][1].target,
                     failure=candidate_failure,
-                    candidate_index=index + 2,
+                    candidate_index=position + 2,
                     candidate_count=len(candidates),
                     recovery_action=action.value,
                     recovery_reason=reason,

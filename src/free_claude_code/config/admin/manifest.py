@@ -1,5 +1,6 @@
 """Admin configuration manifest."""
 
+from free_claude_code.config.model_slots import GPT_SLOTS, MODEL_SLOTS
 from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
 from free_claude_code.config.reasoning import (
     FALLBACK_REASONING_PREFERENCES,
@@ -113,6 +114,19 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "optional_model",
         description="Select None to use the Default Model for Haiku requests.",
     ),
+    *(
+        ConfigFieldSpec(
+            slot.model_env,
+            f"{slot.label} Override",
+            "models",
+            "optional_model",
+            description=(
+                f"Claude Code can pick {slot.client_id} in /model. Map it to any "
+                "provider model; select None to use the Default Model."
+            ),
+        )
+        for slot in GPT_SLOTS
+    ),
     ConfigFieldSpec(
         "MODEL_FALLBACKS",
         "Fallback Models",
@@ -124,6 +138,58 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
             "starts. Applies to every client. One request may reach multiple "
             "providers and consume usage at each. Native Anthropic Messages requests "
             "use only other Anthropic models as fallbacks."
+        ),
+    ),
+    *(
+        ConfigFieldSpec(
+            slot.fallbacks_env,
+            f"{slot.label} Fallback Models",
+            "models",
+            "model_list",
+            options=_reasoning_options(FALLBACK_REASONING_PREFERENCES),
+            advanced=True,
+            description=(
+                f"Own fallback chain for {slot.label} requests. Leave empty to use "
+                "Fallback Models."
+            ),
+        )
+        for slot in MODEL_SLOTS
+    ),
+    ConfigFieldSpec(
+        "MODEL_FALLBACK_RETRY_ROUNDS",
+        "Fallback Retry Rounds",
+        "models",
+        "number",
+        description=(
+            "When every model in the chain fails with a temporary error (rate "
+            "limit, overload, timeout) before any output, wait 5s, 15s, 30s... and "
+            "run the whole chain again this many times. Keeps long jobs alive."
+        ),
+    ),
+    ConfigFieldSpec(
+        "MODEL_FALLBACK_COOLDOWN_SECONDS",
+        "Failed Model Cooldown (seconds)",
+        "models",
+        "number",
+        description=(
+            "A model that just failed is tried last for this long, so later requests "
+            "go straight to a working fallback. 0 disables."
+        ),
+    ),
+    ConfigFieldSpec(
+        "CLAUDE_CONTEXT_WINDOW",
+        "Claude Code Context Window",
+        "models",
+        "select",
+        options=(
+            ConfigOptionSpec("1000000", "1M tokens"),
+            ConfigOptionSpec("400000", "400K tokens"),
+            ConfigOptionSpec("200000", "200K tokens"),
+        ),
+        description=(
+            "How much context Claude Code uses before it auto-compacts, for the "
+            "CLI, IDE extensions and the Desktop app. Pick less than 1M only if "
+            "your models reject long prompts."
         ),
     ),
     ConfigFieldSpec(
@@ -165,6 +231,16 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "models",
         "select",
         options=_reasoning_options(ROUTE_REASONING_PREFERENCES),
+    ),
+    *(
+        ConfigFieldSpec(
+            slot.reasoning_env,
+            f"{slot.label} Effort",
+            "models",
+            "select",
+            options=_reasoning_options(ROUTE_REASONING_PREFERENCES),
+        )
+        for slot in GPT_SLOTS
     ),
     ConfigFieldSpec(
         "PROXY_AUTH_ENABLED",

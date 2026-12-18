@@ -14,6 +14,7 @@ from free_claude_code.config.model_refs import (
     parse_provider_type,
     replace_retired_model_ref,
 )
+from free_claude_code.config.model_slots import ModelSlot, match_model_slot
 from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
 from free_claude_code.config.reasoning import ReasoningPreference
 from free_claude_code.config.settings import Settings
@@ -39,13 +40,6 @@ from .reasoning import (
     resolve_gemini_reasoning_policy,
     resolve_reasoning_policy,
     resolve_responses_reasoning_policy,
-)
-
-_ROUTE_SETTINGS = (
-    ("fable", "model_fable", "reasoning_fable"),
-    ("opus", "model_opus", "reasoning_opus"),
-    ("haiku", "model_haiku", "reasoning_haiku"),
-    ("sonnet", "model_sonnet", "reasoning_sonnet"),
 )
 
 
@@ -75,6 +69,9 @@ class ResolvedModelRoute:
     primary: ProviderModelTarget
     fallbacks: tuple[ProviderModelCandidate, ...]
     reasoning_preference: ReasoningPreference
+    # Whole-chain retries and per-candidate cooldown for long-running jobs.
+    retry_rounds: int = 0
+    cooldown_seconds: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,12 +145,7 @@ class ModelRouter:
                 reasoning_preference.value,
             )
             primary = self._target(direct_provider_id, direct_provider_model)
-            return ResolvedModelRoute(
-                original_model=claude_model_name,
-                primary=primary,
-                fallbacks=self._fallback_targets(primary),
-                reasoning_preference=reasoning_preference,
-            )
+            return self._route(claude_model_name, primary, reasoning_preference, None)
 
         provider_model_ref = self._resolve_model_ref(claude_model_name)
         reasoning_preference = self._resolve_reasoning_preference(claude_model_name)
@@ -164,11 +156,27 @@ class ModelRouter:
                 claude_model_name,
                 primary.provider_model,
             )
+        return self._route(
+            claude_model_name,
+            primary,
+            reasoning_preference,
+            match_model_slot(claude_model_name),
+        )
+
+    def _route(
+        self,
+        original_model: str,
+        primary: ProviderModelTarget,
+        reasoning_preference: ReasoningPreference,
+        slot: ModelSlot | None,
+    ) -> ResolvedModelRoute:
         return ResolvedModelRoute(
-            original_model=claude_model_name,
+            original_model=original_model,
             primary=primary,
-            fallbacks=self._fallback_targets(primary),
+            fallbacks=self._fallback_targets(primary, slot),
             reasoning_preference=reasoning_preference,
+            retry_rounds=self._settings.model_fallback_retry_rounds,
+            cooldown_seconds=self._settings.model_fallback_cooldown_seconds,
         )
 
     def _target_from_ref(
@@ -192,14 +200,18 @@ class ModelRouter:
         )
 
     def _fallback_targets(
-        self, primary: ProviderModelTarget
+        self, primary: ProviderModelTarget, slot: ModelSlot | None = None
     ) -> tuple[ProviderModelCandidate, ...]:
+        """Use the slot's own chain when it has one, else the global chain."""
+        entries = (
+            getattr(self._settings, slot.fallbacks_field) if slot is not None else None
+        ) or self._settings.model_fallbacks
         configured = tuple(
             ProviderModelCandidate(
                 self._target_from_ref(entry.model, entry.api_key_number),
                 entry.reasoning,
             )
-            for entry in self._settings.model_fallbacks or ()
+            for entry in entries or ()
         )
         return tuple(
             candidate for candidate in configured if candidate.target != primary
@@ -270,9 +282,9 @@ class ModelRouter:
     def _resolve_model_ref(self, claude_model_name: str) -> str:
         """Resolve a Claude model name to the configured provider/model ref."""
 
-        route = self._matched_route(claude_model_name)
-        if route is not None:
-            model: object = getattr(self._settings, route[1])
+        slot = match_model_slot(claude_model_name)
+        if slot is not None:
+            model: object = getattr(self._settings, slot.model_field)
             if isinstance(model, str):
                 return model
         return self._settings.model
@@ -282,20 +294,14 @@ class ModelRouter:
     ) -> ReasoningPreference:
         """Resolve a route override without inspecting the provider model."""
 
-        route = self._matched_route(claude_model_name)
-        if route is not None:
-            preference: ReasoningPreference = getattr(self._settings, route[2])
+        slot = match_model_slot(claude_model_name)
+        if slot is not None:
+            preference: ReasoningPreference = getattr(
+                self._settings, slot.reasoning_field
+            )
             if preference is not ReasoningPreference.INHERIT:
                 return preference
         return self._settings.reasoning_policy
-
-    @staticmethod
-    def _matched_route(model_name: str) -> tuple[str, str, str] | None:
-        normalized = model_name.lower()
-        return next(
-            (route for route in _ROUTE_SETTINGS if route[0] in normalized),
-            None,
-        )
 
     def route_native_messages(
         self,

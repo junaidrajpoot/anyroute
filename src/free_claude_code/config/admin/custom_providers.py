@@ -12,6 +12,7 @@ from free_claude_code.config.custom_providers import (
 )
 from free_claude_code.config.loader import ConfigSource, ManagedConfigSnapshot
 from free_claude_code.config.model_refs import decode_model_fallbacks
+from free_claude_code.config.model_slots import SLOT_FALLBACK_ENVS, SLOT_MODEL_ENVS
 from free_claude_code.core.json_types import JsonObject
 
 
@@ -47,16 +48,14 @@ def merge_custom_provider(
             references = []
             for key in (
                 "MODEL",
-                "MODEL_FABLE",
-                "MODEL_OPUS",
-                "MODEL_SONNET",
-                "MODEL_HAIKU",
+                *SLOT_MODEL_ENVS,
                 "MODEL_FALLBACKS",
+                *SLOT_FALLBACK_ENVS,
             ):
                 value = snapshot.process.get(key, target.get(key, ""))
                 refs = (
                     tuple(entry.model for entry in decode_model_fallbacks(value) or ())
-                    if key == "MODEL_FALLBACKS"
+                    if key.startswith("MODEL_FALLBACKS")
                     else (value,)
                 )
                 if any(ref.strip().startswith(provider_id + "/") for ref in refs):

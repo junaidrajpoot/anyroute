@@ -70,7 +70,20 @@ ROUTING_FIELDS = (
     "model_opus",
     "model_sonnet",
     "model_haiku",
+    "model_gpt_6_astra",
+    "model_gpt_6_3_astra",
+    "model_gpt_6_luna",
     "model_fallbacks",
+    "model_fallbacks_fable",
+    "model_fallbacks_opus",
+    "model_fallbacks_sonnet",
+    "model_fallbacks_haiku",
+    "model_fallbacks_gpt_6_astra",
+    "model_fallbacks_gpt_6_3_astra",
+    "model_fallbacks_gpt_6_luna",
+    "model_fallback_retry_rounds",
+    "model_fallback_cooldown_seconds",
+    "claude_context_window",
 )
 REASONING_FIELDS = (
     "reasoning_policy",
@@ -78,6 +91,9 @@ REASONING_FIELDS = (
     "reasoning_opus",
     "reasoning_sonnet",
     "reasoning_haiku",
+    "reasoning_gpt_6_astra",
+    "reasoning_gpt_6_3_astra",
+    "reasoning_gpt_6_luna",
 )
 WEB_FIELDS = (
     "enable_web_server_tools",

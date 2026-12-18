@@ -483,6 +483,8 @@ class ProviderExecutor:
                 request_id=request_id,
                 wire_api=wire_api,
                 generation_id=self._generation_id,
+                retry_rounds=resolved.retry_rounds,
+                cooldown_seconds=resolved.cooldown_seconds,
             ),
             stage="egress",
             source="api",
