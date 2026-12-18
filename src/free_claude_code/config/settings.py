@@ -236,18 +236,6 @@ class Settings(BaseModel):
                         )
         return self
 
-    # ==================== Messaging Platform Selection ====================
-    # Valid: "telegram" | "discord" | "none"
-    messaging_platform: NonEmptyString = Field(
-        default="discord", validation_alias="MESSAGING_PLATFORM"
-    )
-    messaging_rate_limit: int = Field(
-        default=1, validation_alias="MESSAGING_RATE_LIMIT"
-    )
-    messaging_rate_window: float = Field(
-        default=1.0, validation_alias="MESSAGING_RATE_WINDOW"
-    )
-
     # ==================== Model ====================
     # All Claude model requests are mapped to this single model (fallback)
     # Format: provider_type/model/name
@@ -351,66 +339,6 @@ class Settings(BaseModel):
     log_api_error_tracebacks: bool = Field(
         default=False, validation_alias="LOG_API_ERROR_TRACEBACKS"
     )
-    # When false (default), messaging logs omit text/transcription previews (metadata only).
-    log_raw_messaging_content: bool = Field(
-        default=False, validation_alias="LOG_RAW_MESSAGING_CONTENT"
-    )
-    # When true, log full Claude CLI stderr, non-JSON lines, and parser error text.
-    log_raw_cli_diagnostics: bool = Field(
-        default=False, validation_alias="LOG_RAW_CLI_DIAGNOSTICS"
-    )
-    # When true, log exception text / CLI error strings in messaging (may leak user content).
-    log_messaging_error_details: bool = Field(
-        default=False, validation_alias="LOG_MESSAGING_ERROR_DETAILS"
-    )
-    debug_platform_edits: bool = Field(
-        default=False, validation_alias="DEBUG_PLATFORM_EDITS"
-    )
-    debug_subagent_stack: bool = Field(
-        default=False, validation_alias="DEBUG_SUBAGENT_STACK"
-    )
-
-    # ==================== Voice Note Transcription ====================
-    voice_note_enabled: bool = Field(
-        default=True, validation_alias="VOICE_NOTE_ENABLED"
-    )
-    # Device: "cpu" | "cuda" | "nvidia_nim"
-    # - "cpu"/"cuda": local Whisper (requires voice_local extra: uv sync --extra voice_local)
-    # - "nvidia_nim": NVIDIA NIM Whisper API (included in the standard installation)
-    whisper_device: NonEmptyString = Field(
-        default="cpu", validation_alias="WHISPER_DEVICE"
-    )
-    # Whisper model ID or short name (for local Whisper) or NVIDIA NIM model (for nvidia_nim)
-    # Local Whisper: "tiny", "base", "small", "medium", "large-v2", "large-v3", "large-v3-turbo"
-    # NVIDIA NIM: "nvidia/parakeet-ctc-1.1b-asr", "openai/whisper-large-v3", etc.
-    whisper_model: NonEmptyString = Field(
-        default="base", validation_alias="WHISPER_MODEL"
-    )
-    # ==================== Bot Wrapper Config ====================
-    telegram_bot_token: OptionalNonEmptyString = Field(
-        default=None,
-        validation_alias="TELEGRAM_BOT_TOKEN",
-    )
-    allowed_telegram_user_id: OptionalNonEmptyString = Field(
-        default=None,
-        validation_alias="ALLOWED_TELEGRAM_USER_ID",
-    )
-    telegram_proxy_url: OptionalNonEmptyString = Field(
-        default=None, validation_alias="TELEGRAM_PROXY_URL"
-    )
-    discord_bot_token: OptionalNonEmptyString = Field(
-        default=None, validation_alias="DISCORD_BOT_TOKEN"
-    )
-    allowed_discord_channels: OptionalNonEmptyString = Field(
-        default=None, validation_alias="ALLOWED_DISCORD_CHANNELS"
-    )
-    allowed_dir: OptionalNonEmptyString = Field(
-        default=None,
-        validation_alias="ALLOWED_DIR",
-    )
-    max_message_log_entries_per_chat: int | None = Field(
-        default=None, validation_alias="MAX_MESSAGE_LOG_ENTRIES_PER_CHAT"
-    )
 
     # ==================== Server ====================
     host: NonEmptyString = Field(default="0.0.0.0", validation_alias="HOST")
@@ -424,13 +352,6 @@ class Settings(BaseModel):
         default="freecc",
         validation_alias="ANTHROPIC_AUTH_TOKEN",
     )
-
-    @field_validator("max_message_log_entries_per_chat", mode="before")
-    @classmethod
-    def parse_optional_log_cap(cls, v: object) -> object:
-        if v == "" or v is None:
-            return None
-        return v
 
     @field_validator("log_level")
     @classmethod
@@ -449,38 +370,6 @@ class Settings(BaseModel):
         if value is ReasoningPreference.INHERIT:
             raise ValueError("REASONING_POLICY cannot inherit")
         return value
-
-    @field_validator("whisper_device")
-    @classmethod
-    def validate_whisper_device(cls, v: str) -> str:
-        if v not in ("cpu", "cuda", "nvidia_nim"):
-            raise ValueError(
-                f"whisper_device must be 'cpu', 'cuda', or 'nvidia_nim', got {v!r}"
-            )
-        return v
-
-    @field_validator("messaging_platform")
-    @classmethod
-    def validate_messaging_platform(cls, v: str) -> str:
-        if v not in ("telegram", "discord", "none"):
-            raise ValueError(
-                f"messaging_platform must be 'telegram', 'discord', or 'none', got {v!r}"
-            )
-        return v
-
-    @field_validator("messaging_rate_limit")
-    @classmethod
-    def validate_messaging_rate_limit(cls, v: int) -> int:
-        if v <= 0:
-            raise ValueError("messaging_rate_limit must be > 0")
-        return v
-
-    @field_validator("messaging_rate_window")
-    @classmethod
-    def validate_messaging_rate_window(cls, v: float) -> float:
-        if v <= 0:
-            raise ValueError("messaging_rate_window must be > 0")
-        return float(v)
 
     @field_validator("web_fetch_allowed_schemes")
     @classmethod
@@ -517,19 +406,6 @@ class Settings(BaseModel):
                 "MODEL_FALLBACKS must not contain duplicate model/key pairs."
             )
         return value
-
-    @model_validator(mode="after")
-    def check_nvidia_nim_api_key(self) -> Settings:
-        if (
-            self.voice_note_enabled
-            and self.whisper_device == "nvidia_nim"
-            and not self.providers["nvidia_nim"].api_keys
-        ):
-            raise ValueError(
-                "NVIDIA_NIM_API_KEY is required when WHISPER_DEVICE is 'nvidia_nim'. "
-                "Set it in the Admin UI."
-            )
-        return self
 
 
 def _env_key_by_setting() -> Mapping[str, str]:

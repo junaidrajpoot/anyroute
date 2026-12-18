@@ -133,6 +133,30 @@ _RETIRED_ENV_KEYS = frozenset(
     for migration in ENV_MIGRATIONS
     if migration.old_key != migration.new_key
 )
+# Settings of removed features (phone messaging bots, voice notes, and their
+# Claude CLI session runner). Saved values are dropped so old configs stay tidy.
+REMOVED_FEATURE_ENV_KEYS = frozenset(
+    {
+        "MESSAGING_PLATFORM",
+        "MESSAGING_RATE_LIMIT",
+        "MESSAGING_RATE_WINDOW",
+        "TELEGRAM_BOT_TOKEN",
+        "ALLOWED_TELEGRAM_USER_ID",
+        "TELEGRAM_PROXY_URL",
+        "DISCORD_BOT_TOKEN",
+        "ALLOWED_DISCORD_CHANNELS",
+        "ALLOWED_DIR",
+        "MAX_MESSAGE_LOG_ENTRIES_PER_CHAT",
+        "VOICE_NOTE_ENABLED",
+        "WHISPER_DEVICE",
+        "WHISPER_MODEL",
+        "LOG_RAW_MESSAGING_CONTENT",
+        "LOG_RAW_CLI_DIAGNOSTICS",
+        "LOG_MESSAGING_ERROR_DETAILS",
+        "DEBUG_PLATFORM_EDITS",
+        "DEBUG_SUBAGENT_STACK",
+    }
+)
 
 
 def smoke_env_keys() -> frozenset[str]:
@@ -165,7 +189,7 @@ def secret_env_keys() -> frozenset[str]:
         for name in Settings.model_fields
         if name.endswith(("_api_key", "_proxy", "_token"))
     }
-    secret_attrs.update({"telegram_proxy_url", "proxy_auth_token", "custom_providers"})
+    secret_attrs.update({"proxy_auth_token", "custom_providers"})
     provider_secrets = {
         key
         for descriptor in PROVIDER_CATALOG.values()
@@ -192,22 +216,24 @@ def consolidate_managed_config(
     if base_is_managed:
         schema = base_values.get(FCC_CONFIG_SCHEMA_ENV)
         if schema == CONFIG_SCHEMA_VERSION:
+            current = _without_removed_features(base_values)
             normalized = normalize_retired_model_settings(
-                base_values, preserve_empty_overrides=False
+                current, preserve_empty_overrides=False
             )
             if normalized == base_values:
                 return ConfigMigrationResult(changed=False)
             atomic_write_managed_config(normalized, path=managed)
-            _log_model_repairs(base_values, normalized)
+            _log_model_repairs(current, normalized)
             return ConfigMigrationResult(changed=True)
         if schema == "1":
+            current = _without_removed_features(base_values)
             repaired = normalize_retired_model_settings(
-                base_values, preserve_empty_overrides=False
+                current, preserve_empty_overrides=False
             )
             normalized = _normalize_credential_lists(repaired, process)
             normalized[FCC_CONFIG_SCHEMA_ENV] = CONFIG_SCHEMA_VERSION
             atomic_write_managed_config(normalized, path=managed)
-            _log_model_repairs(base_values, repaired)
+            _log_model_repairs(current, repaired)
             return ConfigMigrationResult(changed=True)
         if schema not in {None, ""}:
             raise ValueError(
@@ -234,7 +260,7 @@ def consolidate_managed_config(
         )
         imported.append(explicit_path.resolve())
 
-    for key in _RETIRED_ENV_KEYS:
+    for key in _RETIRED_ENV_KEYS | REMOVED_FEATURE_ENV_KEYS:
         values.pop(key, None)
     values.pop(FCC_CONFIG_SCHEMA_ENV, None)
     _materialize_auth_state(values, process, had_legacy_state=base_path is not None)
@@ -249,6 +275,14 @@ def consolidate_managed_config(
     atomic_write_managed_config(normalized, path=managed)
     _log_model_repairs(values, normalized)
     return ConfigMigrationResult(changed=True, imported_from=tuple(imported))
+
+
+def _without_removed_features(values: Mapping[str, str]) -> dict[str, str]:
+    return {
+        key: value
+        for key, value in values.items()
+        if key not in REMOVED_FEATURE_ENV_KEYS
+    }
 
 
 def _normalize_credential_lists(

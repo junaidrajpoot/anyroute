@@ -533,7 +533,7 @@ class ProviderRuntimeManager:
                 continue
             if generation.file_state == "failed":
                 raise ApplicationUnavailableError(
-                    "Could not publish the Codex model catalog. Check file permissions and retry."
+                    "Could not publish the model catalog. Check file permissions and retry."
                 )
             if self._published_version == (
                 generation.generation_id,

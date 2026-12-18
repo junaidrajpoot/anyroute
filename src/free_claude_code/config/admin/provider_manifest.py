@@ -43,7 +43,7 @@ _PROVIDER_FIELD_OVERRIDES: dict[str, ProviderFieldOverride] = {
     },
     "NVIDIA_NIM_API_KEY": {
         "label": "NVIDIA NIM API Keys",
-        "description": "Used by NVIDIA NIM chat and optional NIM voice transcription.",
+        "description": "Used by NVIDIA NIM chat models.",
     },
     "MISTRAL_API_KEY": {
         "label": "Mistral API Keys",
@@ -87,10 +87,7 @@ _PROVIDER_FIELD_OVERRIDES: dict[str, ProviderFieldOverride] = {
     },
     "HUGGINGFACE_API_KEY": {
         "label": "Hugging Face API Keys",
-        "description": (
-            "Hugging Face token with Inference Providers permission; also used "
-            "for local Whisper model downloads when voice notes need gated models."
-        ),
+        "description": ("Hugging Face token with Inference Providers permission."),
     },
     "COHERE_API_KEY": {
         "label": "Cohere API Keys",

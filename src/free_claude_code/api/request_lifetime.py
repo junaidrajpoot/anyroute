@@ -11,7 +11,6 @@ _CLIENT_OWNED_PATHS = frozenset(
         "/v1/messages",
         "/v1/responses",
         "/v1/messages/count_tokens",
-        "/admin/api/code/folder-picker",
     }
 )
 
@@ -92,9 +91,7 @@ def _owns_client_lifetime(scope: Scope) -> bool:
             scope.get("method") == "POST"
             and (path in _CLIENT_OWNED_PATHS or generation_api(path) is not None)
         )
-        or (
-            scope.get("method") == "GET" and path in {"/v1/models", "/muse-code/models"}
-        )
+        or (scope.get("method") == "GET" and path == "/v1/models")
     )
 
 

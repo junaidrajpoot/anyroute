@@ -13,12 +13,7 @@ from free_claude_code.application.errors import (
     ApplicationUnavailableError,
     InvalidRequestError,
 )
-from free_claude_code.application.model_catalog import ModelCatalog, read_model_catalog
-from free_claude_code.application.readiness import InitializationWait
-from free_claude_code.config.paths import (
-    claude_desktop_disconnect_path,
-    codex_model_catalog_path,
-)
+from free_claude_code.config.paths import claude_desktop_disconnect_path
 from free_claude_code.config.server_urls import local_proxy_root_url
 from free_claude_code.config.settings import Settings
 from free_claude_code.core.async_rwlock import AsyncReadWriteLock
@@ -28,10 +23,7 @@ from free_claude_code.harnesses import (
     claude_desktop_integration,
     claude_integration,
     claude_onboarding,
-    codex_integration,
-    dsh_desktop_integration,
     jetbrains_acp_integration,
-    vscode_chat_integration,
 )
 
 from .provider_manager import ProviderRuntimeManager
@@ -73,13 +65,7 @@ class IntegrationService:
         self._has_pending_restart = has_pending_restart
         self._claude_update = _IntegrationUpdate()
         self._desktop_update = _IntegrationUpdate()
-        self._codex_update = _IntegrationUpdate()
         self._jetbrains_update = _IntegrationUpdate()
-        self._vscode_update = _IntegrationUpdate()
-        self._vscode_dirty = False
-        self._dsh_update = _IntegrationUpdate()
-        self._dsh_dirty = False
-        self._dsh_action_revision = 0
 
     @property
     def settings(self) -> Settings:
@@ -87,11 +73,8 @@ class IntegrationService:
 
     def _updates(self) -> dict[str, _IntegrationUpdate]:
         return {
-            "vscode-chat": self._vscode_update,
             "claude-vscode": self._claude_update,
             "claude-desktop": self._desktop_update,
-            "dsh-desktop": self._dsh_update,
-            "codex": self._codex_update,
             "jetbrains-acp": self._jetbrains_update,
         }
 
@@ -99,9 +82,7 @@ class IntegrationService:
         return {name: update.snapshot() for name, update in self._updates().items()}
 
     async def start(self) -> None:
-        self.catalog_changed()
         await self.refresh_claude_vscode()
-        await self.refresh_codex_integration()
         await self.refresh_claude_desktop()
         await self.refresh_jetbrains_acp()
 
@@ -123,280 +104,6 @@ class IntegrationService:
                     "Background initialization ended with exc_type={}",
                     type(result).__name__,
                 )
-
-    async def vscode_chat_status(self) -> JsonObject:
-        return await self._vscode_chat("status")
-
-    async def connect_vscode_chat(self) -> JsonObject:
-        return await self._vscode_chat("connect")
-
-    async def disconnect_vscode_chat(self) -> JsonObject:
-        return await self._vscode_chat("disconnect")
-
-    async def refresh_vscode_chat(self) -> JsonObject:
-        self._check_integration_available()
-        self.catalog_changed()
-        return {"update": self._vscode_update.snapshot()}
-
-    def catalog_changed(self) -> None:
-        if self._is_draining():
-            return
-        self._schedule_dsh_refresh()
-        self._vscode_dirty = True
-        update = self._vscode_update
-        if update.task is not None and not update.task.done():
-            return
-        update.state, update.changed, update.message = "starting", False, None
-
-        async def drain() -> None:
-            while self._vscode_dirty:
-                self._vscode_dirty = False
-                try:
-                    result = await self._vscode_chat("refresh")
-                    update.complete(update.changed or result.get("changed") is True)
-                except ApplicationError as exc:
-                    update.state, update.message = "failed", exc.message
-                except Exception as exc:
-                    update.state = "failed"
-                    update.message = "Could not update VS Code models. Retry shortly."
-                    logger.warning(
-                        "VS Code integration update failed: exc_type={}",
-                        type(exc).__name__,
-                    )
-                if self._vscode_dirty:
-                    update.state = "starting"
-
-        update.task = asyncio.create_task(drain(), name="fcc-vscode-models")
-
-    def _schedule_dsh_refresh(self) -> None:
-        self._dsh_dirty = True
-        update = self._dsh_update
-        if update.task is not None and not update.task.done():
-            return
-        update.state, update.changed, update.message = "starting", False, None
-
-        async def drain() -> None:
-            while self._dsh_dirty:
-                self._dsh_dirty = False
-                try:
-                    result = await self._dsh_desktop("refresh")
-                    update.complete(update.changed or result.get("changed") is True)
-                except ApplicationError as exc:
-                    update.state, update.message = "failed", exc.message
-                except Exception as exc:
-                    update.state = "failed"
-                    update.message = "Could not update DSH Desktop. Retry shortly."
-                    logger.warning(
-                        "DSH Desktop update failed: exc_type={}", type(exc).__name__
-                    )
-                if self._dsh_dirty:
-                    update.state = "starting"
-
-        update.task = asyncio.create_task(drain(), name="fcc-dsh-desktop-models")
-
-    async def dsh_desktop_status(self) -> JsonObject:
-        return await self._dsh_desktop("status")
-
-    async def connect_dsh_desktop(self) -> JsonObject:
-        return await self._dsh_desktop("connect")
-
-    async def disconnect_dsh_desktop(self) -> JsonObject:
-        return await self._dsh_desktop("disconnect")
-
-    async def refresh_dsh_desktop(self) -> JsonObject:
-        self._check_integration_available()
-        self._schedule_dsh_refresh()
-        return {"update": self._dsh_update.snapshot()}
-
-    async def _dsh_desktop(self, action: IntegrationAction) -> JsonObject:
-        if action in {"connect", "disconnect"}:
-            self._check_integration_available()
-            self._dsh_action_revision += 1
-        action_revision = self._dsh_action_revision
-
-        def status_reader() -> Callable[[str, str, bool], JsonObject]:
-            catalog = read_model_catalog(self.provider_manager)
-            return lambda url, token, ready: dsh_desktop_integration.status(
-                dsh_desktop_integration.config_home(),
-                url,
-                token,
-                catalog,
-            )
-
-        def disconnect(url: str, token: str, ready: bool) -> JsonObject:
-            return dsh_desktop_integration.disconnect(
-                dsh_desktop_integration.config_home(),
-            )
-
-        try:
-            if action == "status":
-                for _ in range(2):
-                    settings = self.settings
-                    revision = self.provider_manager.catalog_status()[
-                        "catalog_revision"
-                    ]
-                    result = await self._read_status(self._dsh_update, status_reader())
-                    if (
-                        settings is self.settings
-                        and revision
-                        == self.provider_manager.catalog_status()["catalog_revision"]
-                    ):
-                        return result
-                raise ApplicationUnavailableError(
-                    "FCC models changed during the check. Retry shortly."
-                )
-            if action == "disconnect":
-                return await self._run_integration(self._dsh_update, action, disconnect)
-            if action == "refresh":
-                current = await self._read_status(
-                    self._dsh_update,
-                    lambda url, token, ready: {
-                        "connected": dsh_desktop_integration.has_provider(
-                            dsh_desktop_integration.config_home()
-                        )
-                    },
-                )
-                if not current["connected"]:
-                    return {"changed": False}
-            while True:
-                snapshot = self.provider_manager.catalog_snapshot()
-                revision = self.provider_manager.catalog_status()["catalog_revision"]
-                async with (
-                    self._dsh_update.access.write(),
-                    self._config_publication.read(),
-                ):
-                    self._check_integration_available()
-                    if action_revision != self._dsh_action_revision:
-                        return await run_sync_owned(
-                            partial(
-                                status_reader(),
-                                local_proxy_root_url(self.settings),
-                                self.settings.proxy_auth_token,
-                                True,
-                            )
-                        )
-                    if (
-                        snapshot.current_settings() is not self.settings
-                        or revision
-                        != self.provider_manager.catalog_status()["catalog_revision"]
-                    ):
-                        continue
-                    catalog = read_model_catalog(snapshot)
-                    url = local_proxy_root_url(self.settings)
-                    token = self.settings.proxy_auth_token
-
-                    def operate(
-                        catalog: ModelCatalog = catalog,
-                        url: str = url,
-                        token: str = token,
-                    ) -> JsonObject:
-                        home = dsh_desktop_integration.config_home()
-                        if action == "refresh":
-                            return {
-                                "changed": dsh_desktop_integration.refresh_connected(
-                                    home,
-                                    url,
-                                    token,
-                                    catalog,
-                                )
-                            }
-                        return dsh_desktop_integration.configure(
-                            home,
-                            url,
-                            token,
-                            catalog,
-                        )
-
-                    result = await run_sync_owned(operate)
-                    if action == "connect":
-                        self._dsh_update.complete()
-                    return result
-        except dsh_desktop_integration.DshConfigError as exc:
-            raise InvalidRequestError(str(exc)) from None
-        except ValueError:
-            raise InvalidRequestError(
-                "Could not read DSH Desktop configuration. Correct the invalid document and retry."
-            ) from None
-        except OSError:
-            raise ApplicationUnavailableError(
-                "Could not update DSH Desktop files. Finish native configuration edits, check file permissions, and retry."
-            ) from None
-
-    async def _vscode_chat(self, action: IntegrationAction) -> JsonObject:
-        try:
-            if action == "status":
-                return await self._read_status(
-                    self._vscode_update,
-                    lambda url, token, ready: vscode_chat_integration.status(
-                        vscode_chat_integration.config_path()
-                    ),
-                )
-            if action == "refresh":
-                status = await self._read_status(
-                    self._vscode_update,
-                    lambda url, token, ready: vscode_chat_integration.status(
-                        vscode_chat_integration.config_path()
-                    ),
-                )
-                if not status["connected"]:
-                    return {"changed": False}
-            while True:
-                snapshot = (
-                    self.provider_manager.catalog_snapshot()
-                    if action in {"connect", "refresh"}
-                    else None
-                )
-                revision = self.provider_manager.catalog_status()["catalog_revision"]
-                async with (
-                    self._vscode_update.access.write(),
-                    self._config_publication.read(),
-                ):
-                    self._check_integration_available()
-                    if snapshot is not None and (
-                        snapshot.current_settings() is not self.settings
-                        or revision
-                        != self.provider_manager.catalog_status()["catalog_revision"]
-                    ):
-                        continue
-                    catalog = (
-                        read_model_catalog(snapshot) if snapshot is not None else None
-                    )
-                    url = local_proxy_root_url(self.settings)
-                    token = self.settings.proxy_auth_token
-
-                    def operate(
-                        catalog: ModelCatalog | None = catalog,
-                        url: str = url,
-                        token: str = token,
-                    ) -> JsonObject:
-                        path = vscode_chat_integration.config_path()
-                        changed = False
-                        if action == "disconnect":
-                            vscode_chat_integration.disconnect(path)
-                        elif catalog is not None:
-                            changed = vscode_chat_integration.configure(
-                                path,
-                                url,
-                                token,
-                                catalog.models,
-                                only_existing=action == "refresh",
-                            )
-                        if action == "refresh":
-                            return {"changed": changed}
-                        return vscode_chat_integration.status(path)
-
-                    result = await run_sync_owned(operate)
-                    if action in {"connect", "disconnect"}:
-                        self._vscode_update.complete()
-                    return result
-        except ValueError:
-            raise InvalidRequestError(
-                "Could not configure VS Code Chat. Check chatLanguageModels.json for invalid JSON or conflicting FCC groups."
-            ) from None
-        except OSError:
-            raise ApplicationUnavailableError(
-                "Could not access chatLanguageModels.json. Finish configuration edits, check file permissions, and retry."
-            ) from None
 
     async def claude_vscode_status(self) -> JsonObject:
         return await self._claude_vscode("status")
@@ -533,11 +240,6 @@ class IntegrationService:
     async def refresh_claude_vscode(self) -> JsonObject:
         return self._start_integration_update(
             self._claude_update, partial(self._claude_vscode, "refresh")
-        )
-
-    async def refresh_codex_integration(self) -> JsonObject:
-        return self._start_integration_update(
-            self._codex_update, partial(self._codex_integration, "refresh")
         )
 
     async def jetbrains_acp_status(self) -> JsonObject:
@@ -691,93 +393,4 @@ class IntegrationService:
             )
             raise ApplicationUnavailableError(
                 f"Could not access {files}. Check file permissions and try again."
-            ) from None
-
-    async def codex_integration_status(self) -> JsonObject:
-        return await self._codex_integration("status")
-
-    async def connect_codex(self) -> JsonObject:
-        return await self._codex_integration("connect")
-
-    async def disconnect_codex(self) -> JsonObject:
-        return await self._codex_integration("disconnect")
-
-    async def _codex_integration(self, action: IntegrationAction) -> JsonObject:
-        wait = InitializationWait(None) if action == "refresh" else InitializationWait()
-        needs_catalog = action in {"connect", "refresh"}
-        try:
-            if action == "status":
-
-                def status(url: str, token: str, ready: bool) -> JsonObject:
-                    path = codex_integration.config_path()
-                    if not ready:
-                        return {
-                            "connected": None,
-                            "paths": {"codex_config": str(path.resolve())},
-                        }
-                    return codex_integration.configure(
-                        path, codex_model_catalog_path(), url
-                    )
-
-                return await self._read_status(
-                    self._codex_update, status, mask_when_unready=True
-                )
-            if action == "refresh":
-                existing = await self._read_status(
-                    self._codex_update,
-                    lambda url, token, ready: {
-                        "connected": codex_integration.recognizes_connection(
-                            codex_integration.config_path(), url
-                        )
-                    },
-                )
-                if not existing["connected"]:
-                    return {"changed": False}
-            while True:
-                catalog_version = (
-                    await self.provider_manager.wait_for_catalog_file(wait)
-                    if needs_catalog
-                    else None
-                )
-                async with (
-                    self._codex_update.access.write(),
-                    self._config_publication.read(),
-                ):
-                    self._check_integration_available()
-                    if needs_catalog and (
-                        catalog_version
-                        != (
-                            self.provider_manager.current_generation_id,
-                            self.provider_manager.catalog_status()["catalog_revision"],
-                        )
-                    ):
-                        continue
-                    url = local_proxy_root_url(self.settings)
-
-                    def operate(url: str = url) -> JsonObject:
-                        path = codex_integration.config_path()
-                        if action == "refresh":
-                            return {
-                                "changed": codex_integration.refresh_connected(
-                                    path, codex_model_catalog_path(), url
-                                )
-                            }
-                        return codex_integration.configure(
-                            path,
-                            codex_model_catalog_path(),
-                            url,
-                            action == "connect",
-                        )
-
-                    result = await run_sync_owned(operate)
-                    if action in {"connect", "disconnect"}:
-                        self._codex_update.complete()
-                    return result
-        except ValueError:
-            raise InvalidRequestError(
-                "Could not read Codex settings. Check the TOML in config.toml."
-            ) from None
-        except OSError:
-            raise ApplicationUnavailableError(
-                "Could not access Codex config.toml. Check file permissions and try again."
             ) from None
