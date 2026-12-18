@@ -10,6 +10,7 @@ from free_claude_code.application.errors import (
     ApplicationUnavailableError,
     UnknownProviderError,
 )
+from free_claude_code.config.loader import settings_from_env
 from free_claude_code.config.provider_catalog import (
     AGNES_DEFAULT_BASE,
     ATLASCLOUD_DEFAULT_BASE,
@@ -75,6 +76,7 @@ from free_claude_code.providers.runtime import (
     create_provider,
 )
 from free_claude_code.providers.vertex import VertexProvider
+from tests.providers.support import bound_controller
 
 _BASE_ENV: dict[str, object] = {
     "MODEL": "nvidia_nim/meta/llama3",
@@ -148,7 +150,7 @@ _BASE_ENV: dict[str, object] = {
 
 
 def _make_settings(**overrides: object) -> Settings:
-    return Settings.model_validate(_BASE_ENV | overrides)
+    return settings_from_env(_BASE_ENV | overrides)
 
 
 def test_importing_runtime_does_not_eager_load_other_adapters() -> None:
@@ -1203,11 +1205,13 @@ async def test_create_provider_instantiates_each_builtin() -> None:
             )
 
             assert isinstance(provider, provider_cls)
+            sentinel_admission.for_key.assert_called_once_with(1)
+            binding = sentinel_admission.for_key.return_value
             if isinstance(provider, OpenCodeProvider):
-                assert provider._chat._admission is sentinel_admission
-                assert provider._responses._admission is sentinel_admission
+                assert provider._chat._admission is binding
+                assert provider._responses._admission is binding
             else:
-                assert provider._admission is sentinel_admission
+                assert provider._admission is binding
             admission_factory.assert_called_once_with(
                 provider_name=provider_id,
                 rate_limit=7,
@@ -1511,7 +1515,7 @@ async def test_separate_provider_runtimes_never_share_admission_controllers() ->
     assert isinstance(first, NvidiaNimProvider)
     assert isinstance(second, NvidiaNimProvider)
     assert first is not second
-    assert first._admission is not second._admission
+    assert bound_controller(first._admission) is not bound_controller(second._admission)
 
 
 @pytest.mark.asyncio
@@ -1529,7 +1533,9 @@ async def test_different_providers_have_independent_admission_controllers() -> N
 
     assert isinstance(nim, NvidiaNimProvider)
     assert isinstance(open_router, OpenRouterProvider)
-    assert nim._admission is not open_router._admission
+    assert bound_controller(nim._admission) is not bound_controller(
+        open_router._admission
+    )
 
 
 @pytest.mark.asyncio
