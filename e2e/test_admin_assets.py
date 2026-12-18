@@ -67,7 +67,7 @@ def test_admin_page_spacing_matches_visible_action_bar(
                 measurements["top"], abs=1
             )
 
-    for title in ("Providers", "Model Config", "Messaging"):
+    for title in ("Providers", "Model Config"):
         page.get_by_role("button", name=title, exact=True).click()
         expect(page.locator("#pageTitle")).to_have_text(title)
         assert_spacing()
@@ -92,7 +92,7 @@ def test_admin_page_spacing_matches_visible_action_bar(
 def test_settings_text_fields_opt_out_of_autofill(page: Page, admin_base_url: str):
     page.goto(f"{admin_base_url}/admin")
     expect(page.locator("#messageArea")).to_have_text("")
-    for title in ("Providers", "Model Config", "Messaging", "Integrations"):
+    for title in ("Providers", "Model Config", "Integrations"):
         page.get_by_role("button", name=title, exact=True).click()
         assert_autofill_opt_out(page)
     page.get_by_role("button", name="Providers", exact=True).click()
@@ -116,7 +116,6 @@ def test_selected_admin_tab_survives_refresh_and_browser_navigation(
     page.goto(f"{admin_base_url}/admin")
     for title, path in (
         ("Model Config", "/admin/model_config"),
-        ("Messaging", "/admin/messaging"),
         ("Integrations", "/admin/integrations"),
         ("Providers", "/admin"),
     ):
@@ -159,11 +158,9 @@ def test_admin_removes_chat_drafts_and_preserves_other_storage(
     expect(page.get_by_role("button", name="Chat Sessions", exact=True)).to_have_count(
         0
     )
-    page.get_by_role("button", name="Code sessions", exact=True).click()
-    expect(page).to_have_url(f"{admin_base_url}/admin/code")
-    expect(
-        page.get_by_role("button", name="New code session", exact=True)
-    ).to_be_enabled()
+    expect(page.get_by_role("button", name="Code sessions", exact=True)).to_have_count(
+        0
+    )
 
 
 def test_admin_storage_denial_keeps_admin_usable(page: Page, admin_base_url: str):
@@ -181,10 +178,8 @@ def test_admin_storage_denial_keeps_admin_usable(page: Page, admin_base_url: str
     });""")
     page.goto(f"{admin_base_url}/admin")
     expect(page.locator('[data-provider="nvidia_nim"]')).to_be_visible()
-    page.get_by_role("button", name="Code sessions", exact=True).click()
-    expect(
-        page.get_by_role("button", name="New code session", exact=True)
-    ).to_be_enabled()
+    page.get_by_role("button", name="Integrations", exact=True).click()
+    expect(page.locator("#openClaudeIntegration")).to_be_enabled()
     assert errors == []
     assert any("Chat draft cleanup deferred" in message for message in warnings)
 
@@ -220,15 +215,12 @@ def test_admin_loads_current_release_assets_before_rendering_dynamic_content(
     versioned_root = f"/admin/assets/{package_version()}"
     assert f"{versioned_root}/app-icon.svg" in requested_paths
     assert f"{versioned_root}/admin.css" in requested_paths
-    assert f"{versioned_root}/code_sessions.css" in requested_paths
     assert f"{versioned_root}/model_combobox.js" in requested_paths
     assert f"{versioned_root}/form_controls.js" in requested_paths
-    assert f"{versioned_root}/code_sessions.js" in requested_paths
     assert f"{versioned_root}/admin.js" in requested_paths
     assert "/admin/assets/admin.css" not in requested_paths
-    assert "/admin/assets/code_sessions.css" not in requested_paths
     assert "/admin/assets/model_combobox.js" not in requested_paths
-    assert "/admin/assets/code_sessions.js" not in requested_paths
     assert "/admin/assets/admin.js" not in requested_paths
     assert not any("/chat_sessions." in path for path in requested_paths)
+    assert not any("/code_sessions." in path for path in requested_paths)
     assert page_errors == []
