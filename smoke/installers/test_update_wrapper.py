@@ -14,8 +14,8 @@ from typing import override
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-RAW_URL = "https://raw.githubusercontent.com/your-github-user/relay-code"
-RELEASES_URL = "https://github.com/your-github-user/relay-code/releases"
+RAW_URL = "https://raw.githubusercontent.com/junaidrajpoot/anyroute"
+RELEASES_URL = "https://github.com/junaidrajpoot/anyroute/releases"
 SCRIPTS = ("fcc-update", "fcc-update.cmd")
 INSTALLED = "1.0.0"
 LATEST = {"current": INSTALLED, "newer-installed": "0.9.0"}
@@ -70,12 +70,12 @@ def installer_server(body: str, status: int, latest: str):
 
 
 def fixture_wheel(area: Path, url: str):
-    wheel = area / f"relay_code-{INSTALLED}-py3-none-any.whl"
-    dist = f"relay_code-{INSTALLED}"
+    wheel = area / f"anyroute-{INSTALLED}-py3-none-any.whl"
+    dist = f"anyroute-{INSTALLED}"
     with zipfile.ZipFile(wheel, "w") as archive:
         archive.writestr(
             f"{dist}.dist-info/METADATA",
-            f"Metadata-Version: 2.1\nName: relay-code\nVersion: {INSTALLED}\n",
+            f"Metadata-Version: 2.1\nName: anyroute\nVersion: {INSTALLED}\n",
         )
         archive.writestr(
             f"{dist}.dist-info/WHEEL",
@@ -242,7 +242,7 @@ printf 'exit 99\\n' > "$FCC_TEST_LAUNCHER"
                 assert "installer:" not in result.stdout
                 assert "marker:" not in result.stdout
         result = subprocess.run(
-            [uv, "tool", "uninstall", "relay-code"],
+            [uv, "tool", "uninstall", "anyroute"],
             env=env,
             capture_output=True,
             timeout=30,

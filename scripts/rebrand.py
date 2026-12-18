@@ -82,8 +82,9 @@ def attribution(new: dict[str, str]) -> str:
         f"{ATTRIBUTION_START}\n"
         f"> **{new['name']}** is an independently maintained fork of "
         f"[free-claude-code]({UPSTREAM_URL}) by Ali Khokhar and contributors, "
-        "licensed under the GNU AGPL v3. It adds cross-provider fallback fixes "
-        "and extra providers. See [LICENSE](LICENSE); the source of every "
+        "licensed under the GNU AGPL v3. It focuses on Claude Code: per-model "
+        "fallback chains for long jobs, a 1M context window, GPT model slots "
+        "and a redesigned Admin UI. See [LICENSE](LICENSE); the source of every "
         "release is available in this repository.\n"
         f"{ATTRIBUTION_END}"
     )
@@ -95,7 +96,7 @@ def wordmark(name: str, color: str) -> str:
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="160" '
         f'viewBox="0 0 {width} 160" role="img" aria-labelledby="title">\n'
         f'  <title id="title">{name}</title>\n'
-        '  <g fill="none" stroke="#f97316" stroke-width="12" stroke-linecap="round">\n'
+        '  <g fill="none" stroke="#5b4cf0" stroke-width="12" stroke-linecap="round">\n'
         '    <path d="M24 50h28l22 30-22 30H24"/>\n'
         "  </g>\n"
         f'  <text x="96" y="104" font-family="system-ui,-apple-system,Segoe UI,'

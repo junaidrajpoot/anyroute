@@ -1,4 +1,4 @@
 # Current public brand; scripts/rebrand.py reads and updates this file.
-name = "Relay Code"
-slug = "relay-code"
-owner = "your-github-user"
+name = "AnyRoute CC"
+slug = "anyroute"
+owner = "junaidrajpoot"

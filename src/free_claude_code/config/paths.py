@@ -1,10 +1,10 @@
-"""Shared filesystem paths for Relay Code configuration."""
+"""Shared filesystem paths for AnyRoute CC configuration."""
 
 from pathlib import Path
 
 FCC_CONFIG_DIRNAME = ".fcc"
 FCC_ENV_FILENAME = ".env"
-LEGACY_REPO_DIRNAME = "relay-code"
+LEGACY_REPO_DIRNAME = "anyroute"
 LEGACY_XDG_CONFIG_DIRNAME = ".config"
 FCC_LOGS_DIRNAME = "logs"
 SERVER_LOG_FILENAME = "server.log"

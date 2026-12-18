@@ -6,12 +6,12 @@ PYTHON_VERSION="<release-python>"
 MIN_UV_VERSION="<release-uv-minimum>"
 CLAUDE_INSTALL_URL="https://claude.ai/install.sh"
 RTK_VERSION="0.44.2"
-FCC_WHEEL_STEM="relay_code"
+FCC_WHEEL_STEM="anyroute"
 HEADROOM_PACKAGE="headroom-ai[mcp]==0.40.0"
 RTK_RELEASE_BASE_URL="https://github.com/rtk-ai/rtk/releases/download/v$RTK_VERSION"
 UV_INSTALL_URL="https://astral.sh/uv/install.sh"
 # Include retired entry points so updates reject older FCC processes before replacement.
-FCC_COMMANDS="fcc-desktop fcc-server fcc-claude fcc-codex fcc-pi fcc-opencode fcc-cline fcc-hermes fcc-dsh fcc-grok fcc-muse fcc-aider fcc-agy fcc-doctor fcc-update fcc-init relay-code"
+FCC_COMMANDS="fcc-desktop fcc-server fcc-claude fcc-codex fcc-pi fcc-opencode fcc-cline fcc-hermes fcc-dsh fcc-grok fcc-muse fcc-aider fcc-agy fcc-doctor fcc-update fcc-init anyroute"
 
 dry_run=0
 update_only=0
@@ -45,7 +45,7 @@ show_usage() {
     cat <<'USAGE'
 Usage: install.sh [options]
 
-Installs or updates Relay Code and installs or verifies Claude Code.
+Installs or updates AnyRoute CC and installs or verifies Claude Code.
 
 Options:
   --rtk-headroom           Install and configure RTK + Headroom token optimization.
@@ -78,7 +78,7 @@ initialize_install_log() {
     log_timestamp=$(date '+%Y%m%d-%H%M%S' 2>/dev/null) || log_timestamp=unknown
     install_log="${HOME:-}/.fcc/logs/install-$log_timestamp-$$.log"
     if [ -n "${HOME:-}" ] && (umask 077; mkdir -p "$HOME/.fcc/logs" && set -C && : >"$install_log") 2>/dev/null; then
-        write_install_log "Starting Relay Code installer"
+        write_install_log "Starting AnyRoute CC installer"
     else
         install_log=""
         install_log_warning=1
@@ -128,7 +128,7 @@ print_installer_retry() {
     else
         installer_ref=main
         [ -z "$fcc_install_version" ] || installer_ref="v$fcc_install_version"
-        printf "curl -fsSL 'https://raw.githubusercontent.com/your-github-user/relay-code/%s/scripts/install.sh' | " "$installer_ref"
+        printf "curl -fsSL 'https://raw.githubusercontent.com/junaidrajpoot/anyroute/%s/scripts/install.sh' | " "$installer_ref"
         if [ -n "$fcc_install_version" ]; then
             printf 'FCC_INSTALL_VERSION='
             shell_quote "$fcc_install_version"
@@ -222,7 +222,7 @@ choose_installer_options() {
         install_claude=1
     else
         install_claude=0
-        printf 'Skipping Claude Code. Install it later to use fcc-claude; Claude Desktop and IDE extensions can still use Relay Code.\n' >&4
+        printf 'Skipping Claude Code. Install it later to use fcc-claude; Claude Desktop and IDE extensions can still use AnyRoute CC.\n' >&4
     fi
 
     if [ "$enable_rtk_headroom" -eq 0 ]; then
@@ -378,7 +378,7 @@ assert_no_fcc_processes_running() {
     done
 
     if [ -n "$running" ]; then
-        fail "Relay Code is still running ($running). Stop those processes, then rerun the installer."
+        fail "AnyRoute CC is still running ($running). Stop those processes, then rerun the installer."
     fi
 }
 
@@ -810,10 +810,10 @@ validate_args() {
 
 package_spec() {
     # This fork is not on PyPI: install the release tag straight from GitHub.
-    printf '%s' 'relay-code'
+    printf '%s' 'anyroute'
     # The wheel attached to the GitHub release includes the macOS launcher.
     version=${fcc_install_version:-<selected-release>}
-    printf ' @ https://github.com/your-github-user/relay-code/releases/download/v%s/%s-%s-py3-none-any.whl' \
+    printf ' @ https://github.com/junaidrajpoot/anyroute/releases/download/v%s/%s-%s-py3-none-any.whl' \
         "$version" "$FCC_WHEEL_STEM" "$version"
 }
 
@@ -821,7 +821,7 @@ install_free_claude_code() {
     assert_no_fcc_processes_running
     spec=$(package_spec)
 
-    set -- uv tool install --refresh-package relay-code
+    set -- uv tool install --refresh-package anyroute
     if [ "$(uname -s)" = "Darwin" ]; then
         # Keep interpreter discovery outside the caller's project. uv can select
         # an installed +gil build but needs the plain version to download it.
@@ -851,7 +851,7 @@ configure_and_verify_free_claude_code() {
     start_install_step "FCC verification"
 
     for command_name in fcc-desktop fcc-server fcc-claude fcc-doctor fcc-update; do
-        [ -x "$tool_bin/$command_name" ] || fail "Relay Code installation did not create $tool_bin/$command_name."
+        [ -x "$tool_bin/$command_name" ] || fail "AnyRoute CC installation did not create $tool_bin/$command_name."
     done
 
     run "$tool_bin/fcc-server" --version
@@ -874,15 +874,15 @@ install_macos_desktop_app() {
 
 show_installer_next_steps() {
     if [ "$desktop_ready" -eq 1 ]; then
-        printf '\nRelay Code is installed and verified. Open Relay Code from Applications or the desktop to run it in the background.\n'
+        printf '\nAnyRoute CC is installed and verified. Open AnyRoute CC from Applications or the desktop to run it in the background.\n'
         printf 'For terminal use, start the proxy with: fcc-server\n'
     else
-        printf '\nRelay Code is installed and verified. Start the proxy with: fcc-server\n'
+        printf '\nAnyRoute CC is installed and verified. Start the proxy with: fcc-server\n'
     fi
     if [ "$install_claude" -eq 1 ]; then
         printf 'Run Claude Code with: fcc-claude\n'
     fi
-    printf 'Connect Claude Desktop, VS Code, or JetBrains from the Relay Code Admin UI.\n'
+    printf 'Connect Claude Desktop, VS Code, or JetBrains from the AnyRoute CC Admin UI.\n'
 }
 
 installed_fcc_version() {
@@ -892,7 +892,7 @@ installed_fcc_version() {
         command -v uv >/dev/null 2>&1 || exit 1
         uv tool list 2>/dev/null
     ) || return 1
-    version=$(printf '%s\n' "$listing" | awk '$1 == "relay-code" && $2 ~ /^v/ { print substr($2, 2); exit }')
+    version=$(printf '%s\n' "$listing" | awk '$1 == "anyroute" && $2 ~ /^v/ { print substr($2, 2); exit }')
     [ -n "$version" ] || return 1
     printf '%s\n' "$version"
 }
@@ -937,7 +937,7 @@ fcc_update_is_needed() {
 }
 
 dispatch_release() {
-    release_base="https://github.com/your-github-user/relay-code/releases"
+    release_base="https://github.com/junaidrajpoot/anyroute/releases"
     if [ -z "$fcc_install_version" ]; then
         selected_url=$(curl -fsSL --max-time 10 --max-redirs 5 -o /dev/null -w '%{url_effective}' "$release_base/latest") ||
             fail "Could not resolve the latest completed FCC release."
@@ -947,7 +947,7 @@ dispatch_release() {
         esac
         validate_args
     fi
-    if ! selected_installer=$(curl -fsSL --max-time 10 --max-redirs 5 "https://raw.githubusercontent.com/your-github-user/relay-code/v$fcc_install_version/scripts/install.sh") ||
+    if ! selected_installer=$(curl -fsSL --max-time 10 --max-redirs 5 "https://raw.githubusercontent.com/junaidrajpoot/anyroute/v$fcc_install_version/scripts/install.sh") ||
         [ -z "$selected_installer" ] || ! sh -n -c "$selected_installer"; then
         print_installer_retry >&2
         fail "Could not load the installer for FCC $fcc_install_version."
@@ -994,7 +994,7 @@ parse_toolchain_requirements() {
 }
 
 load_toolchain() {
-    metadata_url="https://raw.githubusercontent.com/your-github-user/relay-code/v$fcc_install_version/pyproject.toml"
+    metadata_url="https://raw.githubusercontent.com/junaidrajpoot/anyroute/v$fcc_install_version/pyproject.toml"
     if ! toolchain_text=$(curl -fsSL --max-time 10 --max-redirs 5 "$metadata_url"); then
         print_installer_retry >&2
         fail "Could not fetch toolchain requirements for FCC $fcc_install_version."
@@ -1024,7 +1024,7 @@ initialize_install_log
 if [ "$dry_run" -eq 0 ]; then install_report_started=1; fi
 start_install_step Preflight
 add_known_bin_directories
-step "Checking for running Relay Code processes"
+step "Checking for running AnyRoute CC processes"
 assert_no_fcc_processes_running
 
 if installer_is_interactive; then
@@ -1032,7 +1032,7 @@ if installer_is_interactive; then
     choose_installer_options /dev/tty /dev/tty
 fi
 
-printf '\nInstallation plan:\n  Install or update Relay Code.\n'
+printf '\nInstallation plan:\n  Install or update AnyRoute CC.\n'
 [ "$install_claude" -eq 0 ] || printf '  Verify or install: Claude Code\n'
 [ "$enable_rtk_headroom" -eq 0 ] || printf '  Run RTK + Headroom setup for Claude Code.\n'
 printf 'Press Ctrl+C to cancel. You can rerun the installer afterward.\n'
@@ -1073,13 +1073,13 @@ if [ "$install_claude" -eq 1 ]; then
     ensure_claude
 fi
 
-start_install_step "FCC package" "Installing or updating Relay Code"
+start_install_step "FCC package" "Installing or updating AnyRoute CC"
 install_free_claude_code
 
 configure_and_verify_free_claude_code
 
 if [ "$(uname -s)" = "Darwin" ]; then
-    start_install_step "Desktop integration" "Installing the Relay Code desktop launcher"
+    start_install_step "Desktop integration" "Installing the AnyRoute CC desktop launcher"
     install_macos_desktop_app
     desktop_ready=1
 fi

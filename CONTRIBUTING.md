@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping improve Relay Code. Keep changes focused, test the behavior you change, and preserve the public Claude Code workflows (CLI, Claude Desktop, and the VS Code / JetBrains extensions).
+Thanks for helping improve AnyRoute CC. Keep changes focused, test the behavior you change, and preserve the public Claude Code workflows (CLI, Claude Desktop, and the VS Code / JetBrains extensions).
 
 ## Before Opening A Pull Request
 
@@ -21,8 +21,8 @@ PRs without changes to those paths must not use a release prefix. Do not edit ve
 Install [uv](https://docs.astral.sh/uv/), then run directly from the checkout. uv automatically installs the Python version required by the project.
 
 ```bash
-git clone https://github.com/your-github-user/relay-code.git
-cd relay-code
+git clone https://github.com/junaidrajpoot/anyroute.git
+cd anyroute
 uv run fcc-server
 ```
 

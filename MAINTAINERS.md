@@ -1,10 +1,10 @@
 # Maintainers
 
-These people maintain Relay Code.
+These people maintain AnyRoute CC.
 
 | Name | GitHub | Role | Areas of responsibility |
 |---|---|---|---|
-| junaidrajpoot | [@your-github-user](https://github.com/your-github-user) | Lead maintainer (owner) | Project direction and all areas |
+| junaidrajpoot | [@junaidrajpoot](https://github.com/junaidrajpoot) | Lead maintainer (owner) | Project direction and all areas |
 
 <!-- rebrand:attribution:start -->
 This project is a fork of

@@ -1,4 +1,4 @@
-"""Implementations for installed Relay Code commands."""
+"""Implementations for installed AnyRoute CC commands."""
 
 import errno
 import socket

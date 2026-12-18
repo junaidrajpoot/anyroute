@@ -153,7 +153,7 @@ def test_claude_cli_web_search_e2e(smoke_config: SmokeConfig, tmp_path: Path) ->
                         "role": "user",
                         "content": (
                             "You must use the available web search tool to find the "
-                            "Relay Code GitHub repository."
+                            "AnyRoute CC GitHub repository."
                         ),
                     }
                 ],
@@ -173,7 +173,7 @@ def test_claude_cli_web_search_e2e(smoke_config: SmokeConfig, tmp_path: Path) ->
             cwd=tmp_path,
             bare=False,
             prompt=(
-                "Use WebSearch exactly once to find the Relay Code GitHub "
+                "Use WebSearch exactly once to find the AnyRoute CC GitHub "
                 "repository. Then reply with FCC_SMOKE_WEB_SEARCH and one source URL."
             ),
             tools="WebSearch",

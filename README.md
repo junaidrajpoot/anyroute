@@ -2,12 +2,12 @@
 
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: light)" srcset="assets/relay-code-wordmark-light.svg">
-    <img src="assets/relay-code-wordmark-dark.svg" alt="Relay Code" width="610">
+    <source media="(prefers-color-scheme: light)" srcset="assets/anyroute-wordmark-light.svg">
+    <img src="assets/anyroute-wordmark-dark.svg" alt="AnyRoute CC" width="610">
   </picture>
 </h1>
 
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-2e7d32.svg?style=for-the-badge)](https://github.com/your-github-user/relay-code/blob/main/LICENSE)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-2e7d32.svg?style=for-the-badge)](https://github.com/junaidrajpoot/anyroute/blob/main/LICENSE)
 [![Python 3.14](https://img.shields.io/badge/python-3.14-3776ab.svg?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/downloads/)
 [![Package Manager: uv](assets/package-manager-uv.svg)](https://github.com/astral-sh/uv)
 [![Testing: Pytest](https://img.shields.io/badge/Testing-Pytest-ad1457.svg?style=for-the-badge)](https://github.com/pytest-dev/pytest)
@@ -24,7 +24,7 @@
 </p>
 
 <!-- rebrand:attribution:start -->
-> **Relay Code** is an independently maintained fork of [free-claude-code](https://github.com/Alishahryar1/free-claude-code) by Ali Khokhar and contributors, licensed under the GNU AGPL v3. It adds cross-provider fallback fixes and extra providers. See [LICENSE](LICENSE); the source of every release is available in this repository.
+> **AnyRoute CC** is an independently maintained fork of [free-claude-code](https://github.com/Alishahryar1/free-claude-code) by Ali Khokhar and contributors, licensed under the GNU AGPL v3. It focuses on Claude Code: per-model fallback chains for long jobs, a 1M context window, GPT model slots and a redesigned Admin UI. See [LICENSE](LICENSE); the source of every release is available in this repository.
 <!-- rebrand:attribution:end -->
 
 ## Features
@@ -53,7 +53,7 @@
 Free-tier availability and limits are controlled by each provider and may change.
 
 <div align="center">
-  <img src="assets/pic.png" alt="Claude Code running with Relay Code" width="700">
+  <img src="assets/pic.png" alt="Claude Code running with AnyRoute CC" width="700">
   <p><em>Claude Code running with FCC.</em></p>
 </div>
 
@@ -66,26 +66,26 @@ Free-tier availability and limits are controlled by each provider and may change
 macOS/Linux:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/install.sh" | sh
+curl -fsSL "https://raw.githubusercontent.com/junaidrajpoot/anyroute/main/scripts/install.sh" | sh
 ```
 
 Windows PowerShell:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/install.ps1")))
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/junaidrajpoot/anyroute/main/scripts/install.ps1")))
 ```
 
-The installer sets up Relay Code and Claude Code. When prompted, you can optionally enable [RTK](https://github.com/rtk-ai/rtk) + [Headroom](https://github.com/headroomlabs-ai/headroom) token optimization for Claude Code.
+The installer sets up AnyRoute CC and Claude Code. When prompted, you can optionally enable [RTK](https://github.com/rtk-ai/rtk) + [Headroom](https://github.com/headroomlabs-ai/headroom) token optimization for Claude Code.
 
 ### 2. Start FCC
 
 #### Windows
 
-Open **Relay Code** from your desktop or Start menu.
+Open **AnyRoute CC** from your desktop or Start menu.
 
 #### macOS
 
-Open **Relay Code** from your desktop or Applications folder.
+Open **AnyRoute CC** from your desktop or Applications folder.
 
 #### Linux
 
@@ -113,7 +113,7 @@ To protect the local proxy with a bearer token, enable **Proxy Authentication**
 in Admin.
 
 <div align="center">
-  <img src="assets/admin-page.png" alt="Relay Code Admin UI" width="700">
+  <img src="assets/admin-page.png" alt="AnyRoute CC Admin UI" width="700">
 </div>
 
 ### 4. Run Claude Code
@@ -431,7 +431,7 @@ Stop every running FCC command and quit connected desktop/editor apps before uni
 
 **Removes**
 
-- Relay Code, including its desktop launcher and commands
+- AnyRoute CC, including its desktop launcher and commands
 - `~/.fcc/`
 
 **Keeps**
@@ -442,13 +442,13 @@ Stop every running FCC command and quit connected desktop/editor apps before uni
 macOS/Linux:
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/uninstall.sh" | sh
+curl -fsSL "https://raw.githubusercontent.com/junaidrajpoot/anyroute/main/scripts/uninstall.sh" | sh
 ```
 
 Windows PowerShell:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/uninstall.ps1")))
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/junaidrajpoot/anyroute/main/scripts/uninstall.ps1")))
 ```
 
 ## Project Links
@@ -459,7 +459,7 @@ For a problem after installation, run the command below and paste its output int
 fcc-doctor
 ```
 
-- [Report bugs or request features](https://github.com/your-github-user/relay-code/issues)
+- [Report bugs or request features](https://github.com/junaidrajpoot/anyroute/issues)
 - [Contributing guide](CONTRIBUTING.md)
 
 ## Maintainers

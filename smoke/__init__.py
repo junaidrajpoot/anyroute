@@ -1,1 +1,1 @@
-"""Local-only live smoke tests for relay-code."""
+"""Local-only live smoke tests for anyroute."""

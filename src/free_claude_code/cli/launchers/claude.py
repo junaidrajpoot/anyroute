@@ -58,7 +58,7 @@ def _configure(
 ) -> PreparedLaunch:
     if found := _bypassing_settings(ctx.base_env):
         raise LaunchError(
-            "Claude Code settings would send requests past Relay Code. "
+            "Claude Code settings would send requests past AnyRoute CC. "
             'Remove these keys from the "env" block, then run fcc-claude again:\n  '
             + "\n  ".join(found)
         )

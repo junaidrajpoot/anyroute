@@ -45,7 +45,7 @@ from .endpoint import CodexEndpointContext
 from .login import OPENAI_CODEX_ORIGINATOR
 
 try:
-    FCC_VERSION = version("relay-code")
+    FCC_VERSION = version("anyroute")
 except PackageNotFoundError:
     FCC_VERSION = "dev"
 
