@@ -167,7 +167,7 @@ def test_io_failure_returns_safe_error(
 ) -> None:
     client, _, _ = integration
 
-    def fail(*args: object):
+    def fail(*args: object, **kwargs: object):
         raise PermissionError("integration-secret")
 
     monkeypatch.setattr(claude_integration, "configure", fail)

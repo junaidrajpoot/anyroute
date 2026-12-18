@@ -171,6 +171,7 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Claude Code Context Window",
         "models",
         "select",
+        restart_required=True,
         options=(
             ConfigOptionSpec("1000000", "1M tokens"),
             ConfigOptionSpec("400000", "400K tokens"),

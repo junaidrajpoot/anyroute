@@ -235,10 +235,10 @@ async def test_shutdown_drains_integration_writer(
     entered, release = threading.Event(), threading.Event()
     write = claude_integration.refresh_connected
 
-    def held(path: Path, proxy_root_url: str, auth_token: str):
+    def held(path: Path, proxy_root_url: str, auth_token: str, context_window: int):
         entered.set()
         assert release.wait(5)
-        return write(path, proxy_root_url, auth_token)
+        return write(path, proxy_root_url, auth_token, context_window)
 
     monkeypatch.setattr(claude_integration, "refresh_connected", held)
     close = None

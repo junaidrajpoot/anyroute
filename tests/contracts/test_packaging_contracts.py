@@ -15,4 +15,3 @@ def test_pyproject_first_party_packages_match_packaged_roots() -> None:
     }
     expected = {"free_claude_code", "smoke"}
     assert configured == expected
-

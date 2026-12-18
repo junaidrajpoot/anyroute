@@ -81,7 +81,7 @@ async def test_slow_status_does_not_block_other_integration(
     entered, release = asyncio.Event(), threading.Event()
     loop = asyncio.get_running_loop()
 
-    def held(*_args: object) -> JsonObject:
+    def held(*_args: object, **_kwargs: object) -> JsonObject:
         loop.call_soon_threadsafe(entered.set)
         assert release.wait(5)
         return {"connected": False, "paths": {}}
@@ -114,7 +114,11 @@ async def test_cancelled_reader_drains_before_writer_enters(
     loop = asyncio.get_running_loop()
 
     def configure(
-        path: Path, proxy_root_url: str, auth_token: str, connected: bool | None
+        path: Path,
+        proxy_root_url: str,
+        auth_token: str,
+        connected: bool | None,
+        context_window: int = 1_000_000,
     ) -> JsonObject:
         if connected is None:
             if not entered.is_set():
@@ -296,7 +300,11 @@ async def test_continuously_changed_generation_has_bounded_retry(
     loop = asyncio.get_running_loop()
 
     def held(
-        path: object, url: object, token: str, connected: object = None
+        path: object,
+        url: object,
+        token: str,
+        connected: object = None,
+        context_window: object = None,
     ) -> JsonObject:
         loop.call_soon_threadsafe(entered.put_nowait, token)
         assert release.acquire(timeout=5)
@@ -331,7 +339,7 @@ async def test_availability_is_rechecked_after_status_worker(
     entered, release = asyncio.Event(), threading.Event()
     loop = asyncio.get_running_loop()
 
-    def held(*_args: object) -> JsonObject:
+    def held(*_args: object, **_kwargs: object) -> JsonObject:
         loop.call_soon_threadsafe(entered.set)
         assert release.wait(5)
         return {"connected": False, "paths": {}}
@@ -394,7 +402,7 @@ async def test_same_integration_status_readers_overlap(
     count = 0
     count_lock = threading.Lock()
 
-    def held(*_args: object) -> JsonObject:
+    def held(*_args: object, **_kwargs: object) -> JsonObject:
         nonlocal count
         with count_lock:
             count += 1
@@ -428,7 +436,11 @@ async def test_generation_change_discards_old_status_outcome(
     initial_token = runtime.settings.proxy_auth_token
 
     def held(
-        path: object, url: object, token: str, connected: object = None
+        path: object,
+        url: object,
+        token: str,
+        connected: object = None,
+        context_window: object = None,
     ) -> JsonObject:
         tokens.append(token)
         if len(tokens) == 1:
