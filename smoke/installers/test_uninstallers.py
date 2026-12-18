@@ -165,29 +165,9 @@ echo "Disconnected recognized FCC editor/app integrations."
     )
 
     _write_executable(bin_dir / "claude", "#!/bin/sh\nexit 0\n")
-    _write_executable(bin_dir / "codex", "#!/bin/sh\nexit 0\n")
-    _write_executable(bin_dir / "pi", "#!/bin/sh\nexit 0\n")
-    _write_executable(bin_dir / "opencode", "#!/bin/sh\nexit 0\n")
-    _write_executable(bin_dir / "cline", "#!/bin/sh\nexit 0\n")
-    _write_executable(bin_dir / "hermes", "#!/bin/sh\nexit 0\n")
-    _write_executable(bin_dir / "dsh", "#!/bin/sh\nexit 0\n")
-    _write_executable(bin_dir / "grok", "#!/bin/sh\nexit 0\n")
-    _write_executable(bin_dir / "muse", "#!/bin/sh\nexit 0\n")
-    _write_executable(bin_dir / "aider", "#!/bin/sh\nexit 0\n")
-    hermes_state = home / ".hermes" / "sessions" / "state.json"
-    hermes_state.parent.mkdir(parents=True)
-    hermes_state.write_text('{"native": true}\n', encoding="utf-8")
-    dsh_state = home / ".dsh" / "sessions" / "state.json"
-    dsh_state.parent.mkdir(parents=True)
-    dsh_state.write_text('{"native": true}\n', encoding="utf-8")
-    grok_state = home / ".grok" / "sessions" / "state.json"
-    grok_state.parent.mkdir(parents=True)
-    grok_state.write_text('{"native": true}\n', encoding="utf-8")
-    muse_state = home / ".local" / "share" / "muse" / "sessions" / "state.json"
-    muse_state.parent.mkdir(parents=True)
-    muse_state.write_text('{"native": true}\n', encoding="utf-8")
-    aider_state = home / ".aider.conf.yml"
-    aider_state.write_text("model: native\n", encoding="utf-8")
+    claude_state = home / ".claude" / "settings.json"
+    claude_state.parent.mkdir(parents=True)
+    claude_state.write_text('{"native": true}\n', encoding="utf-8")
     _write_executable(
         bin_dir / "pgrep",
         """#!/bin/sh
@@ -293,35 +273,9 @@ def test_uninstall_sh_removes_and_verifies_only_fcc(
     )
     assert (posix_uninstall_harness.bin_dir / "uv").exists()
     assert (posix_uninstall_harness.bin_dir / "claude").exists()
-    assert (posix_uninstall_harness.bin_dir / "codex").exists()
-    assert (posix_uninstall_harness.bin_dir / "pi").exists()
-    assert (posix_uninstall_harness.bin_dir / "opencode").exists()
-    assert (posix_uninstall_harness.bin_dir / "cline").exists()
-    assert (posix_uninstall_harness.bin_dir / "hermes").exists()
-    assert (posix_uninstall_harness.bin_dir / "dsh").exists()
-    assert (posix_uninstall_harness.bin_dir / "grok").exists()
-    assert (posix_uninstall_harness.bin_dir / "muse").exists()
-    assert (posix_uninstall_harness.bin_dir / "aider").exists()
-    assert (
-        posix_uninstall_harness.home / ".hermes" / "sessions" / "state.json"
-    ).read_text(encoding="utf-8") == '{"native": true}\n'
-    assert (posix_uninstall_harness.home / ".aider.conf.yml").read_text(
+    assert (posix_uninstall_harness.home / ".claude" / "settings.json").read_text(
         encoding="utf-8"
-    ) == "model: native\n"
-    assert (
-        posix_uninstall_harness.home / ".dsh" / "sessions" / "state.json"
-    ).read_text(encoding="utf-8") == '{"native": true}\n'
-    assert (
-        posix_uninstall_harness.home / ".grok" / "sessions" / "state.json"
-    ).read_text(encoding="utf-8") == '{"native": true}\n'
-    assert (
-        posix_uninstall_harness.home
-        / ".local"
-        / "share"
-        / "muse"
-        / "sessions"
-        / "state.json"
-    ).read_text(encoding="utf-8") == '{"native": true}\n'
+    ) == '{"native": true}\n'
     assert posix_uninstall_harness.calls() == [
         "uv:tool dir --bin",
         "doctor:--disconnect-integrations",
@@ -660,33 +614,10 @@ exit /b 0
 """,
         encoding="utf-8",
     )
-    for name in (
-        "claude",
-        "codex",
-        "pi",
-        "opencode",
-        "cline",
-        "hermes",
-        "dsh",
-        "grok",
-        "muse",
-        "aider",
-    ):
-        (bin_dir / f"{name}.cmd").write_text("@echo off\nexit /b 0\n", encoding="utf-8")
-    hermes_state = local_app_data / "hermes" / "state.json"
-    hermes_state.parent.mkdir(parents=True)
-    hermes_state.write_text('{"native": true}\n', encoding="utf-8")
-    dsh_state = home / ".dsh" / "sessions" / "state.json"
-    dsh_state.parent.mkdir(parents=True)
-    dsh_state.write_text('{"native": true}\n', encoding="utf-8")
-    grok_state = home / ".grok" / "sessions" / "state.json"
-    grok_state.parent.mkdir(parents=True)
-    grok_state.write_text('{"native": true}\n', encoding="utf-8")
-    muse_state = local_app_data / "Muse Code" / "sessions" / "state.json"
-    muse_state.parent.mkdir(parents=True)
-    muse_state.write_text('{"native": true}\n', encoding="utf-8")
-    aider_state = home / ".aider.conf.yml"
-    aider_state.write_text("model: native\n", encoding="utf-8")
+    (bin_dir / "claude.cmd").write_text("@echo off\nexit /b 0\n", encoding="utf-8")
+    claude_state = home / ".claude" / "settings.json"
+    claude_state.parent.mkdir(parents=True)
+    claude_state.write_text('{"native": true}\n', encoding="utf-8")
 
     uv_commands = " ".join(FCC_COMMANDS)
     (bin_dir / "uv.cmd").write_text(
@@ -826,33 +757,9 @@ def test_uninstall_ps1_removes_and_verifies_only_fcc(
     )
     assert (powershell_uninstall_harness.bin_dir / "uv.cmd").exists()
     assert (powershell_uninstall_harness.bin_dir / "claude.cmd").exists()
-    assert (powershell_uninstall_harness.bin_dir / "codex.cmd").exists()
-    assert (powershell_uninstall_harness.bin_dir / "pi.cmd").exists()
-    assert (powershell_uninstall_harness.bin_dir / "opencode.cmd").exists()
-    assert (powershell_uninstall_harness.bin_dir / "cline.cmd").exists()
-    assert (powershell_uninstall_harness.bin_dir / "hermes.cmd").exists()
-    assert (powershell_uninstall_harness.bin_dir / "dsh.cmd").exists()
-    assert (powershell_uninstall_harness.bin_dir / "grok.cmd").exists()
-    assert (powershell_uninstall_harness.bin_dir / "muse.cmd").exists()
-    assert (powershell_uninstall_harness.bin_dir / "aider.cmd").exists()
-    assert (
-        Path(powershell_uninstall_harness.env["LOCALAPPDATA"]) / "hermes" / "state.json"
-    ).read_text(encoding="utf-8") == '{"native": true}\n'
-    assert (powershell_uninstall_harness.home / ".aider.conf.yml").read_text(
+    assert (powershell_uninstall_harness.home / ".claude" / "settings.json").read_text(
         encoding="utf-8"
-    ) == "model: native\n"
-    assert (
-        powershell_uninstall_harness.home / ".dsh" / "sessions" / "state.json"
-    ).read_text(encoding="utf-8") == '{"native": true}\n'
-    assert (
-        powershell_uninstall_harness.home / ".grok" / "sessions" / "state.json"
-    ).read_text(encoding="utf-8") == '{"native": true}\n'
-    assert (
-        Path(powershell_uninstall_harness.env["LOCALAPPDATA"])
-        / "Muse Code"
-        / "sessions"
-        / "state.json"
-    ).read_text(encoding="utf-8") == '{"native": true}\n'
+    ) == '{"native": true}\n'
     assert powershell_uninstall_harness.calls() == [
         "uv:tool dir --bin",
         "doctor:--disconnect-integrations",
