@@ -53,8 +53,57 @@
 Free-tier availability and limits are controlled by each provider and may change.
 
 <div align="center">
-  <img src="assets/pic.png" alt="Claude Code running with AnyRoute CC" width="700">
-  <p><em>Claude Code running with AnyRoute.</em></p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/admin-page-dark.png">
+    <img src="assets/admin-page.png" alt="AnyRoute CC Admin UI" width="760">
+  </picture>
+  <p><em>The AnyRoute CC Admin UI. It follows your system's light or dark mode.</em></p>
+</div>
+
+## What AnyRoute CC Adds
+
+### GPT model slots
+
+Besides Fable, Opus, Sonnet and Haiku, Claude Code can pick three more names in
+`/model`: **GPT 6 Astra** (`gpt-6-astra`), **GPT 6.3 Astra** (`gpt-6.3-astra`)
+and **GPT 6 Luna** (`gpt-6-luna`). Map each one to any model you have
+configured, such as a free OpenRouter, NVIDIA NIM or Gemini model, in
+**Model Config**. A slot shows up in `/model` (in the CLI and in Claude Desktop)
+once it is mapped. Each slot has its own effort setting.
+
+| Setting | What it does |
+| --- | --- |
+| `MODEL_GPT_6_ASTRA`, `MODEL_GPT_6_3_ASTRA`, `MODEL_GPT_6_LUNA` | The provider model each slot uses. Unset slots use `MODEL`. |
+| `REASONING_GPT_6_ASTRA`, ... | Effort for that slot. |
+
+### Fallback chains that keep long jobs running
+
+- **Per-model chains.** Every slot (Fable, Opus, Sonnet, Haiku and the GPT slots)
+  can have its own ordered fallback list (`MODEL_FALLBACKS_<SLOT>`, under
+  *Show advanced* in Model Config). A slot without one uses `MODEL_FALLBACKS`.
+- **Failed models step aside.** A model that just hit a rate limit, overload,
+  timeout or outage is tried last for `MODEL_FALLBACK_COOLDOWN_SECONDS`
+  (default 60). Later requests in the same job go straight to a working
+  fallback, without waiting through the broken model's retries each time.
+- **Whole-chain retries.** If every model fails with a temporary error before
+  any output reaches Claude Code, AnyRoute waits 5s, then 15s, then 30s, and
+  runs the chain again, up to `MODEL_FALLBACK_RETRY_ROUNDS` times (default 2).
+  Errors a retry cannot fix, such as a bad request or a long provider cooldown,
+  reach Claude Code at once.
+
+### 1M context window
+
+Claude Code cannot see a gateway model's real context size. It compacts at a
+400K auto window on 1M models and can assume less for unknown model IDs.
+AnyRoute sets the window from `CLAUDE_CONTEXT_WINDOW` (default **1M**; 400K and
+200K are also offered) for `ar-claude`, the VS Code and JetBrains extensions and
+the Claude Desktop app. For Desktop, it writes `autoCompactWindow` to
+`~/.claude/settings.json` without overriding a value you set yourself. Pick a
+smaller window only if your models reject long prompts. Run `/context` in
+Claude Code to check.
+
+<div align="center">
+  <img src="assets/admin-model-routing.png" alt="GPT model slots in Model Config" width="760">
 </div>
 
 ## Quick Start
@@ -112,10 +161,6 @@ terminal open.
 To protect the local proxy with a bearer token, enable **Proxy Authentication**
 in Admin.
 
-<div align="center">
-  <img src="assets/admin-page.png" alt="AnyRoute CC Admin UI" width="700">
-</div>
-
 ### 4. Run Claude Code
 
 ```bash
@@ -128,10 +173,7 @@ the Claude Desktop app or the VS Code / JetBrains extensions instead, see
 
 <a id="model-picker"></a>
 
-<div align="center">
-  <img src="assets/cc-model-picker.png" alt="Claude Code model picker showing AnyRoute models" width="700">
-  <p><em>Select an AnyRoute model from Claude Code's native <code>/model</code> picker.</em></p>
-</div>
+Run `/model` in Claude Code to pick any AnyRoute model or slot.
 
 ## Choose A Provider
 

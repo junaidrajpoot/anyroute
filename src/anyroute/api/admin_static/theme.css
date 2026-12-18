@@ -428,3 +428,13 @@ kbd {
 .field[data-key^="MODEL_FALLBACKS"] {
   grid-column: 1 / -1;
 }
+
+/* Provider logos are drawn for dark backgrounds; give them a dark tile in light mode. */
+@media (prefers-color-scheme: light) {
+  .provider-logo {
+    box-sizing: content-box;
+    padding: 3px;
+    border-radius: 7px;
+    background: #24222f;
+  }
+}
