@@ -51,19 +51,7 @@ FCC_COMMANDS = (
     "relay-code",
 )
 
-CODING_AGENTS = (
-    "claude",
-    "codex",
-    "pi",
-    "opencode",
-    "cline",
-    "hermes",
-    "dsh",
-    "grok",
-    "muse",
-    "aider",
-    "agy",
-)
+CODING_AGENTS = ("claude",)
 
 
 type InstallerHarness = PosixHarness | PowerShellHarness
@@ -151,32 +139,27 @@ def test_toolchain_download_failure_stops_before_changes(
     assert not (release_harness.root / "home/.fcc/logs").exists()
 
 
-@pytest.mark.parametrize("voice", [False, True])
-def test_install_sh_pins_selected_fcc_release(posix_harness: PosixHarness, voice: bool):
+def test_install_sh_pins_selected_fcc_release(posix_harness: PosixHarness):
     posix_harness.env["FCC_INSTALL_VERSION"] = "2.0.0"
     posix_harness.add_uv(UV_MINIMUM)
     result = posix_harness.run_functions(
-        f"voice_local={int(voice)}\nvalidate_args\ninstall_free_claude_code\ninstaller_path=''\nprint_installer_retry"
+        "validate_args\ninstall_free_claude_code\ninstaller_path=''\nprint_installer_retry"
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    spec = "relay-code[voice_local]==2.0.0" if voice else "relay-code==2.0.0"
+    spec = "/v2.0.0/relay_code-2.0.0-py3-none-any.whl"
     assert any(call.endswith(spec) for call in posix_harness.calls())
     assert "/v2.0.0/scripts/install.sh" in result.stdout
     assert "FCC_INSTALL_VERSION=" in result.stdout
 
 
-@pytest.mark.parametrize("voice", [False, True])
-def test_install_ps1_pins_selected_fcc_release(
-    powershell_harness: PowerShellHarness, voice: bool
-):
+def test_install_ps1_pins_selected_fcc_release(powershell_harness: PowerShellHarness):
     powershell_harness.env["FCC_INSTALL_VERSION"] = "2.0.0"
     powershell_harness.add_uv(UV_MINIMUM)
     result = powershell_harness.run_functions(
-        "Install-FreeClaudeCode\n$script:InstallerPath = ''\nWrite-Output (Get-InstallerRetryCommand)",
-        *(["-VoiceLocal"] if voice else []),
+        "Install-FreeClaudeCode\n$script:InstallerPath = ''\nWrite-Output (Get-InstallerRetryCommand)"
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    spec = "relay-code[voice_local]==2.0.0" if voice else "relay-code==2.0.0"
+    spec = "/v2.0.0/relay_code-2.0.0-py3-none-any.whl"
     assert any(call.endswith(spec) for call in powershell_harness.calls())
     assert "/v2.0.0/scripts/install.ps1" in result.stdout
     assert "$env:FCC_INSTALL_VERSION = '2.0.0'" in result.stdout
@@ -377,10 +360,7 @@ def _assert_headroom_bundle_workflow(
         if failure in {"headroom-install", "headroom-check"}:
             assert not rtk and not setup
         else:
-            assert rtk and setup == [
-                "headroom:mcp install --agent claude",
-                "headroom:mcp install --agent codex",
-            ]
+            assert rtk and setup == ["headroom:mcp install --agent claude"]
         offset = len(calls)
         result = harness.run(flag)
         assert result.returncode == 0, result.stdout + result.stderr
@@ -390,9 +370,7 @@ def _assert_headroom_bundle_workflow(
         ]
         rtk = [call for call in calls if call.startswith("rtk:init")]
     assert result.returncode == 0, result.stdout + result.stderr
-    assert setup == [
-        f"headroom:mcp install --agent {agent}" for agent in ("claude", "codex", "grok")
-    ]
+    assert setup == ["headroom:mcp install --agent claude"]
     assert (
         calls.index("headroom:--version") < calls.index(rtk[0]) < calls.index(setup[0])
     )
@@ -431,52 +409,38 @@ def test_install_sh_headroom_bundle_workflow(
     _assert_headroom_bundle_workflow(posix_harness, failure, reuse)
 
 
-@pytest.mark.parametrize("selected", ["claude", "codex", "grok", "unsupported"])
-def test_install_sh_headroom_native_selection(
-    posix_harness: PosixHarness, selected: str
+@pytest.mark.parametrize("claude_selected", [True, False])
+def test_install_sh_headroom_registers_only_claude(
+    posix_harness: PosixHarness, claude_selected: bool
 ):
     posix_harness.add_client("headroom")
-    flags = "\n".join(f"install_{name}=0" for name in ("claude", "codex", "grok"))
-    if selected != "unsupported":
-        flags += f"\ninstall_{selected}=1"
     result = posix_harness.run_functions(
-        flags
-        + "\nheadroom_path=$(command -v headroom)\nconfigure_headroom_for_selected_agents"
+        f"install_claude={int(claude_selected)}"
+        + "\nheadroom_path=$(command -v headroom)\nconfigure_headroom_for_claude"
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert posix_harness.calls() == (
-        []
-        if selected == "unsupported"
-        else [f"headroom:mcp install --agent {selected}"]
+        ["headroom:mcp install --agent claude"] if claude_selected else []
     )
-    if selected == "unsupported":
+    if not claude_selected:
         assert "skip" in result.stdout.lower()
 
 
-@pytest.mark.parametrize("selected", ["claude", "codex", "grok", "unsupported"])
-def test_install_ps1_headroom_native_selection(
-    powershell_harness: PowerShellHarness, selected: str
+@pytest.mark.parametrize("claude_selected", [True, False])
+def test_install_ps1_headroom_registers_only_claude(
+    powershell_harness: PowerShellHarness, claude_selected: bool
 ):
     powershell_harness.add_client("headroom")
-    variables = {
-        "claude": "InstallClaudeCode",
-        "codex": "InstallCodex",
-        "grok": "InstallGrok",
-    }
-    flags = "\n".join(f"$script:{name} = $false" for name in variables.values())
-    if selected != "unsupported":
-        flags += f"\n$script:{variables[selected]} = $true"
+    flag = "$true" if claude_selected else "$false"
     result = powershell_harness.run_functions(
-        flags
-        + '\n$script:HeadroomPath = (Get-ApplicationCommand "headroom").Source\nConfigure-HeadroomForSelectedAgents'
+        f"$script:InstallClaudeCode = {flag}"
+        + '\n$script:HeadroomPath = (Get-ApplicationCommand "headroom").Source\nConfigure-HeadroomForClaude'
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert powershell_harness.calls() == (
-        []
-        if selected == "unsupported"
-        else [f"headroom:mcp install --agent {selected}"]
+        ["headroom:mcp install --agent claude"] if claude_selected else []
     )
-    if selected == "unsupported":
+    if not claude_selected:
         assert "skip" in result.stdout.lower()
 
 
@@ -510,85 +474,20 @@ def _braced_body(text: str, declaration: str) -> str:
 
 
 def _posix_command(name: str, *, version_output: str | None = None) -> str:
-    version = {
-        "opencode": "v2.0.10",
-        "cline": "3.0.55",
-        "hermes": "0.20.4",
-        "dsh": "0.2.0-rc.2",
-        "grok": "1.0.5",
-        "muse": "0.2.1",
-        "agy": "1.5.9",
-        "node": "22.19.0",
-    }.get(name, "1.0.0")
     if version_output is None:
-        if name == "agy":
-            version_output = version
-        elif name == "hermes":
-            version_output = f"Hermes Agent v{version} (test build)"
-        elif name == "grok":
-            version_output = f"grok {version} (5115b46bc9) [stable]"
-        elif name == "muse":
-            version_output = f"Muse Code {version} ({version}-R1215.1)"
-        else:
-            version_output = f"{name} {version}"
-    version_command = f'''if [ "${{1:-}}" = "--version" ]; then
-    echo "{version_output}"
-fi'''
-    help_output = (
-        '    echo "  --extension, -e <path>  Load an extension"\n'
-        '    echo "  --models <patterns>     Scope models"'
-        if name == "pi"
-        else "    :"
-    )
+        version_output = f"{name} 1.0.0"
     return f"""#!/bin/sh
 echo "{name}:$*" >> "$CALL_LOG"
-if [ "{name}" = "opencode" ] && [ "${{FCC_RUNNING_PHASE:-}}" = "opencode-plugin" ]; then
-    if [ -e "$FCC_PROCESS_MARKER.probed" ]; then
-        : > "$FCC_PROCESS_MARKER"
-    else
-        : > "$FCC_PROCESS_MARKER.probed"
-    fi
-fi
 if [ "{name}" = "headroom" ]; then
     [ "$FAIL_STEP" != "headroom-check" ] || exit 79
-    if [ "$FAIL_STEP" = "headroom-configure" ] && [ "${{4:-}}" = "codex" ]; then exit 80; fi
+    if [ "$FAIL_STEP" = "headroom-configure" ] && [ "${{4:-}}" = "claude" ]; then exit 80; fi
 fi
 if [ "$FAIL_STEP" = "{name}-verify" ]; then
     exit 31
 fi
-{version_command}
-if [ "${{1:-}}" = "--help" ]; then
-{help_output}
+if [ "${{1:-}}" = "--version" ]; then
+    echo "{version_output}"
 fi
-"""
-
-
-def _posix_npm_command() -> str:
-    return """#!/bin/sh
-echo "npm:$*" >> "$CALL_LOG"
-if [ "${1:-}" = "install" ] && [ "${2:-}" = "-g" ] && [ "${3:-}" = "cline" ]; then
-    [ "$FAIL_STEP" = "cline-install" ] && exit 72
-    mkdir -p "$FAKE_NPM_PREFIX/bin"
-    cp "$FAKE_FIXTURES/cline-command.sh" "$FAKE_NPM_PREFIX/bin/cline"
-    chmod +x "$FAKE_NPM_PREFIX/bin/cline"
-    exit 0
-fi
-if [ "${1:-}" = "install" ] && [ "${2:-}" = "-g" ] && [ "${3:-}" = "@deepseek-ai/dsh@latest" ]; then
-    [ "$FAIL_STEP" = "dsh-install" ] && exit 73
-    mkdir -p "$FAKE_NPM_PREFIX/bin"
-    cp "$FAKE_FIXTURES/dsh-command.sh" "$FAKE_NPM_PREFIX/bin/dsh"
-    chmod +x "$FAKE_NPM_PREFIX/bin/dsh"
-    exit 0
-fi
-if [ "${1:-}" = "prefix" ] && [ "${2:-}" = "-g" ]; then
-    printf '%s\n' "$FAKE_NPM_PREFIX"
-    exit 0
-fi
-if [ "${1:-}" = "config" ] && [ "${2:-}" = "get" ] && [ "${3:-}" = "prefix" ]; then
-    printf '%s\n' "$FAKE_NPM_PREFIX"
-    exit 0
-fi
-exit 71
 """
 
 
@@ -623,15 +522,6 @@ if [ "${{1:-}}" = "tool" ] && [ "${{2:-}}" = "install" ]; then
             chmod +x "$tool_bin/headroom"
             exit 0
             ;;
-        *" aider-chat@latest "*)
-            if [ "$FAIL_STEP" = "aider-install" ]; then
-                exit 29
-            fi
-            mkdir -p "$tool_bin"
-            cp "$FAKE_FIXTURES/aider-command.sh" "$tool_bin/aider"
-            chmod +x "$tool_bin/aider"
-            exit 0
-            ;;
     esac
     if [ "$FAIL_STEP" = "fcc-install" ]; then
         exit 33
@@ -639,20 +529,10 @@ if [ "${{1:-}}" = "tool" ] && [ "${{2:-}}" = "install" ]; then
     mkdir -p "$tool_bin"
     cp "$FAKE_FIXTURES/fcc-command.sh" "$tool_bin/fcc-server"
     cp "$FAKE_FIXTURES/fcc-command.sh" "$tool_bin/fcc-desktop"
-    cp "$FAKE_FIXTURES/fcc-command.sh" "$tool_bin/fcc-claude"
-    cp "$FAKE_FIXTURES/fcc-command.sh" "$tool_bin/fcc-pi"
-    cp "$FAKE_FIXTURES/fcc-command.sh" "$tool_bin/fcc-opencode"
-    cp "$FAKE_FIXTURES/fcc-command.sh" "$tool_bin/fcc-cline"
-    cp "$FAKE_FIXTURES/fcc-command.sh" "$tool_bin/fcc-hermes"
-    cp "$FAKE_FIXTURES/fcc-command.sh" "$tool_bin/fcc-dsh"
-    cp "$FAKE_FIXTURES/fcc-command.sh" "$tool_bin/fcc-grok"
-    cp "$FAKE_FIXTURES/fcc-command.sh" "$tool_bin/fcc-muse"
-    cp "$FAKE_FIXTURES/fcc-command.sh" "$tool_bin/fcc-aider"
-    cp "$FAKE_FIXTURES/fcc-command.sh" "$tool_bin/fcc-agy"
     cp "$FAKE_FIXTURES/fcc-command.sh" "$tool_bin/fcc-doctor"
     cp "$FAKE_FIXTURES/fcc-command.sh" "$tool_bin/fcc-update"
     if [ "$FAIL_STEP" != "fcc-missing" ]; then
-        cp "$FAKE_FIXTURES/fcc-command.sh" "$tool_bin/fcc-codex"
+        cp "$FAKE_FIXTURES/fcc-command.sh" "$tool_bin/fcc-claude"
     fi
     chmod +x "$tool_bin"/fcc-*
     exit 0
@@ -683,9 +563,6 @@ case "${1:-}:$FAIL_STEP" in
 esac
 case "$*:$FAIL_STEP" in
     "init --global --auto-patch:rtk-init-claude") exit 73 ;;
-    "init --global --codex:rtk-init-codex") exit 74 ;;
-    "init --global --agent pi:rtk-init-pi") exit 75 ;;
-    "init --global --opencode:rtk-init-opencode") exit 76 ;;
 esac
 if [ "${1:-}" = "--version" ]; then
     echo "rtk 0.44.2"
@@ -705,14 +582,6 @@ class PosixHarness:
 
     def add_client(self, name: str) -> None:
         _write_executable(self.bin_dir / name, _posix_command(name))
-
-    def add_unrelated_pi(self) -> None:
-        _write_executable(self.bin_dir / "pi", _posix_command("unrelated-pi"))
-
-    def add_npm_prefix(self, prefix: Path) -> None:
-        prefix.mkdir(parents=True)
-        self.env["FAKE_NPM_PREFIX"] = str(prefix)
-        _write_executable(self.bin_dir / "npm", _posix_npm_command())
 
     def add_uv(self, version: str) -> None:
         _write_executable(self.bin_dir / "uv", _posix_uv_command(version))
@@ -742,7 +611,8 @@ printf '%s\n' "$FCC_PS_OUTPUT"
         awk = shutil.which("awk", path=self.env["PATH"])
         if awk is None:
             pytest.skip("awk is required for the POSIX process fallback scenario")
-        shutil.copy(awk, fallback_bin / "awk")
+        # macOS kills copied system binaries whose code signature path changed.
+        (fallback_bin / "awk").symlink_to(awk)
         self.env["FCC_PS_OUTPUT"] = process_line
         self.env["PATH"] = str(fallback_bin)
 
@@ -764,15 +634,12 @@ printf '%s\n' "$FCC_PS_OUTPUT"
     ) -> subprocess.CompletedProcess[str]:
         source = (_repo_root() / "scripts/install.sh").read_text(encoding="utf-8")
         source = source.replace(
-            '    step "Choosing coding agents"',
-            "    selection_path_before=$PATH\n"
-            "    selection_opencode_before=$original_opencode_path\n"
-            '    step "Choosing coding agents"',
+            '    step "Choosing installer options"',
+            '    selection_path_before=$PATH\n    step "Choosing installer options"',
         ).replace(
-            "    choose_coding_agents /dev/tty /dev/tty",
-            "    choose_coding_agents /dev/tty /dev/tty\n"
-            '    [ "$PATH" = "$selection_path_before" ] || fail "Selection changed PATH"\n'
-            '    [ "$original_opencode_path" = "$selection_opencode_before" ] || fail "Selection changed original OpenCode"',
+            "    choose_installer_options /dev/tty /dev/tty",
+            "    choose_installer_options /dev/tty /dev/tty\n"
+            '    [ "$PATH" = "$selection_path_before" ] || fail "Selection changed PATH"',
         )
         installer = self.root / "interactive-installer.sh"
         installer.write_text(source, encoding="utf-8")
@@ -890,31 +757,13 @@ if [ "$url" = "https://raw.githubusercontent.com/your-github-user/relay-code/v${
     cat "$FAKE_FIXTURES/pyproject.toml"
     exit 0
 fi
-if [ "$url" = "https://registry.npmjs.org/-/package/opencode-ai/dist-tags" ]; then
-    [ "$FAIL_STEP" != "opencode-metadata" ] || exit 41
-    if [ "${FCC_RUNNING_PHASE:-}" = "opencode-preliminary" ]; then : > "$FCC_PROCESS_MARKER"; fi
-    printf '%s\n' "$FAKE_OPENCODE_TAGS"
-    exit 0
-fi
 case "$url:$FAIL_STEP" in
-    *claude.ai*:claude-download|*chatgpt.com*:codex-download|*pi.dev*:pi-download|*opencode.ai*:opencode-download|*hermes-agent.nousresearch.com*:hermes-download|*x.ai*:grok-download|*dev.meta.ai*:muse-download|*antigravity.google*:agy-download|*rtk-ai*:rtk-download|*astral.sh*:uv-download)
+    *claude.ai*:claude-download|*rtk-ai*:rtk-download|*astral.sh*:uv-download)
         exit 41
         ;;
 esac
 case "$url" in
     *claude.ai*) source="$FAKE_FIXTURES/claude-installer.sh" ;;
-    *chatgpt.com*) source="$FAKE_FIXTURES/codex-installer.sh" ;;
-    *pi.dev*) source="$FAKE_FIXTURES/pi-installer.sh" ;;
-    *opencode.ai*)
-        source="$FAKE_FIXTURES/opencode-installer.sh"
-        if [ "${FCC_RUNNING_PHASE:-}" = "opencode-download" ]; then
-            : > "$FCC_PROCESS_MARKER"
-        fi
-        ;;
-    *hermes-agent.nousresearch.com*) source="$FAKE_FIXTURES/hermes-installer.sh" ;;
-    *x.ai*) source="$FAKE_FIXTURES/grok-installer.sh" ;;
-    *dev.meta.ai*) source="$FAKE_FIXTURES/muse-installer.sh" ;;
-    *antigravity.google*) source="$FAKE_FIXTURES/agy-installer.sh" ;;
     *rtk-ai*)
         if [ "$FAIL_STEP" = "rtk-install" ]; then
             printf 'invalid archive\n' > "$output"
@@ -936,86 +785,6 @@ echo "claude-install" >> "$CALL_LOG"
 mkdir -p "$HOME/.local/bin"
 cp "$FAKE_FIXTURES/claude-command.sh" "$HOME/.local/bin/claude"
 chmod +x "$HOME/.local/bin/claude"
-""",
-    )
-    _write_executable(
-        fixtures / "codex-installer.sh",
-        """#!/bin/sh
-echo "codex-install:$CODEX_NON_INTERACTIVE" >> "$CALL_LOG"
-[ "$FAIL_STEP" = "codex-install" ] && exit 22
-mkdir -p "$HOME/.local/bin"
-cp "$FAKE_FIXTURES/codex-command.sh" "$HOME/.local/bin/codex"
-chmod +x "$HOME/.local/bin/codex"
-""",
-    )
-    _write_executable(
-        fixtures / "pi-installer.sh",
-        """#!/bin/sh
-echo "pi-install" >> "$CALL_LOG"
-[ "$FAIL_STEP" = "pi-install" ] && exit 24
-[ "$FAIL_STEP" = "pi-skip" ] && exit 0
-if [ -n "${FAKE_NPM_PREFIX:-}" ]; then
-    pi_bin="$FAKE_NPM_PREFIX/bin"
-else
-    pi_bin="$HOME/.local/bin"
-fi
-mkdir -p "$pi_bin"
-cp "$FAKE_FIXTURES/pi-command.sh" "$pi_bin/pi"
-chmod +x "$pi_bin/pi"
-""",
-    )
-    _write_executable(
-        fixtures / "opencode-installer.sh",
-        """#!/bin/sh
-echo "opencode-install" >> "$CALL_LOG"
-[ "$FAIL_STEP" = "opencode-install" ] && exit 25
-mkdir -p "$HOME/.opencode/bin"
-cp "$FAKE_FIXTURES/opencode-command.sh" "$HOME/.opencode/bin/opencode"
-if [ -n "${VERSION:-}" ]; then
-    printf '#!/bin/sh\necho "opencode v%s"\n' "$VERSION" > "$HOME/.opencode/bin/opencode"
-fi
-chmod +x "$HOME/.opencode/bin/opencode"
-""",
-    )
-    _write_executable(
-        fixtures / "hermes-installer.sh",
-        """#!/bin/sh
-echo "hermes-install:$*" >> "$CALL_LOG"
-[ "$FAIL_STEP" = "hermes-install" ] && exit 26
-mkdir -p "$HOME/.local/bin"
-cp "$FAKE_FIXTURES/hermes-command.sh" "$HOME/.local/bin/hermes"
-chmod +x "$HOME/.local/bin/hermes"
-""",
-    )
-    _write_executable(
-        fixtures / "grok-installer.sh",
-        """#!/bin/sh
-echo "grok-install" >> "$CALL_LOG"
-[ "$FAIL_STEP" = "grok-install" ] && exit 27
-grok_bin="${GROK_BIN_DIR:-$HOME/.grok/bin}"
-mkdir -p "$grok_bin"
-cp "$FAKE_FIXTURES/grok-command.sh" "$grok_bin/grok"
-chmod +x "$grok_bin/grok"
-""",
-    )
-    _write_executable(
-        fixtures / "muse-installer.sh",
-        """#!/bin/sh
-echo "muse-install" >> "$CALL_LOG"
-[ "$FAIL_STEP" = "muse-install" ] && exit 28
-mkdir -p "$HOME/.local/bin"
-cp "$FAKE_FIXTURES/muse-command.sh" "$HOME/.local/bin/muse"
-chmod +x "$HOME/.local/bin/muse"
-""",
-    )
-    _write_executable(
-        fixtures / "agy-installer.sh",
-        """#!/bin/sh
-echo "agy-install" >> "$CALL_LOG"
-[ "$FAIL_STEP" = "agy-install" ] && exit 28
-mkdir -p "$HOME/.local/bin"
-cp "$FAKE_FIXTURES/agy-command.sh" "$HOME/.local/bin/agy"
-chmod +x "$HOME/.local/bin/agy"
 """,
     )
     _write_executable(
@@ -1055,16 +824,6 @@ chmod +x "$uv_bin/uv"
 """,
     )
     _write_executable(fixtures / "claude-command.sh", _posix_command("claude"))
-    _write_executable(fixtures / "codex-command.sh", _posix_command("codex"))
-    _write_executable(fixtures / "pi-command.sh", _posix_command("pi"))
-    _write_executable(fixtures / "opencode-command.sh", _posix_command("opencode"))
-    _write_executable(fixtures / "cline-command.sh", _posix_command("cline"))
-    _write_executable(fixtures / "hermes-command.sh", _posix_command("hermes"))
-    _write_executable(fixtures / "dsh-command.sh", _posix_command("dsh"))
-    _write_executable(fixtures / "grok-command.sh", _posix_command("grok"))
-    _write_executable(fixtures / "muse-command.sh", _posix_command("muse"))
-    _write_executable(fixtures / "aider-command.sh", _posix_command("aider"))
-    _write_executable(fixtures / "agy-command.sh", _posix_command("agy"))
     rtk_command = _posix_rtk_command().encode()
     with tarfile.open(
         fixtures / "rtk-x86_64-unknown-linux-musl.tar.gz", "w:gz"
@@ -1100,11 +859,6 @@ case "${1:-}" in
 esac
 """,
     )
-    _write_executable(bin_dir / "opencode", _posix_command("opencode"))
-    _write_executable(bin_dir / "node", _posix_command("node"))
-    npm_prefix = tmp_path / "npm-prefix"
-    npm_prefix.mkdir()
-    _write_executable(bin_dir / "npm", _posix_npm_command())
     _write_executable(
         bin_dir / "sha256sum",
         """#!/bin/sh
@@ -1136,7 +890,6 @@ printf '%s  %s\n' "$checksum" "$1"
             "FCC_RUNNING_COMMAND": "",
             "FCC_RUNNING_PHASE": "early",
             "FAKE_UNAME": "Linux",
-            "FAKE_NPM_PREFIX": str(npm_prefix),
             "USER": "fcc-test",
             "CLAUDE_CONFIG_DIR": "",
             "FAIL_STEP": "",
@@ -1148,130 +901,7 @@ printf '%s  %s\n' "$checksum" "$1"
     env.pop("UV_UNMANAGED_INSTALL", None)
     env.pop("UV_TOOL_BIN_DIR", None)
     env.pop("CARGO_HOME", None)
-    env.pop("GROK_BIN_DIR", None)
     return PosixHarness(tmp_path, bin_dir, fixtures, tool_bin, log, env)
-
-
-@pytest.mark.parametrize("rtk", (False, True, None))
-def test_install_sh_auto_selects_installed_harnesses(
-    posix_harness: PosixHarness, rtk: bool | None
-) -> None:
-    if rtk is not None:
-        posix_harness.add_rtk()
-    for command in CODING_AGENTS:
-        posix_harness.add_client(command)
-
-    result = posix_harness.run_interactive(
-        "" if rtk else "\n", *(("--rtk-headroom",) if rtk else ())
-    )
-
-    assert result.returncode == 0, result.stdout
-    assert "Install or verify" not in result.stdout
-    assert "for fcc-" not in result.stdout
-    assert ("Enable RTK + Headroom token optimization" in result.stdout) is (
-        rtk is not True
-    )
-    for command in CODING_AGENTS:
-        assert f"{command}:--version" in posix_harness.calls()
-    assert ("rtk:--version:telemetry=1" in posix_harness.calls()) is (rtk is True)
-    assert ("rtk:init --global --codex:telemetry=1" in posix_harness.calls()) is (
-        rtk is True
-    )
-
-
-@pytest.mark.parametrize("install_codex", (False, True))
-@pytest.mark.parametrize("rtk", (False, True))
-def test_install_sh_asks_only_about_missing_harnesses(
-    posix_harness: PosixHarness, install_codex: bool, rtk: bool
-) -> None:
-    posix_harness.add_client("claude")
-    if rtk:
-        posix_harness.add_rtk()
-
-    result = posix_harness.run_interactive(
-        ("y\n" if install_codex else "\n") + "\n" * 9
-    )
-
-    assert result.returncode == 0, result.stdout
-    assert re.findall(r"for fcc-(\w+)\?", result.stdout) == [
-        "codex",
-        "pi",
-        "cline",
-        "hermes",
-        "dsh",
-        "grok",
-        "muse",
-        "aider",
-        "agy",
-    ]
-    calls = posix_harness.calls()
-    assert "claude:--version" in calls
-    assert "opencode:--version" in calls
-    assert ("codex-install:1" in calls) is install_codex
-    assert not any(f"{command}:--version" in calls for command in CODING_AGENTS[4:])
-    assert "Enable RTK + Headroom token optimization" in result.stdout
-    assert not any(call.startswith("rtk:init") for call in calls)
-
-
-def test_install_sh_discovers_installed_npm_harnesses_before_questions(
-    posix_harness: PosixHarness,
-) -> None:
-    prefix = posix_harness.root / "custom npm"
-    posix_harness.add_npm_prefix(prefix)
-    for command in ("pi", "cline", "dsh"):
-        _write_executable(prefix / "bin" / command, _posix_command(command))
-
-    result = posix_harness.run_interactive("n\n" * 8)
-
-    assert result.returncode == 0, result.stdout
-    assert re.findall(r"for fcc-(\w+)\?", result.stdout) == [
-        "claude",
-        "codex",
-        "hermes",
-        "grok",
-        "muse",
-        "aider",
-        "agy",
-    ]
-    calls = posix_harness.calls()
-    assert "pi-install" not in calls
-    assert not any(call.startswith("npm:install") for call in calls)
-    for command in ("pi", "cline", "dsh"):
-        assert f"{command}:--version" in calls
-
-
-@pytest.mark.parametrize(
-    "location", ("UV_TOOL_BIN_DIR", "XDG_BIN_HOME", "XDG_DATA_HOME", "home")
-)
-def test_install_sh_discovers_installed_aider_without_uv(
-    posix_harness: PosixHarness, location: str
-) -> None:
-    tool_bin = _aider_discovery_location(
-        posix_harness.root, posix_harness.env, location
-    )
-    _write_executable(tool_bin / "aider", _posix_command("aider"))
-
-    result = posix_harness.run_interactive("n\n" * 10)
-
-    assert result.returncode == 0, result.stdout
-    assert "for fcc-aider?" not in result.stdout
-    calls = posix_harness.calls()
-    assert "aider:--version" in calls
-    assert not any("aider-chat@latest" in call for call in calls)
-    assert "uv-install" in calls
-
-
-def test_install_sh_asks_about_unrelated_pi(posix_harness: PosixHarness) -> None:
-    posix_harness.add_unrelated_pi()
-
-    result = posix_harness.run_interactive("n\n" * 11)
-
-    assert result.returncode == 0, result.stdout
-    assert "Install Pi for fcc-pi?" in result.stdout
-    calls = posix_harness.calls()
-    assert "unrelated-pi:--help" in calls
-    assert "unrelated-pi:--version" not in calls
-    assert "pi-install" not in calls
 
 
 def test_install_sh_interactive_dry_run_does_not_execute_probes(
@@ -1287,66 +917,20 @@ def test_install_sh_interactive_dry_run_does_not_execute_probes(
     assert posix_harness.calls() == []
 
 
-def test_install_sh_failed_npm_discovery_does_not_block_selection(
-    posix_harness: PosixHarness,
-) -> None:
-    _write_executable(
-        posix_harness.bin_dir / "npm",
-        '#!/bin/sh\necho "npm:$*" >> "$CALL_LOG"\nexit 72\n',
-    )
-
-    result = posix_harness.run_interactive("n\n" * 11)
-
-    assert result.returncode == 0, result.stdout
-    assert "opencode:--version" in posix_harness.calls()
-    assert "npm:config get prefix" in posix_harness.calls()
-
-
-@pytest.mark.parametrize("variable", ("UV_INSTALL_DIR", "UV_UNMANAGED_INSTALL"))
-def test_install_sh_does_not_use_uv_install_directory_for_aider(
-    posix_harness: PosixHarness, variable: str
-) -> None:
-    uv_bin = posix_harness.root / "uv bin"
-    posix_harness.env[variable] = str(uv_bin)
-    _write_executable(uv_bin / "aider", _posix_command("aider"))
-
-    result = posix_harness.run_interactive("n\n" * 11)
-
-    assert result.returncode == 0, result.stdout
-    assert "Install Aider for fcc-aider?" in result.stdout
-    assert "aider:--version" not in posix_harness.calls()
-
-
 def test_install_sh_fresh_install_is_verified(posix_harness: PosixHarness) -> None:
-    (posix_harness.bin_dir / "opencode").unlink()
     result = posix_harness.run()
 
     assert result.returncode == 0, result.stderr
     assert "Relay Code is installed and verified." in result.stdout
+    assert "Run Claude Code with: fcc-claude" in result.stdout
     calls = posix_harness.calls()
-    assert calls.index("claude-install") < calls.index("claude:--version")
-    assert calls.index("codex-install:1") < calls.index("codex:--version")
-    assert calls.index("pi-install") < calls.index("pi:--version")
-    assert calls.index("opencode-install") < calls.index("opencode:--version")
-    assert calls.index("npm:install -g cline") < calls.index("cline:--version")
-    assert calls.index("hermes-install:--non-interactive --skip-setup") < calls.index(
-        "hermes:--version"
-    )
-    assert calls.index("npm:install -g @deepseek-ai/dsh@latest") < calls.index(
-        "dsh:--version"
-    )
-    assert calls.index("grok-install") < calls.index("grok:--version")
-    assert calls.index("muse-install") < calls.index("muse:--version")
     assert calls.index("uv-install") < calls.index("uv:--version")
-    aider_install = (
-        "uv:tool install --force --python python3.12 --with pip aider-chat@latest"
-    )
     assert calls.index("uv:--version") < calls.index("claude-install")
-    assert calls.index(aider_install) < calls.index("aider:--version")
+    assert calls.index("claude-install") < calls.index("claude:--version")
     assert any(
         call.startswith(
             "uv:tool install --refresh-package relay-code "
-            f"--python {PYTHON_VERSION} relay-code=={RELEASE_VERSION}"
+            f"--python {PYTHON_VERSION} relay-code @ "
         )
         for call in calls
     )
@@ -1356,366 +940,49 @@ def test_install_sh_fresh_install_is_verified(posix_harness: PosixHarness) -> No
         "uv:tool dir --bin",
         "fcc-server:--version",
     ]
-    assert not any("hermes:setup" in call for call in calls)
-    home = Path(posix_harness.env["HOME"])
-    assert (home / ".grok" / "bin" / "grok").is_file()
-    assert not (home / ".local" / "bin" / "grok").exists()
-
-
-def test_install_sh_discovers_grok_in_custom_bin_directory(
-    posix_harness: PosixHarness,
-) -> None:
-    custom_grok_bin = posix_harness.root / "custom-grok-bin"
-    posix_harness.env["GROK_BIN_DIR"] = str(custom_grok_bin)
-
-    result = posix_harness.run()
-
-    assert result.returncode == 0, result.stderr
-    assert (custom_grok_bin / "grok").is_file()
-    assert not (Path(posix_harness.env["HOME"]) / ".grok" / "bin" / "grok").exists()
-    calls = posix_harness.calls()
-    assert calls.index("grok-install") < calls.index("grok:--version")
-
-
-def test_install_sh_installs_selected_hermes_without_setup(
-    posix_harness: PosixHarness,
-) -> None:
-    (posix_harness.bin_dir / "opencode").unlink()
-    result = posix_harness.run_interactive("n\nn\nn\nn\nn\ny\nn\nn\nn\nn\nn\nn\n")
-
-    assert result.returncode == 0, result.stdout
-    calls = posix_harness.calls()
-    assert "download:https://hermes-agent.nousresearch.com/install.sh" in calls
-    assert "hermes-install:--non-interactive --skip-setup" in calls
-    assert calls.index("hermes-install:--non-interactive --skip-setup") < calls.index(
-        "hermes:--version"
-    )
-    assert "Run Hermes Agent with: fcc-hermes" in result.stdout
-    assert not any("hermes:setup" in call for call in calls)
-    assert not any(call.startswith("rtk:init") for call in calls)
-
-
-@pytest.mark.parametrize("failure", ["hermes-download", "hermes-install"])
-def test_install_sh_stops_when_selected_hermes_install_fails(
-    posix_harness: PosixHarness,
-    failure: str,
-) -> None:
-    (posix_harness.bin_dir / "opencode").unlink()
-    result = posix_harness.run_interactive(
-        "n\nn\nn\nn\nn\ny\nn\nn\nn\nn\nn\nn\n", fail_step=failure
-    )
-
-    assert result.returncode != 0
-    assert "Relay Code is installed and verified." not in result.stdout
-    _assert_uv_ready_without_fcc_install(posix_harness.calls())
-
-
-def test_install_sh_rejects_unsupported_hermes_platform_before_download(
-    posix_harness: PosixHarness,
-) -> None:
-    (posix_harness.bin_dir / "opencode").unlink()
-    posix_harness.env["FAKE_UNAME"] = "Darwin"
-    posix_harness.env["FAKE_UNAME_MACHINE"] = "x86_64"
-
-    result = posix_harness.run_interactive("n\nn\nn\nn\nn\ny\nn\nn\nn\nn\nn\nn\n")
-
-    assert result.returncode != 0
-    assert "does not provide a supported release for Darwin x86_64" in result.stdout
-    assert not any(
-        "hermes-agent.nousresearch.com" in call for call in posix_harness.calls()
-    )
 
 
 @pytest.mark.parametrize(
-    ("client", "install_call"),
-    [
-        ("cline", "npm:install -g cline"),
-        ("hermes", "hermes-install:--non-interactive --skip-setup"),
-        ("grok", "grok-install"),
-        ("muse", "muse-install"),
-        (
-            "aider",
-            "uv:tool install --force --python python3.12 --with pip aider-chat@latest",
-        ),
-    ],
+    ("answers", "installs_claude"), [("\nn\n", True), ("n\nn\n", False)]
 )
-def test_install_sh_preserves_upstream_managed_harness_without_parsing_version(
-    posix_harness: PosixHarness,
-    client: str,
-    install_call: str,
+def test_install_sh_asks_whether_to_install_missing_claude(
+    posix_harness: PosixHarness, answers: str, installs_claude: bool
 ) -> None:
-    _write_executable(
-        posix_harness.bin_dir / client,
-        _posix_command(client, version_output="opaque upstream version output"),
-    )
-
-    result = posix_harness.run()
-
-    assert result.returncode == 0, result.stderr
-    calls = posix_harness.calls()
-    assert f"{client}:--version" in calls
-    assert install_call not in calls
-
-
-@pytest.mark.parametrize("failure", ["grok-download", "grok-install"])
-def test_install_sh_stops_when_grok_install_fails(
-    posix_harness: PosixHarness,
-    failure: str,
-) -> None:
-    (posix_harness.bin_dir / "opencode").unlink()
-    result = posix_harness.run_interactive(
-        "n\nn\nn\nn\nn\nn\nn\ny\nn\nn\nn\nn\n", fail_step=failure
-    )
-
-    assert result.returncode != 0
-    assert "Relay Code is installed and verified." not in result.stdout
-    _assert_uv_ready_without_fcc_install(posix_harness.calls())
-
-
-@pytest.mark.parametrize("failure", ["muse-download", "muse-install"])
-def test_install_sh_stops_when_muse_install_fails(
-    posix_harness: PosixHarness,
-    failure: str,
-) -> None:
-    (posix_harness.bin_dir / "opencode").unlink()
-    result = posix_harness.run_interactive(
-        "n\nn\nn\nn\nn\nn\nn\nn\ny\nn\nn\nn\n", fail_step=failure
-    )
-
-    assert result.returncode != 0
-    assert "Relay Code is installed and verified." not in result.stdout
-    _assert_uv_ready_without_fcc_install(posix_harness.calls())
-
-
-def test_install_sh_stops_when_aider_install_fails(
-    posix_harness: PosixHarness,
-) -> None:
-    (posix_harness.bin_dir / "opencode").unlink()
-    result = posix_harness.run_interactive(
-        "n\nn\nn\nn\nn\nn\nn\nn\nn\ny\nn\nn\n", fail_step="aider-install"
-    )
-
-    assert result.returncode != 0
-    assert "Relay Code is installed and verified." not in result.stdout
-    calls = posix_harness.calls()
-    aider_install = (
-        "uv:tool install --force --python python3.12 --with pip aider-chat@latest"
-    )
-    assert calls.index("uv:--version") < calls.index(aider_install)
-    assert not any("aider.chat/install" in call for call in calls)
-    assert not any("--refresh-package relay-code" in call for call in calls)
-
-
-def test_install_sh_accepts_aider_as_the_only_selected_agent(
-    posix_harness: PosixHarness,
-) -> None:
-    (posix_harness.bin_dir / "opencode").unlink()
-    result = posix_harness.run_interactive("n\nn\nn\nn\nn\nn\nn\nn\nn\ny\nn\nn\n")
+    result = posix_harness.run_interactive(answers)
 
     assert result.returncode == 0, result.stdout
+    assert "Install Claude Code for fcc-claude? [Y/n]" in result.stdout
+    assert "Enable RTK + Headroom token optimization for Claude Code?" in result.stdout
     calls = posix_harness.calls()
-    aider_install = (
-        "uv:tool install --force --python python3.12 --with pip aider-chat@latest"
+    assert ("claude-install" in calls) is installs_claude
+    assert ("Run Claude Code with: fcc-claude" in result.stdout) is installs_claude
+    if not installs_claude:
+        assert "Skipping Claude Code" in result.stdout
+    assert "fcc-server:--version" in calls
+
+
+@pytest.mark.parametrize("rtk", (False, True, None))
+def test_install_sh_verifies_installed_claude_without_asking(
+    posix_harness: PosixHarness, rtk: bool | None
+) -> None:
+    if rtk is not None:
+        posix_harness.add_rtk()
+    posix_harness.add_client("claude")
+
+    result = posix_harness.run_interactive(
+        "" if rtk else "\n", *(("--rtk-headroom",) if rtk else ())
     )
-    assert calls.index("uv:--version") < calls.index(aider_install)
-    assert calls.index(aider_install) < calls.index("aider:--version")
-    assert not any("aider.chat/install" in call for call in calls)
-    assert "Run Aider with: fcc-aider" in result.stdout
-    assert "Select at least one coding agent." not in result.stdout
-
-
-def test_install_sh_discovers_aider_in_custom_uv_tool_bin(
-    posix_harness: PosixHarness,
-) -> None:
-    (posix_harness.bin_dir / "opencode").unlink()
-    custom_tool_bin = posix_harness.root / "custom-tool-bin"
-    posix_harness.env["UV_TOOL_BIN_DIR"] = str(custom_tool_bin)
-
-    result = posix_harness.run_interactive("n\nn\nn\nn\nn\nn\nn\nn\nn\ny\nn\nn\n")
-
-    assert result.returncode == 0, result.stderr
-    assert (custom_tool_bin / "aider").is_file()
-    calls = posix_harness.calls()
-    assert "uv:tool dir --bin" in calls
-    assert "aider:--version" in calls
-
-
-@pytest.mark.parametrize("fail_step", ("", "aider-verify"), ids=("valid", "broken"))
-def test_install_sh_checks_existing_aider_in_custom_uv_tool_bin_before_installing(
-    posix_harness: PosixHarness,
-    fail_step: str,
-) -> None:
-    custom_tool_bin = posix_harness.root / "custom-tool-bin"
-    existing_aider = custom_tool_bin / "aider"
-    posix_harness.env["UV_TOOL_BIN_DIR"] = str(custom_tool_bin)
-    _write_executable(
-        existing_aider,
-        _posix_command("aider", version_output="existing aider 1.0.0"),
-    )
-    original = existing_aider.read_bytes()
-
-    result = posix_harness.run_interactive("n\n" * 10, fail_step=fail_step)
-
-    if fail_step:
-        assert result.returncode != 0
-    else:
-        assert result.returncode == 0, result.stderr
-    calls = posix_harness.calls()
-    assert "for fcc-aider?" not in result.stdout
-    assert "aider:--version" in calls
-    assert not any("aider-chat@latest" in call for call in calls)
-    assert existing_aider.read_bytes() == original
-
-
-def test_install_sh_rejects_broken_existing_aider_without_replacing_it(
-    posix_harness: PosixHarness,
-) -> None:
-    posix_harness.add_client("aider")
-
-    result = posix_harness.run(fail_step="aider-verify")
-
-    assert result.returncode != 0
-    calls = posix_harness.calls()
-    assert "aider:--version" in calls
-    assert not any("aider-chat@latest" in call for call in calls)
-    assert not any("aider.chat" in call for call in calls)
-
-
-def test_install_sh_installs_latest_selected_dsh(
-    posix_harness: PosixHarness,
-) -> None:
-    (posix_harness.bin_dir / "opencode").unlink()
-    result = posix_harness.run_interactive("n\nn\nn\nn\nn\nn\ny\nn\nn\nn\nn\nn\n")
 
     assert result.returncode == 0, result.stdout
+    assert "Claude Code already installed; will verify." in result.stdout
+    assert "Install Claude Code for fcc-claude?" not in result.stdout
+    assert ("Enable RTK + Headroom token optimization" in result.stdout) is (
+        rtk is not True
+    )
     calls = posix_harness.calls()
-    assert "npm:install -g @deepseek-ai/dsh@latest" in calls
-    assert calls.index("npm:install -g @deepseek-ai/dsh@latest") < calls.index(
-        "dsh:--version"
-    )
-    assert "Run DeepSeek Harness with: fcc-dsh" in result.stdout
-    assert not any(call.startswith("rtk:init") for call in calls)
-
-
-@pytest.mark.parametrize("interactive", (False, True))
-def test_install_sh_upgrades_older_dsh_to_latest(
-    posix_harness: PosixHarness,
-    interactive: bool,
-) -> None:
-    _write_executable(
-        posix_harness.bin_dir / "dsh",
-        _posix_command("dsh").replace("0.2.0-rc.2", "0.1.0-rc.7"),
-    )
-
-    result = (
-        posix_harness.run_interactive("n\n" * 10)
-        if interactive
-        else posix_harness.run()
-    )
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "requires >=0.2.0-rc.2" in result.stdout
-    assert "npm:install -g @deepseek-ai/dsh@latest" in posix_harness.calls()
-
-
-def test_install_sh_rejects_exact_dsh_on_unsupported_node(
-    posix_harness: PosixHarness,
-) -> None:
-    posix_harness.add_client("dsh")
-    posix_harness.add_client("pi")
-    _write_executable(
-        posix_harness.bin_dir / "node",
-        _posix_command("node").replace("node 22.19.0", "node 23.9.0"),
-    )
-
-    result = posix_harness.run()
-
-    assert result.returncode != 0
-    assert "requires Node.js ^22.19.0 or >=24.0.0" in result.stderr
-    assert not any(
-        call.startswith(("uv:", "download:", "npm:install"))
-        and call != f"download:{METADATA_URL}"
-        for call in posix_harness.calls()
-    )
-    assert re.search(r"failed.*Preflight", result.stdout, re.IGNORECASE)
-
-
-@pytest.mark.parametrize("node_version", ["22.18.0", "23.9.0", "not-a-version"])
-def test_install_sh_rejects_incompatible_node_for_selected_dsh(
-    posix_harness: PosixHarness,
-    node_version: str,
-) -> None:
-    (posix_harness.bin_dir / "opencode").unlink()
-    _write_executable(
-        posix_harness.bin_dir / "node",
-        _posix_command("node").replace("node 22.19.0", f"node {node_version}"),
-    )
-
-    result = posix_harness.run_interactive("n\nn\nn\nn\nn\nn\ny\nn\nn\nn\nn\nn\n")
-
-    assert result.returncode != 0
-    assert "Relay Code is installed and verified." not in result.stdout
-    assert not any(
-        call.startswith(("uv:", "download:", "npm:install"))
-        and call != f"download:{METADATA_URL}"
-        for call in posix_harness.calls()
-    )
-    assert re.search(r"failed.*Preflight", result.stdout, re.IGNORECASE)
-
-
-def test_install_sh_noninteractive_skips_dsh_without_node(
-    posix_harness: PosixHarness,
-) -> None:
-    (posix_harness.bin_dir / "node").unlink()
-    (posix_harness.bin_dir / "npm").unlink()
-
-    result = posix_harness.run()
-
-    assert result.returncode == 0, result.stderr
-    assert "Run DeepSeek Harness with: fcc-dsh" not in result.stdout
-    assert not any("@deepseek-ai/dsh" in call for call in posix_harness.calls())
-
-
-def test_install_sh_stops_when_selected_dsh_install_fails(
-    posix_harness: PosixHarness,
-) -> None:
-    (posix_harness.bin_dir / "opencode").unlink()
-    result = posix_harness.run_interactive(
-        "n\nn\nn\nn\nn\nn\ny\nn\nn\nn\nn\nn\n", fail_step="dsh-install"
-    )
-
-    assert result.returncode != 0
-    assert "Relay Code is installed and verified." not in result.stdout
-    _assert_uv_ready_without_fcc_install(posix_harness.calls())
-
-
-def test_install_sh_installs_and_configures_rtk_for_selected_agents(
-    posix_harness: PosixHarness,
-) -> None:
-    result = posix_harness.run("--rtk-headroom")
-
-    assert result.returncode == 0, result.stderr
-    calls = posix_harness.calls()
-    assert (
-        "download:https://github.com/rtk-ai/rtk/releases/download/v0.44.2/rtk-x86_64-unknown-linux-musl.tar.gz"
-        in calls
-    )
-    assert any(call.startswith("sha256sum:") for call in calls)
-    assert calls.index("rtk:--version:telemetry=1") > next(
-        index for index, call in enumerate(calls) if call.startswith("sha256sum:")
-    )
-    assert calls.index("rtk:--version:telemetry=1") < calls.index(
-        "rtk:gain:telemetry=1"
-    )
-    assert [call for call in calls if call.startswith("rtk:init")] == [
-        "rtk:init --global --auto-patch:telemetry=1",
-        "rtk:init --global --codex:telemetry=1",
-        "rtk:init --global --agent pi:telemetry=1",
-    ]
-    assert calls.index("uv:--version") < calls.index(
-        "rtk:init --global --agent pi:telemetry=1"
-    )
-    assert (Path(posix_harness.env["HOME"]) / ".claude").is_dir()
+    assert "claude:--version" in calls
+    assert "claude-install" not in calls
+    assert ("rtk:init --global --auto-patch:telemetry=1" in calls) is (rtk is True)
 
 
 def test_install_sh_prepares_custom_claude_config_directory_for_rtk(
@@ -1760,7 +1027,6 @@ def test_install_sh_selects_pinned_rtk_release_for_platform(
 def test_install_sh_rejects_unsupported_rtk_platform(
     posix_harness: PosixHarness,
 ) -> None:
-    posix_harness.add_client("muse")
     posix_harness.env["FAKE_UNAME"] = "FreeBSD"
     posix_harness.env["FAKE_UNAME_MACHINE"] = "riscv64"
 
@@ -1768,22 +1034,6 @@ def test_install_sh_rejects_unsupported_rtk_platform(
 
     assert result.returncode != 0
     assert "does not provide a release for FreeBSD riscv64" in result.stderr
-
-
-def test_install_sh_preserves_existing_rtk_and_configures_only_selected_agent(
-    posix_harness: PosixHarness,
-) -> None:
-    (posix_harness.bin_dir / "opencode").unlink()
-    posix_harness.add_rtk()
-
-    result = posix_harness.run_interactive("n\ny\nn\nn\nn\nn\nn\nn\nn\nn\nn\ny\n")
-
-    assert result.returncode == 0, result.stdout
-    assert "verifying it without updating it" in result.stdout
-    assert not any("rtk-ai/rtk" in call for call in posix_harness.calls())
-    assert [call for call in posix_harness.calls() if call.startswith("rtk:init")] == [
-        "rtk:init --global --codex:telemetry=1"
-    ]
 
 
 def test_install_sh_rejects_conflicting_rtk_command(
@@ -1820,54 +1070,6 @@ def test_install_sh_stops_when_rtk_setup_fails(
     assert "Relay Code is installed and verified." in result.stdout
     assert "fcc-server:--version" in posix_harness.calls()
     assert re.search(r"failed.*RTK configuration", result.stdout, re.IGNORECASE)
-
-
-def test_install_sh_installs_then_updates_only_selected_agent(
-    posix_harness: PosixHarness,
-) -> None:
-    (posix_harness.bin_dir / "opencode").unlink()
-    result = posix_harness.run_interactive("\n" * 12 + "y\n" + "\n" * 10)
-
-    assert result.returncode == 0, result.stdout
-    assert "Select at least one coding agent." in result.stdout
-    assert "Run Codex with: fcc-codex" in result.stdout
-    assert "Run Claude Code with: fcc-claude" not in result.stdout
-    assert "Run Pi with: fcc-pi" not in result.stdout
-    assert "Run OpenCode with: fcc-opencode" not in result.stdout
-    assert "Run Cline with: fcc-cline" not in result.stdout
-    calls = posix_harness.calls()
-    assert "codex-install:1" in calls
-    assert not any(
-        f"{command}:--version" in calls
-        for command in CODING_AGENTS
-        if command != "codex"
-    )
-    assert not any("rtk-ai/rtk" in call for call in calls)
-    assert "[Y/n]" not in result.stdout
-
-    update = posix_harness.run_interactive("\n" * 11)
-
-    assert update.returncode == 0, update.stdout
-    assert "for fcc-codex?" not in update.stdout
-    update_calls = posix_harness.calls()[len(calls) :]
-    assert "codex:--version" in update_calls
-    assert [call for call in update_calls if call.startswith("download:")] == [
-        f"download:{METADATA_URL}"
-    ]
-    assert any("--refresh-package relay-code" in call for call in update_calls)
-
-
-def test_install_sh_rejects_uninstalled_only_selection(
-    posix_harness: PosixHarness,
-) -> None:
-    (posix_harness.bin_dir / "opencode").unlink()
-    result = posix_harness.run_interactive(
-        "n\nn\ny\nn\nn\nn\nn\nn\nn\nn\nn\nn\n", fail_step="pi-skip"
-    )
-
-    assert result.returncode != 0
-    assert "No selected coding agent was installed." in result.stdout
-    _assert_uv_ready_without_fcc_install(posix_harness.calls())
 
 
 def test_install_sh_delegates_macos_bundle_to_installed_helper(
@@ -1980,98 +1182,6 @@ def test_install_sh_preserves_compatible_uv(
     assert "leaving it unchanged" in result.stdout
 
 
-@pytest.mark.parametrize("interactive", (False, True))
-def test_install_sh_replaces_unrelated_pi_command(
-    posix_harness: PosixHarness,
-    interactive: bool,
-) -> None:
-    posix_harness.add_client("claude")
-    posix_harness.add_client("codex")
-    posix_harness.add_unrelated_pi()
-    posix_harness.add_uv(UV_MINIMUM)
-
-    result = (
-        posix_harness.run_interactive("y\n" + "n\n" * 8)
-        if interactive
-        else posix_harness.run()
-    )
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "is not Pi Coding Agent; installing Pi" in result.stdout
-    assert "pi-install" in posix_harness.calls()
-    assert "pi:--version" in posix_harness.calls()
-
-
-def test_install_sh_discovers_custom_pi_npm_prefix(
-    posix_harness: PosixHarness,
-) -> None:
-    posix_harness.add_client("claude")
-    posix_harness.add_client("codex")
-    posix_harness.add_npm_prefix(posix_harness.root / "custom-npm")
-    posix_harness.add_uv(UV_MINIMUM)
-
-    result = posix_harness.run()
-
-    assert result.returncode == 0, result.stderr
-    calls = posix_harness.calls()
-    assert "npm:prefix -g" in calls
-    assert "pi:--help" in calls
-    assert "pi:--version" in calls
-
-
-def test_install_sh_continues_when_pi_is_not_installed(
-    posix_harness: PosixHarness,
-) -> None:
-    result = posix_harness.run(fail_step="pi-skip")
-
-    assert result.returncode == 0, result.stderr
-    assert "Pi was not installed; continuing without it." in result.stdout
-    assert "Run Pi with: fcc-pi" not in result.stdout
-    calls = posix_harness.calls()
-    assert "pi-install" in calls
-    assert not any(call.startswith("pi:") for call in calls)
-    assert "uv-install" in calls
-    assert "fcc-server:--version" in calls
-
-
-def test_install_sh_continues_when_unrelated_pi_is_unchanged(
-    posix_harness: PosixHarness,
-) -> None:
-    posix_harness.add_unrelated_pi()
-
-    result = posix_harness.run(fail_step="pi-skip")
-
-    assert result.returncode == 0, result.stderr
-    assert "Pi was not installed; continuing without it." in result.stdout
-    assert "Run Pi with: fcc-pi" not in result.stdout
-    calls = posix_harness.calls()
-    assert "unrelated-pi:--help" in calls
-    assert "unrelated-pi:--version" not in calls
-    assert "fcc-server:--version" in calls
-
-
-def test_install_sh_continues_when_pi_resolution_changes_to_unrelated_command(
-    posix_harness: PosixHarness,
-) -> None:
-    posix_harness.add_unrelated_pi()
-    npm_prefix = posix_harness.root / "custom-npm"
-    posix_harness.add_npm_prefix(npm_prefix)
-    _write_executable(
-        npm_prefix / "bin" / "pi",
-        _posix_command("other-unrelated-pi"),
-    )
-
-    result = posix_harness.run(fail_step="pi-skip")
-
-    assert result.returncode == 0, result.stderr
-    assert "Pi was not installed; continuing without it." in result.stdout
-    assert "Run Pi with: fcc-pi" not in result.stdout
-    calls = posix_harness.calls()
-    assert "other-unrelated-pi:--help" in calls
-    assert "other-unrelated-pi:--version" not in calls
-    assert "fcc-server:--version" in calls
-
-
 @pytest.mark.parametrize(
     "uv_version",
     ("0.5.9", "0.11.16", "0.12.9", "0.12.12", "0.12.13", "0.13.3", "0.13.4"),
@@ -2081,8 +1191,6 @@ def test_install_sh_replaces_obsolete_uv(
     uv_version: str,
 ) -> None:
     posix_harness.add_client("claude")
-    posix_harness.add_client("codex")
-    posix_harness.add_client("pi")
     posix_harness.add_uv(uv_version)
 
     result = posix_harness.run()
@@ -2164,13 +1272,12 @@ def test_install_sh_infers_home_for_replacement_uv(
     posix_harness: PosixHarness,
     cargo_layout: bool,
 ) -> None:
-    (posix_harness.bin_dir / "opencode").unlink()
     inferred_home = Path(posix_harness.env["FAKE_INFERRED_HOME"])
     posix_harness.env.pop("HOME")
     if cargo_layout:
         posix_harness.env["UV_INSTALL_DIR"] = str(inferred_home / ".cargo")
 
-    result = posix_harness.run_interactive("n\nn\nn\nn\nn\nn\nn\nn\nn\ny\nn\nn\n")
+    result = posix_harness.run_interactive("n\nn\n")
 
     assert result.returncode == 0, result.stderr
     relative_uv = Path(".cargo/bin/uv") if cargo_layout else Path(".local/bin/uv")
@@ -2184,8 +1291,6 @@ def test_install_sh_replaces_prerelease_uv(
     version: str,
 ) -> None:
     posix_harness.add_client("claude")
-    posix_harness.add_client("codex")
-    posix_harness.add_client("pi")
     posix_harness.add_uv(version)
 
     result = posix_harness.run()
@@ -2201,17 +1306,6 @@ def test_install_sh_replaces_prerelease_uv(
         "claude-download",
         "claude-install",
         "claude-verify",
-        "codex-download",
-        "codex-install",
-        "codex-verify",
-        "pi-download",
-        "pi-install",
-        "pi-verify",
-        "opencode-download",
-        "opencode-install",
-        "opencode-verify",
-        "cline-install",
-        "cline-verify",
         "uv-download",
         "uv-install",
         "uv-verify",
@@ -2225,8 +1319,6 @@ def test_install_sh_stops_without_success_on_each_failure(
     posix_harness: PosixHarness,
     failure: str,
 ) -> None:
-    if failure.startswith("opencode-"):
-        (posix_harness.bin_dir / "opencode").unlink()
     result = posix_harness.run(fail_step=failure)
 
     assert result.returncode != 0
@@ -2239,30 +1331,13 @@ def test_install_sh_stops_without_success_on_each_failure(
     forbidden = {
         "claude-download": "claude-install",
         "claude-install": "claude:--version",
-        "claude-verify": "chatgpt.com",
-        "codex-download": "codex-install",
-        "codex-install": "codex:--version",
-        "codex-verify": "pi.dev",
-        "pi-download": "pi-install",
-        "pi-install": "pi:--version",
-        "pi-verify": "opencode:--version",
-        "opencode-download": "opencode-install",
-        "opencode-install": "opencode:--version",
-        "opencode-verify": "npm:install -g cline",
-        "cline-install": "cline:--version",
-        "cline-verify": "hermes-agent.nousresearch.com",
+        "claude-verify": "uv:tool install",
         "uv-download": "uv-install",
         "uv-install": "uv:--version",
         "uv-verify": "uv:tool install",
         "fcc-install": "uv:tool update-shell",
         "fcc-missing": "fcc-server:--version",
     }.get(failure)
-    if failure == "pi-verify":
-        # OpenCode is probed during preflight. No later phase may run after Pi fails.
-        pi_index = max(
-            index for index, call in enumerate(calls) if call.startswith("pi:")
-        )
-        calls = calls[pi_index + 1 :]
     if forbidden is not None:
         assert not any(forbidden in call for call in calls)
 
@@ -2295,8 +1370,6 @@ def test_install_sh_rejects_unparseable_existing_uv(
     posix_harness: PosixHarness,
 ) -> None:
     posix_harness.add_client("claude")
-    posix_harness.add_client("codex")
-    posix_harness.add_client("pi")
     posix_harness.add_uv("not-a-version")
 
     result = posix_harness.run()
@@ -2305,50 +1378,10 @@ def test_install_sh_rejects_unparseable_existing_uv(
     assert not any("astral.sh" in call for call in posix_harness.calls())
 
 
-@pytest.mark.parametrize(
-    ("args", "package"),
-    [
-        ((), "relay-code"),
-        (("--voice-local",), "relay-code[voice_local]"),
-        (
-            ("--voice-local", "--torch-backend", "cu130"),
-            "relay-code[voice_local]",
-        ),
-    ],
-)
-def test_install_sh_voice_flags_only_change_fcc_spec(
-    posix_harness: PosixHarness,
-    args: tuple[str, ...],
-    package: str,
-) -> None:
-    result = posix_harness.run(*args)
-
-    assert result.returncode == 0, result.stderr
-    install_calls = [
-        call
-        for call in posix_harness.calls()
-        if "tool install" in call and "--refresh-package relay-code" in call
-    ]
-    assert len(install_calls) == 1
-    assert install_calls[0].endswith(f"{package}=={RELEASE_VERSION}")
-    assert ("--torch-backend cu130" in install_calls[0]) == ("cu130" in args)
-
-
-@pytest.mark.parametrize("flag", ("--voice-nim", "--voice-all"))
-def test_install_sh_rejects_retired_voice_flags_before_mutation(
-    posix_harness: PosixHarness,
-    flag: str,
-) -> None:
-    result = posix_harness.run(flag)
-
-    assert result.returncode != 0
-    assert posix_harness.calls() == []
-
-
 def test_install_sh_rejects_invalid_options_before_mutation(
     posix_harness: PosixHarness,
 ) -> None:
-    result = posix_harness.run("--torch-backend", "cu130")
+    result = posix_harness.run("--voice-local")
 
     assert result.returncode != 0
     assert posix_harness.calls() == []
@@ -2372,8 +1405,6 @@ def test_install_sh_rechecks_for_fcc_process_before_tool_replacement(
     posix_harness: PosixHarness,
 ) -> None:
     posix_harness.add_client("claude")
-    posix_harness.add_client("codex")
-    posix_harness.add_client("pi")
     posix_harness.add_uv(UV_MINIMUM)
     posix_harness.env["FCC_RUNNING_COMMAND"] = "fcc-server"
     posix_harness.env["FCC_RUNNING_PHASE"] = "late"
@@ -2501,83 +1532,14 @@ def _windows_shortcut_icon(
 
 
 def _batch_client(name: str, *, version_output: str | None = None) -> str:
-    version = {
-        "opencode": "v2.0.10",
-        "cline": "3.0.55",
-        "hermes": "0.20.4",
-        "dsh": "0.2.0-rc.2",
-        "grok": "1.0.5",
-        "muse": "0.2.1",
-        "agy": "1.5.9",
-        "node": "22.19.0",
-    }.get(name, "1.0.0")
-    if version_output is not None:
-        version_command = f'if "%1"=="--version" echo {version_output}'
-    elif name == "agy":
-        version_command = f'if "%1"=="--version" echo {version}'
-    elif name == "hermes":
-        version_command = (
-            f'if "%1"=="--version" echo Hermes Agent v{version} '
-            "(2026.8.18) Â· upstream deadbeef\n"
-            'if "%1"=="--version" echo Install directory: C:\\fake-hermes\n'
-            'if "%1"=="--version" echo Install method: git\n'
-            'if "%1"=="--version" echo Python: 3.12.11\n'
-            'if "%1"=="--version" echo OpenAI SDK: 2.15.0\n'
-            'if "%1"=="--version" echo Up to date'
-        )
-    elif name == "grok":
-        version_command = (
-            f'if "%1"=="--version" echo grok {version} (5115b46bc9) [stable]'
-        )
-    elif name == "muse":
-        version_command = (
-            f'if "%1"=="--version" echo Muse Code {version} ({version}-R1215.1)'
-        )
-    else:
-        version_command = f'if "%1"=="--version" echo {name} {version}'
-    help_output = (
-        "echo   --extension, -e ^<path^>  Load an extension\n"
-        "echo   --models ^<patterns^>     Scope models"
-        if name == "pi"
-        else "rem no product help"
-    )
+    if version_output is None:
+        version_output = f"{name} 1.0.0"
     return f"""@echo off
 echo {name}:%*>>"%CALL_LOG%"
-if "{name}"=="opencode" if "%FCC_RUNNING_PHASE%"=="opencode-plugin" (
-    if exist "%FCC_PROCESS_MARKER%.probed" (
-        type nul > "%FCC_PROCESS_MARKER%"
-    ) else (
-        type nul > "%FCC_PROCESS_MARKER%.probed"
-    )
-)
 if "{name}"=="headroom" if "%FAIL_STEP%"=="headroom-check" exit /b 79
-if "{name}"=="headroom" if "%FAIL_STEP%"=="headroom-configure" if "%4"=="codex" exit /b 80
+if "{name}"=="headroom" if "%FAIL_STEP%"=="headroom-configure" if "%4"=="claude" exit /b 80
 if "%FAIL_STEP%"=="{name}-verify" exit /b 51
-{version_command}
-if "%1"=="--help" (
-{help_output}
-)
-exit /b 0
-"""
-
-
-def _batch_npm() -> str:
-    return r"""@echo off
-echo npm:%*>>"%CALL_LOG%"
-if "%1"=="install" if "%2"=="-g" if "%3"=="cline" goto install_cline
-if "%1"=="install" if "%2"=="-g" if "%3"=="@deepseek-ai/dsh@latest" goto install_dsh
-if "%1"=="prefix" if "%2"=="-g" echo %FAKE_NPM_PREFIX%& exit /b 0
-if "%1"=="config" if "%2"=="get" if "%3"=="prefix" echo %FAKE_NPM_PREFIX%& exit /b 0
-exit /b 71
-:install_cline
-if "%FAIL_STEP%"=="cline-install" exit /b 72
-if not exist "%FAKE_NPM_PREFIX%" mkdir "%FAKE_NPM_PREFIX%"
-copy /y "%FAKE_FIXTURES%\cline-command.cmd" "%FAKE_NPM_PREFIX%\cline.cmd" >nul
-exit /b 0
-:install_dsh
-if "%FAIL_STEP%"=="dsh-install" exit /b 73
-if not exist "%FAKE_NPM_PREFIX%" mkdir "%FAKE_NPM_PREFIX%"
-copy /y "%FAKE_FIXTURES%\dsh-command.cmd" "%FAKE_NPM_PREFIX%\dsh.cmd" >nul
+if "%1"=="--version" echo {version_output}
 exit /b 0
 """
 
@@ -2598,31 +1560,15 @@ if "%FAIL_STEP%"=="uv-verify" exit /b 52
 echo uv {version}
 exit /b 0
 :install
-if "%5"=="python3.12" goto install_aider
 if "%5"=="headroom-ai[mcp]==0.40.0" goto install_headroom
 if "%5"=="headroom-ai[mcp]" goto install_headroom
 if "%FAIL_STEP%"=="fcc-install" exit /b 53
 if not exist "%UV_BIN_DIR%" mkdir "%UV_BIN_DIR%"
 copy /y "%FAKE_FIXTURES%\fcc-command.cmd" "%UV_BIN_DIR%\fcc-server.cmd" >nul
 copy /y "%FAKE_FIXTURES%\fcc-command.cmd" "%UV_BIN_DIR%\fcc-desktop.cmd" >nul
-copy /y "%FAKE_FIXTURES%\fcc-command.cmd" "%UV_BIN_DIR%\fcc-claude.cmd" >nul
-copy /y "%FAKE_FIXTURES%\fcc-command.cmd" "%UV_BIN_DIR%\fcc-pi.cmd" >nul
-copy /y "%FAKE_FIXTURES%\fcc-command.cmd" "%UV_BIN_DIR%\fcc-opencode.cmd" >nul
-copy /y "%FAKE_FIXTURES%\fcc-command.cmd" "%UV_BIN_DIR%\fcc-cline.cmd" >nul
-copy /y "%FAKE_FIXTURES%\fcc-command.cmd" "%UV_BIN_DIR%\fcc-hermes.cmd" >nul
-copy /y "%FAKE_FIXTURES%\fcc-command.cmd" "%UV_BIN_DIR%\fcc-dsh.cmd" >nul
-copy /y "%FAKE_FIXTURES%\fcc-command.cmd" "%UV_BIN_DIR%\fcc-grok.cmd" >nul
-copy /y "%FAKE_FIXTURES%\fcc-command.cmd" "%UV_BIN_DIR%\fcc-muse.cmd" >nul
-copy /y "%FAKE_FIXTURES%\fcc-command.cmd" "%UV_BIN_DIR%\fcc-aider.cmd" >nul
-copy /y "%FAKE_FIXTURES%\fcc-command.cmd" "%UV_BIN_DIR%\fcc-agy.cmd" >nul
 copy /y "%FAKE_FIXTURES%\fcc-command.cmd" "%UV_BIN_DIR%\fcc-doctor.cmd" >nul
 copy /y "%FAKE_FIXTURES%\fcc-command.cmd" "%UV_BIN_DIR%\fcc-update.cmd" >nul
-if not "%FAIL_STEP%"=="fcc-missing" copy /y "%FAKE_FIXTURES%\fcc-command.cmd" "%UV_BIN_DIR%\fcc-codex.cmd" >nul
-exit /b 0
-:install_aider
-if "%FAIL_STEP%"=="aider-install" exit /b 57
-if not exist "%UV_BIN_DIR%" mkdir "%UV_BIN_DIR%"
-copy /y "%FAKE_FIXTURES%\aider-command.cmd" "%UV_BIN_DIR%\aider.cmd" >nul
+if not "%FAIL_STEP%"=="fcc-missing" copy /y "%FAKE_FIXTURES%\fcc-command.cmd" "%UV_BIN_DIR%\fcc-claude.cmd" >nul
 exit /b 0
 :install_headroom
 if "%FAIL_STEP%"=="headroom-install" exit /b 78
@@ -2646,9 +1592,6 @@ if "%*"=="init --global --auto-patch" if not defined CLAUDE_CONFIG_DIR if not ex
 if "%FAIL_STEP%"=="rtk-verify" if "%1"=="--version" exit /b 72
 if "%FAIL_STEP%"=="rtk-verify" if "%1"=="gain" exit /b 72
 if "%FAIL_STEP%"=="rtk-init-claude" if "%*"=="init --global --auto-patch" exit /b 73
-if "%FAIL_STEP%"=="rtk-init-codex" if "%*"=="init --global --codex" exit /b 74
-if "%FAIL_STEP%"=="rtk-init-pi" if "%*"=="init --global --agent pi" exit /b 75
-if "%FAIL_STEP%"=="rtk-init-opencode" if "%*"=="init --global --opencode" exit /b 76
 if "%1"=="--version" echo rtk 0.44.2
 exit /b 0
 """
@@ -2672,14 +1615,6 @@ class PowerShellHarness:
         for name in CODING_AGENTS:
             if name not in except_for:
                 self.add_client(name)
-
-    def add_unrelated_pi(self) -> None:
-        _write_executable(self.bin_dir / "pi.cmd", _batch_client("unrelated-pi"))
-
-    def add_npm_prefix(self, prefix: Path) -> None:
-        prefix.mkdir(parents=True)
-        self.env["FAKE_NPM_PREFIX"] = str(prefix)
-        _write_executable(self.bin_dir / "npm.cmd", _batch_npm())
 
     def add_uv(self, version: str) -> None:
         _write_executable(self.bin_dir / "uv.cmd", _batch_uv(version))
@@ -2783,26 +1718,6 @@ def powershell_harness(
     (fixtures / "claude-command.cmd").write_text(
         _batch_client("claude"), encoding="utf-8"
     )
-    (fixtures / "codex-command.cmd").write_text(
-        _batch_client("codex"), encoding="utf-8"
-    )
-    (fixtures / "pi-command.cmd").write_text(_batch_client("pi"), encoding="utf-8")
-    (fixtures / "opencode-command.cmd").write_text(
-        _batch_client("opencode"), encoding="utf-8"
-    )
-    (fixtures / "cline-command.cmd").write_text(
-        _batch_client("cline"), encoding="utf-8"
-    )
-    (fixtures / "hermes-command.cmd").write_text(
-        _batch_client("hermes"), encoding="utf-8"
-    )
-    (fixtures / "dsh-command.cmd").write_text(_batch_client("dsh"), encoding="utf-8")
-    (fixtures / "grok-command.cmd").write_text(_batch_client("grok"), encoding="utf-8")
-    (fixtures / "muse-command.cmd").write_text(_batch_client("muse"), encoding="utf-8")
-    (fixtures / "aider-command.cmd").write_text(
-        _batch_client("aider"), encoding="utf-8"
-    )
-    (fixtures / "agy-command.cmd").write_text(_batch_client("agy"), encoding="utf-8")
     (fixtures / "rtk-command.cmd").write_text(_batch_rtk(), encoding="utf-8")
     (fixtures / "uv-command.cmd").write_text(_batch_uv(UV_MINIMUM), encoding="utf-8")
     (fixtures / "headroom-command.cmd").write_text(
@@ -2829,78 +1744,6 @@ $bin = Join-Path $env:USERPROFILE ".local\bin"
 New-Item -ItemType Directory -Force -Path $bin | Out-Null
 Copy-Item (Join-Path $env:FAKE_FIXTURES "claude-command.cmd") (Join-Path $bin "claude.cmd") -Force
 Add-Content -LiteralPath $env:CALL_LOG -Value "claude-install"
-""",
-        encoding="utf-8",
-    )
-    (fixtures / "codex-installer.ps1").write_text(
-        r"""if ($env:FAIL_STEP -eq "codex-install") { exit 62 }
-$bin = Join-Path $env:LOCALAPPDATA "Programs\OpenAI\Codex\bin"
-New-Item -ItemType Directory -Force -Path $bin | Out-Null
-Copy-Item (Join-Path $env:FAKE_FIXTURES "codex-command.cmd") (Join-Path $bin "codex.cmd") -Force
-Add-Content -LiteralPath $env:CALL_LOG -Value "codex-install:$env:CODEX_NON_INTERACTIVE"
-""",
-        encoding="utf-8",
-    )
-    (fixtures / "pi-installer.ps1").write_text(
-        r"""if ($env:FAIL_STEP -eq "pi-install") { exit 64 }
-if ($env:FAIL_STEP -eq "pi-skip") {
-    Add-Content -LiteralPath $env:CALL_LOG -Value "pi-install"
-    return
-}
-$bin = if ($env:FAKE_NPM_PREFIX) { $env:FAKE_NPM_PREFIX } else { Join-Path $env:APPDATA "npm" }
-New-Item -ItemType Directory -Force -Path $bin | Out-Null
-Copy-Item (Join-Path $env:FAKE_FIXTURES "pi-command.cmd") (Join-Path $bin "pi.cmd") -Force
-Add-Content -LiteralPath $env:CALL_LOG -Value "pi-install"
-""",
-        encoding="utf-8",
-    )
-    (fixtures / "hermes-installer.ps1").write_text(
-        r"""[CmdletBinding(PositionalBinding=$false)]
-param(
-    [switch] $NonInteractive
-)
-$bin = if ($env:HERMES_HOME) {
-    Join-Path $env:HERMES_HOME "bin"
-} else {
-    Join-Path $env:LOCALAPPDATA "hermes\bin"
-}
-New-Item -ItemType Directory -Force -Path $bin | Out-Null
-Copy-Item (Join-Path $env:FAKE_FIXTURES "hermes-command.cmd") (Join-Path $bin "hermes.cmd") -Force
-if ($env:FAIL_STEP -eq "hermes-install") {
-    # Like Hermes after its binary lands: run as text, it reports failure in $LASTEXITCODE.
-    if ([bool]{}.File) { exit 65 }
-    $global:LASTEXITCODE = 1
-    return
-}
-Add-Content -LiteralPath $env:CALL_LOG -Value "hermes-install:${NonInteractive}"
-""",
-        encoding="utf-8",
-    )
-    (fixtures / "grok-installer.ps1").write_text(
-        r"""if ($env:FAIL_STEP -eq "grok-install") { exit 66 }
-$bin = if ($env:GROK_BIN_DIR) { $env:GROK_BIN_DIR } else { Join-Path $env:USERPROFILE ".grok\bin" }
-New-Item -ItemType Directory -Force -Path $bin | Out-Null
-Copy-Item (Join-Path $env:FAKE_FIXTURES "grok-command.cmd") (Join-Path $bin "grok.cmd") -Force
-Add-Content -LiteralPath $env:CALL_LOG -Value "grok-install"
-""",
-        encoding="utf-8",
-    )
-    (fixtures / "muse-installer.ps1").write_text(
-        r"""if ($env:FAIL_STEP -eq "muse-install") { exit 68 }
-$originalPath = $env:Path
-if ($env:FCC_TEST_USER_PATH) {
-    $env:Path = "$originalPath$([IO.Path]::PathSeparator)$env:FCC_TEST_USER_PATH"
-}
-$existing = Get-Command "muse" -CommandType Application -ErrorAction SilentlyContinue
-$env:Path = $originalPath
-if ($existing) {
-    Add-Content -LiteralPath $env:CALL_LOG -Value "muse-install:external"
-    return
-}
-$bin = Join-Path $env:LOCALAPPDATA "Programs\Muse Code\bin"
-New-Item -ItemType Directory -Force -Path $bin | Out-Null
-Copy-Item (Join-Path $env:FAKE_FIXTURES "muse-command.cmd") (Join-Path $bin "muse.cmd") -Force
-Add-Content -LiteralPath $env:CALL_LOG -Value "muse-install"
 """,
         encoding="utf-8",
     )
@@ -2941,15 +1784,6 @@ Add-Content -LiteralPath $env:CALL_LOG -Value "uv-install"
 """,
         encoding="utf-8",
     )
-    (fixtures / "agy-installer.ps1").write_text(
-        r"""if ($env:FAIL_STEP -eq "agy-install") { exit 69 }
-$bin = Join-Path $env:LOCALAPPDATA "agy\bin"
-New-Item -ItemType Directory -Force -Path $bin | Out-Null
-Copy-Item (Join-Path $env:FAKE_FIXTURES "agy-command.cmd") (Join-Path $bin "agy.cmd") -Force
-Add-Content -LiteralPath $env:CALL_LOG -Value "agy-install"
-""",
-        encoding="utf-8",
-    )
     (fixtures / "child-irm.ps1").write_text(
         r"""function Invoke-FakeVendorDownload {
     [CmdletBinding()]
@@ -2957,12 +1791,6 @@ Add-Content -LiteralPath $env:CALL_LOG -Value "agy-install"
     Add-Content -LiteralPath $env:CALL_LOG -Value "download:$Uri"
     $installers = [ordered] @{
         "claude.ai" = "claude"
-        "chatgpt.com" = "codex"
-        "pi.dev" = "pi"
-        "hermes-agent.nousresearch.com" = "hermes"
-        "x.ai/cli" = "grok"
-        "scripts/install-muse.ps1" = "muse"
-        "antigravity.google/cli" = "agy"
         "astral.sh" = "uv"
     }
     foreach ($installer in $installers.GetEnumerator()) {
@@ -2984,23 +1812,6 @@ Add-Content -LiteralPath $env:CALL_LOG -Value "agy-install"
     rtk_archive = fixtures / "rtk-x86_64-pc-windows-msvc.zip"
     with zipfile.ZipFile(rtk_archive, "w") as archive:
         archive.writestr("rtk.exe", b"fake RTK executable")
-    for asset_name in (
-        "opencode-windows-x64-baseline.zip",
-        "opencode-windows-arm64.zip",
-    ):
-        with zipfile.ZipFile(
-            fixtures / asset_name, "w", zipfile.ZIP_DEFLATED
-        ) as archive:
-            archive.write(
-                Path(sys.executable).with_name("fcc-server.exe"),
-                arcname="opencode.exe",
-            )
-    (bin_dir / "opencode.cmd").write_text(_batch_client("opencode"), encoding="utf-8")
-    (bin_dir / "node.cmd").write_text(_batch_client("node"), encoding="utf-8")
-    npm_prefix = tmp_path / "npm-prefix"
-    npm_prefix.mkdir()
-    (bin_dir / "npm.cmd").write_text(_batch_npm(), encoding="utf-8")
-
     wrapper = tmp_path / "run-installer.ps1"
     wrapper.write_text(
         """Set-StrictMode -Version Latest
@@ -3008,48 +1819,21 @@ $ErrorActionPreference = "Stop"
 function Invoke-RestMethod {
     [CmdletBinding()]
     param([string] $Uri, [string] $OutFile, [int] $TimeoutSec, [int] $MaximumRedirection)
-    if ($Uri -eq "https://registry.npmjs.org/-/package/opencode-ai/dist-tags") {
-        Add-Content -LiteralPath $env:CALL_LOG -Value "download:$Uri"
-        if ($env:FAIL_STEP -eq "opencode-metadata") { throw "simulated metadata failure" }
-        if ($env:FCC_RUNNING_PHASE -eq "opencode-preliminary") { New-Item -ItemType File -Path $env:FCC_PROCESS_MARKER -Force | Out-Null }
-        if ($OutFile) {
-            [IO.File]::WriteAllText($OutFile, $env:FAKE_OPENCODE_TAGS)
-            return
-        }
-        return ($env:FAKE_OPENCODE_TAGS | ConvertFrom-Json)
-    }
-
     Add-Content -LiteralPath $env:CALL_LOG -Value "download:$Uri"
     if ($Uri -eq "https://raw.githubusercontent.com/your-github-user/relay-code/v$env:FCC_INSTALL_VERSION/pyproject.toml") {
         if ($env:FAIL_STEP -eq "toolchain-download") { throw "simulated metadata failure" }
         return [IO.File]::ReadAllText((Join-Path $env:FAKE_FIXTURES "pyproject.toml"))
     }
-    if (
-        ($env:FAIL_STEP -eq "opencode-download" -and $Uri.Contains("opencode.ai/files/bin/")) -or
-        ($env:FAIL_STEP -eq "rtk-download" -and $Uri.Contains("rtk-ai/rtk"))
-    ) {
+    if ($env:FAIL_STEP -eq "rtk-download" -and $Uri.Contains("rtk-ai/rtk")) {
         throw "simulated download failure"
     }
-    if ($Uri.Contains("opencode.ai/update/api/latest/cli/npm")) {
-        return @{ version = $(if ($env:FAKE_OPENCODE_RELEASE) { $env:FAKE_OPENCODE_RELEASE } else { "2.0.10" }) }
-    }
-    if ($Uri.Contains("opencode-windows-")) {
-        if ($env:FAIL_STEP -eq "opencode-archive") {
-            Set-Content -LiteralPath $OutFile -Value "not a zip"
-            return
-        }
-        $source = Join-Path $env:FAKE_FIXTURES ([IO.Path]::GetFileName($Uri))
-    }
-    elseif ($Uri.EndsWith("rtk-x86_64-pc-windows-msvc.zip")) {
+    if ($Uri.EndsWith("rtk-x86_64-pc-windows-msvc.zip")) {
         $source = Join-Path $env:FAKE_FIXTURES "rtk-x86_64-pc-windows-msvc.zip"
     }
     else {
         throw "unexpected installer URL: $Uri"
     }
     Copy-Item -LiteralPath $source -Destination $OutFile -Force
-    if ($env:FCC_RUNNING_PHASE -eq "opencode-download" -and $Uri.Contains("opencode.ai/files/bin/")) {
-        New-Item -ItemType File -Path $env:FCC_PROCESS_MARKER -Force | Out-Null
-    }
 }
 function Get-Process {
     [CmdletBinding()]
@@ -3071,10 +1855,6 @@ function Get-Process {
     }
 }
 $installerSource = [IO.File]::ReadAllText($env:FCC_INSTALLER)
-$installerSource = $installerSource.Replace(
-    '[Environment]::GetEnvironmentVariable("Path", "User")',
-    '$env:FCC_TEST_USER_PATH'
-)
 if ($env:FCC_INSTALLER_ANSWERS) {
     $script:InstallerAnswers = (ConvertFrom-Json $env:FCC_INSTALLER_ANSWERS).answers
     $script:InstallerAnswerIndex = 0
@@ -3093,42 +1873,19 @@ if ($env:FCC_INSTALLER_ANSWERS) {
         'return $true'
     )
     $installerSource = $installerSource.Replace(
-        '    Write-Step "Choosing coding agents"',
+        '    Write-Step "Choosing installer options"',
         @'
     $selectionPathBefore = $env:Path
-    $selectionOpenCodeBefore = $script:OriginalOpenCode
-    Write-Step "Choosing coding agents"
+    Write-Step "Choosing installer options"
 '@
     ).Replace(
-        '    Select-CodingAgents',
+        '    Select-InstallerOptions',
         @'
-    Select-CodingAgents
+    Select-InstallerOptions
     if ($env:Path -cne $selectionPathBefore) { throw "Selection changed PATH" }
-    if ($script:OriginalOpenCode -ne $selectionOpenCodeBefore) { throw "Selection changed original OpenCode" }
 '@
     )
 }
-$nativeVersionProbe = '    $output = Read-OpenCodeVersionOutput $OpenCodePath'
-$fakeArchiveVersionProbe = @'
-    $output = if ([IO.Path]::GetExtension($OpenCodePath) -eq ".exe") {
-        Add-Content -LiteralPath $env:CALL_LOG -Value "opencode:--version"
-        if ($env:FCC_RUNNING_PHASE -eq "opencode-publish" -and [IO.File]::ReadAllText($OpenCodePath) -ne "old-opencode-v1") {
-            New-Item -ItemType File -Path $env:FCC_PROCESS_MARKER -Force | Out-Null
-        }
-        if ($env:FAIL_STEP -eq "opencode-verify") { throw "simulated version failure" }
-        if ([IO.File]::ReadAllText($OpenCodePath) -eq "old-opencode-v1") {
-            "opencode v1.18.31"
-        } elseif ($env:FAKE_OPENCODE_ARCHIVE_VERSION) {
-            $env:FAKE_OPENCODE_ARCHIVE_VERSION
-        } else {
-            "opencode v2.0.10"
-        }
-    }
-    else {
-        Invoke-Utf8NativeCapture -FilePath $OpenCodePath -Arguments @("--version")
-    }
-'@
-$installerSource = $installerSource.Replace($nativeVersionProbe, $fakeArchiveVersionProbe.TrimEnd())
 if ($env:FCC_INSTALLER_SCENARIO) {
     $tokens = $null
     $parseErrors = $null
@@ -3179,7 +1936,6 @@ $installer = [scriptblock]::Create($installerSource)
             "FCC_INSTALL_VERSION": RELEASE_VERSION,
             "_FCC_INSTALLER_RELEASE": RELEASE_VERSION,
             "FAKE_TOOL_BIN": str(tool_bin),
-            "FAKE_NPM_PREFIX": str(npm_prefix),
             "FCC_INSTALLER": str(_repo_root() / "scripts" / "install.ps1"),
             "FCC_PROCESS_MARKER": str(tmp_path / "fcc-process-ready"),
             "FCC_RUNNING_COMMAND": "",
@@ -3187,11 +1943,8 @@ $installer = [scriptblock]::Create($installerSource)
             "PROCESSOR_ARCHITECTURE": "AMD64",
             "PROCESSOR_ARCHITEW6432": "",
             "FAIL_STEP": "",
-            "FAKE_OPENCODE_RELEASE": "",
-            "FAKE_OPENCODE_ARCHIVE_VERSION": "",
             "FCC_INSTALLER_ANSWERS": "",
             "FCC_INSTALLER_SCENARIO": "",
-            "FCC_TEST_USER_PATH": "",
         }
     )
     env.pop("XDG_BIN_HOME", None)
@@ -3200,8 +1953,6 @@ $installer = [scriptblock]::Create($installerSource)
     env.pop("UV_UNMANAGED_INSTALL", None)
     env.pop("UV_TOOL_BIN_DIR", None)
     env.pop("CARGO_HOME", None)
-    env.pop("GROK_BIN_DIR", None)
-    env.pop("HERMES_HOME", None)
     return PowerShellHarness(
         tmp_path, bin_dir, fixtures, tool_bin, log, env, powershell, wrapper
     )
@@ -3279,242 +2030,6 @@ def test_install_ps1_vendor_installers_load_windows_powershell_modules_under_pws
     assert "claude-install:modules" in powershell_harness.calls()
 
 
-@pytest.mark.parametrize("rtk", (False, True, None))
-def test_install_ps1_auto_selects_installed_harnesses(
-    powershell_harness: PowerShellHarness,
-    rtk: bool | None,
-) -> None:
-    if rtk is not None:
-        powershell_harness.add_rtk()
-    for command in CODING_AGENTS:
-        powershell_harness.add_client(command)
-
-    result = powershell_harness.run_interactive(
-        [] if rtk else [""], *(("-RtkHeadroom",) if rtk else ())
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert "Install or verify" not in result.stdout
-    assert "for fcc-" not in result.stdout
-    assert ("Enable RTK + Headroom token optimization" in result.stdout) is (
-        rtk is not True
-    )
-    for command in CODING_AGENTS:
-        assert f"{command}:--version" in powershell_harness.calls()
-    assert "muse-install:external" in powershell_harness.calls()
-    assert ("rtk:--version:telemetry=1" in powershell_harness.calls()) is (rtk is True)
-    assert ("rtk:init --global --codex:telemetry=1" in powershell_harness.calls()) is (
-        rtk is True
-    )
-
-
-@pytest.mark.parametrize("install_codex", (False, True))
-@pytest.mark.parametrize("rtk", (False, True))
-def test_install_ps1_asks_only_about_missing_harnesses(
-    powershell_harness: PowerShellHarness, install_codex: bool, rtk: bool
-) -> None:
-    powershell_harness.add_client("claude")
-    if rtk:
-        powershell_harness.add_rtk()
-
-    result = powershell_harness.run_interactive(
-        ["y" if install_codex else ""] + [""] * 9
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert re.findall(r"for fcc-(\w+)\?", result.stdout) == [
-        "codex",
-        "pi",
-        "cline",
-        "hermes",
-        "dsh",
-        "grok",
-        "muse",
-        "aider",
-        "agy",
-    ]
-    calls = powershell_harness.calls()
-    assert "claude:--version" in calls
-    assert "opencode:--version" in calls
-    assert ("codex-install:1" in calls) is install_codex
-    assert not any(f"{command}:--version" in calls for command in CODING_AGENTS[4:])
-    assert "Enable RTK + Headroom token optimization" in result.stdout
-    assert not any(call.startswith("rtk:init") for call in calls)
-
-
-def test_install_ps1_discovers_installed_npm_harnesses_before_questions(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    prefix = powershell_harness.root / "custom npm"
-    powershell_harness.add_npm_prefix(prefix)
-    for command in ("pi", "cline", "dsh"):
-        _write_executable(prefix / f"{command}.cmd", _batch_client(command))
-
-    result = powershell_harness.run_interactive(["n"] * 8)
-
-    assert result.returncode == 0, result.stderr
-    assert re.findall(r"for fcc-(\w+)\?", result.stdout) == [
-        "claude",
-        "codex",
-        "hermes",
-        "grok",
-        "muse",
-        "aider",
-        "agy",
-    ]
-    calls = powershell_harness.calls()
-    assert "pi-install" not in calls
-    assert not any(call.startswith("npm:install") for call in calls)
-    for command in ("pi", "cline", "dsh"):
-        assert f"{command}:--version" in calls
-
-
-def _prepare_discovery_collision(
-    harness: PosixHarness | PowerShellHarness, discovery: str, command: str
-) -> str:
-    windows = isinstance(harness, PowerShellHarness)
-    suffix = ".cmd" if windows else ""
-    make_command = _batch_client if windows else _posix_command
-    home = Path(harness.env["USERPROFILE" if windows else "HOME"])
-    harness.add_uv(UV_MINIMUM)
-    for name in ("claude", "codex"):
-        _write_executable(
-            home / ".local" / "bin" / f"{name}{suffix}", make_command(name)
-        )
-    extra_bin = harness.root / "extra bin"
-    if discovery == "npm":
-        harness.add_npm_prefix(extra_bin)
-        if not windows:
-            extra_bin /= "bin"
-        candidate = "cline"
-    else:
-        harness.env["UV_TOOL_BIN_DIR"] = str(extra_bin)
-        candidate = "aider"
-    _write_executable(extra_bin / f"{candidate}{suffix}", make_command(candidate))
-    _write_executable(
-        extra_bin / f"{command}{suffix}", make_command(f"stale-{command}")
-    )
-    return candidate
-
-
-@pytest.mark.parametrize("discovery", ("npm", "uv"))
-@pytest.mark.parametrize("command", ("claude", "codex"))
-def test_install_sh_discovery_preserves_existing_command_priority(
-    posix_harness: PosixHarness, discovery: str, command: str
-) -> None:
-    candidate = _prepare_discovery_collision(posix_harness, discovery, command)
-
-    result = posix_harness.run_interactive(
-        "n\n" * 8, fail_step=f"stale-{command}-verify"
-    )
-
-    assert result.returncode == 0, result.stdout
-    assert f"for fcc-{candidate}?" not in result.stdout
-    calls = posix_harness.calls()
-    assert "claude:--version" in calls
-    assert "codex:--version" in calls
-    assert f"{candidate}:--version" in calls
-    assert "uv-install" not in calls
-    assert not any(call.startswith(f"stale-{command}:") for call in calls)
-
-
-@pytest.mark.parametrize("discovery", ("npm", "uv"))
-@pytest.mark.parametrize("command", ("claude", "codex"))
-def test_install_ps1_discovery_preserves_existing_command_priority(
-    powershell_harness: PowerShellHarness, discovery: str, command: str
-) -> None:
-    candidate = _prepare_discovery_collision(powershell_harness, discovery, command)
-
-    result = powershell_harness.run_interactive(
-        ["n"] * 8, fail_step=f"stale-{command}-verify"
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert f"for fcc-{candidate}?" not in result.stdout
-    calls = powershell_harness.calls()
-    assert "claude:--version" in calls
-    assert "codex:--version" in calls
-    assert f"{candidate}:--version" in calls
-    assert "uv-install" not in calls
-    assert not any(call.startswith(f"stale-{command}:") for call in calls)
-
-
-def _assert_setup_preserves_other_commands(
-    harness: PosixHarness | PowerShellHarness, installing: str, other: str
-) -> None:
-    windows = isinstance(harness, PowerShellHarness)
-    suffix = ".cmd" if windows else ""
-    make_command = _batch_client if windows else _posix_command
-    prefix = harness.root / "other npm"
-    harness.add_npm_prefix(prefix)
-    npm_bin = prefix if windows else prefix / "bin"
-    npm_bin.mkdir(exist_ok=True)
-    if other == "uv":
-        stale_uv = (
-            '@echo off\necho stale-uv:%*>>"%CALL_LOG%"\n'
-            'if "%1"=="--version" (echo uv 0.11.0& exit /b 0)\nexit /b 77\n'
-            if windows
-            else '#!/bin/sh\necho "stale-uv:$*" >> "$CALL_LOG"\n'
-            'if [ "$1" = --version ]; then echo "uv 0.11.0"; else exit 77; fi\n'
-        )
-        _write_executable(npm_bin / f"uv{suffix}", stale_uv)
-        harness.env["PATH"] = str(npm_bin) + os.pathsep + harness.env["PATH"]
-    else:
-        harness.add_uv(UV_MINIMUM)
-        harness.add_client(other)
-        _write_executable(npm_bin / f"{other}{suffix}", make_command(f"stale-{other}"))
-        harness.env["PATH"] += os.pathsep + str(npm_bin)
-    installed = {"opencode", other}
-    if installing == "dsh":
-        _write_executable(
-            npm_bin / f"dsh{suffix}",
-            make_command("dsh").replace("0.2.0-rc.2", "0.1.0-rc.7"),
-        )
-        installed.add("dsh")
-    answers = [
-        "y" if name == installing else "n"
-        for name in CODING_AGENTS
-        if name not in installed
-    ] + ["n"]
-    failure = "" if other == "uv" else f"stale-{other}-verify"
-    result = (
-        harness.run_interactive(answers, fail_step=failure)
-        if windows
-        else harness.run_interactive("\n".join(answers) + "\n", fail_step=failure)
-    )
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    calls = harness.calls()
-    assert f"{installing}:--version" in calls
-    assert f"{other}:--version" in calls
-    if other == "uv":
-        assert "uv-install" in calls
-        assert not any(call.startswith("stale-uv:tool") for call in calls)
-    else:
-        assert not any(call.startswith(f"stale-{other}:") for call in calls)
-    assert any("--refresh-package relay-code" in call for call in calls)
-
-
-@pytest.mark.parametrize(
-    ("installing", "other"),
-    (("pi", "cline"), ("dsh", "grok"), ("pi", "uv"), ("dsh", "uv")),
-)
-def test_install_sh_setup_preserves_other_commands(
-    posix_harness: PosixHarness, installing: str, other: str
-) -> None:
-    _assert_setup_preserves_other_commands(posix_harness, installing, other)
-
-
-@pytest.mark.parametrize(
-    ("installing", "other"),
-    (("pi", "cline"), ("dsh", "grok"), ("pi", "uv"), ("dsh", "uv")),
-)
-def test_install_ps1_setup_preserves_other_commands(
-    powershell_harness: PowerShellHarness, installing: str, other: str
-) -> None:
-    _assert_setup_preserves_other_commands(powershell_harness, installing, other)
-
-
 def test_install_ps1_verifies_new_fcc_after_custom_tool_discovery(
     powershell_harness: PowerShellHarness,
 ) -> None:
@@ -3524,209 +2039,12 @@ def test_install_ps1_verifies_new_fcc_after_custom_tool_discovery(
         powershell_harness.bin_dir / "fcc-server.cmd", _batch_client("stale-fcc")
     )
 
-    result = powershell_harness.run_interactive(["n"] * 11)
+    result = powershell_harness.run_interactive(["n", "n"])
 
     assert result.returncode == 0, result.stdout + result.stderr
     calls = powershell_harness.calls()
     assert "fcc-server:--version" in calls
     assert not any(call.startswith("stale-fcc:") for call in calls)
-
-
-def _assert_lookup_is_isolated(
-    harness: PosixHarness | PowerShellHarness, command: str, present: bool
-) -> None:
-    windows = isinstance(harness, PowerShellHarness)
-    suffix = ".cmd" if windows else ""
-    make_command = _batch_client if windows else _posix_command
-    tool_bin = harness.root / "query tool bin"
-    harness.env["UV_TOOL_BIN_DIR"] = str(tool_bin)
-    harness.env["FCC_TEST_USER_PATH"] = str(tool_bin)
-    harness.env["QUERY_COMMAND"] = command
-    harness.env["QUERY_PRESENT"] = "1" if present else "0"
-    if command == "opencode":
-        (harness.bin_dir / f"opencode{suffix}").unlink()
-    if command in ("pi", "cline", "dsh"):
-        destination = Path(harness.env["FAKE_NPM_PREFIX"])
-        if not windows:
-            destination /= "bin"
-    elif command == "aider" or (windows and command == "muse"):
-        destination = tool_bin
-    else:
-        destination = harness.bin_dir
-    if present:
-        _write_executable(destination / f"{command}{suffix}", make_command(command))
-
-    if isinstance(harness, PowerShellHarness):
-        result = harness.run_functions("""
-$script:OriginalOpenCode = $null
-Add-KnownBinDirectories
-$pathBefore = $env:Path
-$found = Find-InstalledCodingAgent $env:QUERY_COMMAND
-if ($env:Path -cne $pathBefore) { throw "Lookup changed PATH" }
-if ([bool] $found -ne ($env:QUERY_PRESENT -eq "1")) { throw "Wrong presence result" }
-if ($found -and (-not (Test-Path -LiteralPath $found.Source -PathType Leaf))) {
-    throw "Lookup did not return an application"
-}
-Write-Output "lookup isolated"
-""")
-    else:
-        source = (_repo_root() / "scripts/install.sh").read_text(encoding="utf-8")
-        source = (
-            source.split('\nparse_args "$@"\n', 1)[0]
-            + """
-original_opencode_path=""
-add_known_bin_directories
-path_before=$PATH
-command_path=keep-command
-pi_npm_prefix=keep-prefix
-tool_bin=keep-tool-bin
-found=""
-if find_installed_coding_agent "$QUERY_COMMAND" > "$HOME/query-result"; then
-    IFS= read -r found < "$HOME/query-result"
-    [ "$QUERY_PRESENT" = 1 ] || fail "Unexpected command"
-    [ -x "$found" ] || fail "Lookup did not return an executable"
-else
-    [ "$QUERY_PRESENT" = 0 ] || fail "Missing command"
-fi
-[ "$PATH" = "$path_before" ] || fail "Lookup changed PATH"
-[ "$command_path:$pi_npm_prefix:$tool_bin" = keep-command:keep-prefix:keep-tool-bin ] || fail "Lookup changed helper state"
-printf 'lookup isolated\\n'
-"""
-        )
-        installer = harness.root / "query.sh"
-        installer.write_text(source, encoding="utf-8")
-        result = subprocess.run(
-            ["/bin/sh", str(installer)],
-            env=harness.env,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=30,
-        )
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "lookup isolated" in result.stdout
-    assert not any("install" in call or "--version" in call for call in harness.calls())
-
-
-@pytest.mark.parametrize("command", (*CODING_AGENTS, "rtk"))
-@pytest.mark.parametrize("present", (False, True))
-def test_install_sh_lookup_is_isolated(
-    posix_harness: PosixHarness, command: str, present: bool
-) -> None:
-    _assert_lookup_is_isolated(posix_harness, command, present)
-
-
-@pytest.mark.parametrize("command", (*CODING_AGENTS, "rtk"))
-@pytest.mark.parametrize("present", (False, True))
-def test_install_ps1_lookup_is_isolated(
-    powershell_harness: PowerShellHarness, command: str, present: bool
-) -> None:
-    _assert_lookup_is_isolated(powershell_harness, command, present)
-
-
-def test_install_ps1_lookup_restores_path_after_exception(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    result = powershell_harness.run_functions("""
-$script:OriginalOpenCode = $null
-$env:UV_TOOL_BIN_DIR = Join-Path $env:USERPROFILE "exception lookup"
-$pathBefore = $env:Path
-function Get-ApplicationCommand {
-    param([string] $Name)
-    if ($env:Path.Contains($env:UV_TOOL_BIN_DIR)) { throw "query failed after PATH change" }
-    return $null
-}
-$caught = $false
-try {
-    $null = Find-InstalledCodingAgent "aider"
-}
-catch {
-    if ($_.Exception.Message -ne "query failed after PATH change") { throw }
-    $caught = $true
-}
-if (-not $caught) { throw "Expected lookup exception" }
-if ($env:Path -cne $pathBefore) { throw "Failed lookup changed PATH" }
-Write-Output "exception isolated"
-""")
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "exception isolated" in result.stdout
-    assert powershell_harness.calls() == []
-
-
-def _aider_discovery_location(root: Path, env: dict[str, str], location: str) -> Path:
-    # Competing configuration must not hide the installed tool's chosen directory.
-    locations = ("UV_TOOL_BIN_DIR", "XDG_BIN_HOME", "XDG_DATA_HOME", "home")
-    bins = []
-    for variable in locations[locations.index(location) :]:
-        if variable == "home":
-            directory = root / "home" / ".local" / "bin"
-        elif variable == "XDG_DATA_HOME":
-            data = root / "xdg" / "data"
-            data.mkdir(parents=True)
-            env[variable] = str(data)
-            directory = data.parent / "bin"
-        else:
-            directory = root / f"{variable.lower()} bin"
-            env[variable] = str(directory)
-        directory.mkdir(parents=True)
-        bins.append(directory)
-    return bins[0]
-
-
-@pytest.mark.parametrize(
-    "location", ("UV_TOOL_BIN_DIR", "XDG_BIN_HOME", "XDG_DATA_HOME", "home")
-)
-def test_install_ps1_discovers_installed_aider_without_uv(
-    powershell_harness: PowerShellHarness, location: str
-) -> None:
-    tool_bin = _aider_discovery_location(
-        powershell_harness.root, powershell_harness.env, location
-    )
-    _write_executable(tool_bin / "aider.cmd", _batch_client("aider"))
-
-    result = powershell_harness.run_interactive(["n"] * 10)
-
-    assert result.returncode == 0, result.stderr
-    assert "for fcc-aider?" not in result.stdout
-    calls = powershell_harness.calls()
-    assert "aider:--version" in calls
-    assert not any("aider-chat@latest" in call for call in calls)
-    assert "uv-install" in calls
-
-
-def test_install_ps1_asks_about_unrelated_pi(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    powershell_harness.add_unrelated_pi()
-
-    result = powershell_harness.run_interactive(["n"] * 11)
-
-    assert result.returncode == 0, result.stderr
-    assert "Install Pi for fcc-pi?" in result.stdout
-    calls = powershell_harness.calls()
-    assert "unrelated-pi:--help" in calls
-    assert "unrelated-pi:--version" not in calls
-    assert "pi-install" not in calls
-
-
-def test_install_ps1_discovers_muse_from_user_path(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    powershell_harness.add_client("codex")
-    user_bin = powershell_harness.root / "user bin"
-    _write_executable(user_bin / "muse.cmd", _batch_client("muse"))
-    _write_executable(user_bin / "codex.cmd", _batch_client("wrong-codex"))
-    powershell_harness.env["FCC_TEST_USER_PATH"] = str(user_bin)
-
-    result = powershell_harness.run_interactive(["n"] * 9)
-
-    assert result.returncode == 0, result.stderr
-    assert "for fcc-muse?" not in result.stdout
-    calls = powershell_harness.calls()
-    assert "muse:--version" in calls
-    assert "muse-install:external" in calls
-    assert "codex:--version" in calls
-    assert "wrong-codex:--version" not in calls
 
 
 def test_install_ps1_interactive_dry_run_does_not_execute_probes(
@@ -3742,67 +2060,18 @@ def test_install_ps1_interactive_dry_run_does_not_execute_probes(
     assert powershell_harness.calls() == []
 
 
-def test_install_ps1_failed_npm_discovery_does_not_block_selection(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    _write_executable(
-        powershell_harness.bin_dir / "npm.cmd",
-        '@echo off\necho npm:%*>>"%CALL_LOG%"\nexit /b 72\n',
-    )
-
-    result = powershell_harness.run_interactive(["n"] * 11)
-
-    assert result.returncode == 0, result.stderr
-    assert "opencode:--version" in powershell_harness.calls()
-    assert "npm:config get prefix" in powershell_harness.calls()
-
-
-@pytest.mark.parametrize("variable", ("UV_INSTALL_DIR", "UV_UNMANAGED_INSTALL"))
-def test_install_ps1_does_not_use_uv_install_directory_for_aider(
-    powershell_harness: PowerShellHarness, variable: str
-) -> None:
-    uv_bin = powershell_harness.root / "uv bin"
-    powershell_harness.env[variable] = str(uv_bin)
-    _write_executable(uv_bin / "aider.cmd", _batch_client("aider"))
-
-    result = powershell_harness.run_interactive(["n"] * 11)
-
-    assert result.returncode == 0, result.stderr
-    assert "Install Aider for fcc-aider?" in result.stdout
-    assert "aider:--version" not in powershell_harness.calls()
-
-
 def test_install_ps1_fresh_install_is_verified(
     powershell_harness: PowerShellHarness,
 ) -> None:
-    (powershell_harness.bin_dir / "opencode.cmd").unlink()
     result = powershell_harness.run()
 
     assert result.returncode == 0, result.stderr
     assert "Relay Code is installed and verified." in result.stdout
+    assert "Run Claude Code with: fcc-claude" in result.stdout
     calls = powershell_harness.calls()
-    assert calls.index("claude-install") < calls.index("claude:--version")
-    assert calls.index("codex-install:1") < calls.index("codex:--version")
-    assert calls.index("pi-install") < calls.index("pi:--version")
-    assert (
-        "download:https://opencode.ai/files/bin/2.0.10/opencode-windows-x64-baseline.zip"
-        in calls
-    )
-    assert calls.index("npm:install -g cline") < calls.index("cline:--version")
-    assert any("hermes-agent.nousresearch.com/install.ps1" in call for call in calls)
-    assert "hermes-install:True" in calls
-    assert calls.index("npm:install -g @deepseek-ai/dsh@latest") < calls.index(
-        "dsh:--version"
-    )
-    assert calls.index("grok-install") < calls.index("grok:--version")
-    assert calls.index("muse-install") < calls.index("muse:--version")
-    assert not any("hermes:setup" in call for call in calls)
     assert calls.index("uv-install") < calls.index("uv:--version")
-    aider_install = (
-        "uv:tool install --force --python python3.12 --with pip aider-chat@latest"
-    )
     assert calls.index("uv:--version") < calls.index("claude-install")
-    assert calls.index(aider_install) < calls.index("aider:--version")
+    assert calls.index("claude-install") < calls.index("claude:--version")
     assert any(
         call.startswith(
             "uv:tool install --refresh-package relay-code "
@@ -3819,8 +2088,6 @@ def test_install_ps1_fresh_install_is_verified(
     ]
     home = Path(powershell_harness.env["USERPROFILE"])
     app_data = Path(powershell_harness.env["APPDATA"])
-    assert (home / ".grok" / "bin" / "grok.cmd").is_file()
-    assert not (home / ".local" / "bin" / "grok.cmd").exists()
     icon = home / ".fcc" / "app-icon.ico"
     assert icon.read_text(encoding="utf-8").strip() == "fake icon"
     assert calls[-1] == f'fcc-desktop:--export-icon "{icon}"'
@@ -3844,438 +2111,45 @@ def test_install_ps1_fresh_install_is_verified(
     ).is_file()
 
 
-def test_install_ps1_discovers_grok_in_custom_bin_directory(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    powershell_harness.add_uv(UV_MINIMUM)
-    custom_grok_bin = powershell_harness.root / "custom-grok-bin"
-    powershell_harness.env["GROK_BIN_DIR"] = str(custom_grok_bin)
-
-    result = powershell_harness.run_functions(
-        "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-Grok"
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert (custom_grok_bin / "grok.cmd").is_file()
-    assert not (
-        Path(powershell_harness.env["USERPROFILE"]) / ".grok" / "bin" / "grok.cmd"
-    ).exists()
-    calls = powershell_harness.calls()
-    assert calls.index("grok-install") < calls.index("grok:--version")
-
-
 @pytest.mark.parametrize(
-    ("client", "install_call"),
-    [
-        ("cline", "npm:install -g cline"),
-        ("hermes", "hermes-install:True"),
-        ("grok", "grok-install"),
-        (
-            "aider",
-            "uv:tool install --force --python python3.12 --with pip aider-chat@latest",
-        ),
-    ],
+    ("answers", "installs_claude"), [(["", "n"], True), (["n", "n"], False)]
 )
-def test_install_ps1_preserves_upstream_managed_harness_without_parsing_version(
-    powershell_harness: PowerShellHarness,
-    client: str,
-    install_call: str,
+def test_install_ps1_asks_whether_to_install_missing_claude(
+    powershell_harness: PowerShellHarness, answers: list[str], installs_claude: bool
 ) -> None:
-    powershell_harness.add_uv(UV_MINIMUM)
-    _write_executable(
-        powershell_harness.bin_dir / f"{client}.cmd",
-        _batch_client(client, version_output="opaque upstream version output"),
-    )
+    result = powershell_harness.run_interactive(answers)
 
-    result = powershell_harness.run_functions(
-        "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-" + client
-    )
-
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Install Claude Code for fcc-claude? [Y/n]" in result.stdout
+    assert "Enable RTK + Headroom token optimization for Claude Code?" in result.stdout
     calls = powershell_harness.calls()
-    assert f"{client}:--version" in calls
-    assert not any(install_call in call for call in calls)
+    assert ("claude-install" in calls) is installs_claude
+    assert ("Run Claude Code with: fcc-claude" in result.stdout) is installs_claude
+    if not installs_claude:
+        assert "Skipping Claude Code" in result.stdout
+    assert "fcc-server:--version" in calls
 
 
-def test_install_ps1_delegates_compatible_external_muse_without_adopting_it(
-    powershell_harness: PowerShellHarness,
+@pytest.mark.parametrize("rtk", (False, True, None))
+def test_install_ps1_verifies_installed_claude_without_asking(
+    powershell_harness: PowerShellHarness, rtk: bool | None
 ) -> None:
+    if rtk is not None:
+        powershell_harness.add_rtk()
+    powershell_harness.add_client("claude")
     powershell_harness.add_uv(UV_MINIMUM)
-    powershell_harness.add_client("muse")
 
-    result = powershell_harness.run_functions(
-        "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-Muse"
-    )
-
-    assert result.returncode == 0, result.stderr
-    calls = powershell_harness.calls()
-    assert "muse-install:external" in calls
-    assert calls.index("muse-install:external") < calls.index("muse:--version")
-    managed_root = (
-        Path(powershell_harness.env["LOCALAPPDATA"]) / "Programs" / "Muse Code"
-    )
-    assert not managed_root.exists()
-
-
-@pytest.mark.parametrize("failure", ["muse-download", "muse-install"])
-def test_install_ps1_stops_when_muse_install_fails(
-    powershell_harness: PowerShellHarness,
-    failure: str,
-) -> None:
-    powershell_harness.add_uv(UV_MINIMUM)
-    result = powershell_harness.run_functions(
-        "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-Muse", fail_step=failure
-    )
-
-    assert result.returncode != 0
-    assert "Installer scenario completed." not in result.stdout
-    _assert_uv_ready_without_fcc_install(powershell_harness.calls())
-
-
-@pytest.mark.parametrize("failure", ["grok-download", "grok-install"])
-def test_install_ps1_stops_when_grok_install_fails(
-    powershell_harness: PowerShellHarness,
-    failure: str,
-) -> None:
-    powershell_harness.add_uv(UV_MINIMUM)
-    result = powershell_harness.run_functions(
-        "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-Grok", fail_step=failure
-    )
-
-    assert result.returncode != 0
-    assert "Installer scenario completed." not in result.stdout
-    _assert_uv_ready_without_fcc_install(powershell_harness.calls())
-
-
-def test_install_ps1_stops_when_aider_install_fails(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    powershell_harness.add_uv(UV_MINIMUM)
-    result = powershell_harness.run_functions(
-        "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-Aider", fail_step="aider-install"
-    )
-
-    assert result.returncode != 0
-    assert "Installer scenario completed." not in result.stdout
-    calls = powershell_harness.calls()
-    aider_install = (
-        "uv:tool install --force --python python3.12 --with pip aider-chat@latest"
-    )
-    assert calls.index("uv:--version") < calls.index(aider_install)
-    assert not any("aider.chat/install" in call for call in calls)
-    assert not any("--refresh-package relay-code" in call for call in calls)
-
-
-def test_install_ps1_discovers_aider_in_custom_uv_tool_bin(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    custom_tool_bin = powershell_harness.root / "custom-tool-bin"
-    powershell_harness.env["UV_TOOL_BIN_DIR"] = str(custom_tool_bin)
-
-    result = powershell_harness.run_functions(
-        "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-Aider"
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert (custom_tool_bin / "aider.cmd").is_file()
-    calls = powershell_harness.calls()
-    assert "uv:tool dir --bin" in calls
-    assert "aider:--version" in calls
-
-
-@pytest.mark.parametrize("fail_step", ("", "aider-verify"), ids=("valid", "broken"))
-@pytest.mark.parametrize("interactive", (False, True))
-def test_install_ps1_checks_existing_aider_in_custom_uv_tool_bin_before_installing(
-    powershell_harness: PowerShellHarness,
-    fail_step: str,
-    interactive: bool,
-) -> None:
-    custom_tool_bin = powershell_harness.root / "custom-tool-bin"
-    existing_aider = custom_tool_bin / "aider.cmd"
-    custom_tool_bin.mkdir()
-    powershell_harness.env["UV_TOOL_BIN_DIR"] = str(custom_tool_bin)
-    existing_aider.write_text(
-        _batch_client("aider", version_output="existing aider 1.0.0"),
-        encoding="utf-8",
-    )
-    original = existing_aider.read_bytes()
-
-    result = (
-        powershell_harness.run_interactive(["n"] * 10, fail_step=fail_step)
-        if interactive
-        else powershell_harness.run_functions(
-            "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-Aider", fail_step=fail_step
-        )
-    )
-
-    if fail_step:
-        assert result.returncode != 0
-    else:
-        assert result.returncode == 0, result.stderr
-    calls = powershell_harness.calls()
-    if interactive:
-        assert "for fcc-aider?" not in result.stdout
-        assert "aider:--version" in calls
-    else:
-        assert calls.index("uv:tool dir --bin") < calls.index("aider:--version")
-    assert not any("aider-chat@latest" in call for call in calls)
-    assert existing_aider.read_bytes() == original
-
-
-def test_install_ps1_rejects_broken_existing_aider_without_replacing_it(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    powershell_harness.add_uv(UV_MINIMUM)
-    powershell_harness.add_client("aider")
-
-    result = powershell_harness.run_functions(
-        "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-Aider", fail_step="aider-verify"
-    )
-
-    assert result.returncode != 0
-    calls = powershell_harness.calls()
-    assert "aider:--version" in calls
-    assert not any("aider-chat@latest" in call for call in calls)
-    assert not any("aider.chat" in call for call in calls)
-
-
-@pytest.mark.parametrize(
-    "version", ["0.2.0-rc.2", "0.2.0-rc.10", "0.2.0", "1.0.0", "0.2.0-rc.2+build.7"]
-)
-def test_install_ps1_preserves_supported_dsh(
-    powershell_harness: PowerShellHarness,
-    version: str,
-) -> None:
-    powershell_harness.add_uv(UV_MINIMUM)
-    (powershell_harness.bin_dir / "dsh.cmd").write_text(
-        _batch_client("dsh").replace("0.2.0-rc.2", version), encoding="utf-8"
-    )
-
-    result = powershell_harness.run_functions(
-        "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-Dsh"
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert "already satisfies >=0.2.0-rc.2" in result.stdout
-    assert "npm:install -g @deepseek-ai/dsh@latest" not in (powershell_harness.calls())
-
-
-@pytest.mark.parametrize("interactive", (False, True))
-def test_install_ps1_upgrades_older_dsh_to_latest(
-    powershell_harness: PowerShellHarness,
-    interactive: bool,
-) -> None:
-    powershell_harness.add_uv(UV_MINIMUM)
-    (powershell_harness.bin_dir / "dsh.cmd").write_text(
-        _batch_client("dsh").replace("0.2.0-rc.2", "0.1.0-rc.7"),
-        encoding="utf-8",
-    )
-
-    result = (
-        powershell_harness.run_interactive(["n"] * 10)
-        if interactive
-        else powershell_harness.run_functions(
-            "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-Dsh"
-        )
+    result = powershell_harness.run_interactive(
+        [] if rtk else ["n"], *(("-RtkHeadroom",) if rtk else ())
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "requires >=0.2.0-rc.2" in result.stdout
-    assert "npm:install -g @deepseek-ai/dsh@latest" in (powershell_harness.calls())
-
-
-def test_install_ps1_rejects_exact_dsh_on_unsupported_node(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    powershell_harness.add_uv(UV_MINIMUM)
-    powershell_harness.add_client("dsh")
-    (powershell_harness.bin_dir / "node.cmd").write_text(
-        _batch_client("node").replace("node 22.19.0", "node 23.9.0"),
-        encoding="utf-8",
-    )
-
-    result = powershell_harness.run_functions(
-        "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-Dsh"
-    )
-
-    assert result.returncode != 0
-    assert "requires Node.js ^22.19.0 or >=24.0.0" in (
-        f"{result.stdout}\n{result.stderr}"
-    )
-    _assert_uv_ready_without_fcc_install(powershell_harness.calls())
-
-
-@pytest.mark.parametrize("node_version", ["22.18.0", "23.9.0", "not-a-version"])
-def test_install_ps1_rejects_incompatible_node_for_selected_dsh(
-    powershell_harness: PowerShellHarness,
-    node_version: str,
-) -> None:
-    powershell_harness.add_uv(UV_MINIMUM)
-    (powershell_harness.bin_dir / "dsh.cmd").write_text(
-        _batch_client("dsh").replace("0.2.0-rc.2", "0.1.0-rc.7"),
-        encoding="utf-8",
-    )
-    (powershell_harness.bin_dir / "node.cmd").write_text(
-        _batch_client("node").replace("node 22.19.0", f"node {node_version}"),
-        encoding="utf-8",
-    )
-
-    result = powershell_harness.run_functions(
-        "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-Dsh"
-    )
-
-    assert result.returncode != 0
-    assert "Installer scenario completed." not in result.stdout
-    _assert_uv_ready_without_fcc_install(powershell_harness.calls())
-
-
-def test_install_ps1_noninteractive_skips_dsh_without_node(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    powershell_harness.add_installed_clients(except_for=("dsh",))
-    powershell_harness.add_uv(UV_MINIMUM)
-    (powershell_harness.bin_dir / "node.cmd").unlink()
-    (powershell_harness.bin_dir / "npm.cmd").unlink()
-
-    result = powershell_harness.run()
-
-    assert result.returncode == 0, result.stderr
-    assert "Run DeepSeek Harness with: fcc-dsh" not in result.stdout
-    assert not any("@deepseek-ai/dsh" in call for call in powershell_harness.calls())
-
-
-def test_install_ps1_stops_when_selected_dsh_install_fails(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    powershell_harness.add_uv(UV_MINIMUM)
-    result = powershell_harness.run_functions(
-        "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-Dsh", fail_step="dsh-install"
-    )
-
-    assert result.returncode != 0
-    assert "Installer scenario completed." not in result.stdout
-    _assert_uv_ready_without_fcc_install(powershell_harness.calls())
-
-
-@pytest.mark.parametrize("custom_home", (False, True), ids=("default", "custom"))
-def test_install_ps1_installs_hermes_noninteractively(
-    powershell_harness: PowerShellHarness,
-    custom_home: bool,
-) -> None:
-    if custom_home:
-        powershell_harness.env["HERMES_HOME"] = str(powershell_harness.root / "tools")
-
-    result = powershell_harness.run_functions("Add-KnownBinDirectories\nEnsure-Hermes")
-
-    assert result.returncode == 0, result.stderr
+    assert "Claude Code already installed; will verify." in result.stdout
+    assert "Install Claude Code for fcc-claude?" not in result.stdout
     calls = powershell_harness.calls()
-    assert calls.index("hermes-install:True") < calls.index("hermes:--version")
-
-
-@pytest.mark.parametrize("layout", ("default", "custom", "legacy"))
-def test_install_ps1_reuses_existing_hermes(
-    powershell_harness: PowerShellHarness, layout: str
-) -> None:
-    home = Path(powershell_harness.env["LOCALAPPDATA"]) / "hermes"
-    if layout == "custom":
-        home = powershell_harness.root / "tools"
-        powershell_harness.env["HERMES_HOME"] = str(home)
-    elif layout == "legacy":
-        home = home / "hermes-agent"
-    _write_executable(home / "bin" / "hermes.cmd", _batch_client("hermes"))
-
-    result = powershell_harness.run_functions("Add-KnownBinDirectories\nEnsure-Hermes")
-
-    assert result.returncode == 0, result.stderr
-    assert powershell_harness.calls() == ["hermes:--version"]
-
-
-def test_install_ps1_verifies_new_hermes_over_stale_user_path(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    old_bin = powershell_harness.root / "old-hermes" / "bin"
-    _write_executable(old_bin / "hermes.cmd", _batch_client("old-hermes"))
-    powershell_harness.env["FCC_TEST_USER_PATH"] = str(old_bin)
-
-    result = powershell_harness.run_functions("Add-KnownBinDirectories\nEnsure-Hermes")
-
-    assert result.returncode == 0, result.stderr
-    calls = powershell_harness.calls()
-    assert "hermes:--version" in calls
-    assert "old-hermes:--version" not in calls
-
-
-def test_install_ps1_rejects_unsupported_hermes_architecture_before_download(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    powershell_harness.add_uv(UV_MINIMUM)
-    powershell_harness.env["PROCESSOR_ARCHITECTURE"] = "MIPS"
-    powershell_harness.env["PROCESSOR_ARCHITEW6432"] = "MIPS"
-
-    result = powershell_harness.run_functions(
-        "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-Hermes"
-    )
-
-    assert result.returncode != 0
-    assert "does not provide a supported Windows release" in result.stderr
-    assert not any(
-        "hermes-agent.nousresearch.com" in call for call in powershell_harness.calls()
-    )
-
-
-def test_install_ps1_selects_official_opencode_arm64_archive(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    (powershell_harness.bin_dir / "opencode.cmd").unlink()
-    powershell_harness.env["PROCESSOR_ARCHITEW6432"] = "ARM64"
-
-    result = powershell_harness.run_functions(
-        '$script:OriginalOpenCode = Get-ApplicationCommand "opencode"\nAdd-KnownBinDirectories\nEnsure-OpenCode'
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert any(
-        call.endswith("opencode-windows-arm64.zip")
-        for call in powershell_harness.calls()
-    )
-
-
-def test_install_ps1_rejects_unsupported_opencode_architecture(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    (powershell_harness.bin_dir / "opencode.cmd").unlink()
-    powershell_harness.env["PROCESSOR_ARCHITEW6432"] = "X86"
-
-    result = powershell_harness.run_functions(
-        '$script:OriginalOpenCode = Get-ApplicationCommand "opencode"\nAdd-KnownBinDirectories\nEnsure-OpenCode'
-    )
-
-    assert result.returncode != 0
-    assert "does not provide a supported Windows release" in result.stderr
-    assert not any(
-        "opencode.ai/files/bin/" in call for call in powershell_harness.calls()
-    )
-
-
-def test_install_ps1_preserves_existing_rtk_and_configures_selected_agents(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    powershell_harness.add_rtk()
-
-    result = powershell_harness.run("-RtkHeadroom")
-
-    assert result.returncode == 0, result.stderr
-    assert "verifying it without updating it" in result.stdout
-    calls = powershell_harness.calls()
-    assert not any("rtk-ai/rtk" in call for call in calls)
-    assert "rtk:--version:telemetry=1" in calls
-    assert "rtk:gain:telemetry=1" in calls
-    assert [call for call in calls if call.startswith("rtk:init")] == [
-        "rtk:init --global --auto-patch:telemetry=1",
-        "rtk:init --global --codex:telemetry=1",
-        "rtk:init --global --agent pi:telemetry=1",
-    ]
-    assert (Path(powershell_harness.env["USERPROFILE"]) / ".claude").is_dir()
+    assert "claude:--version" in calls
+    assert "claude-install" not in calls
+    assert ("rtk:init --global --auto-patch:telemetry=1" in calls) is (rtk is True)
 
 
 def test_install_ps1_prepares_custom_claude_config_directory_for_rtk(
@@ -4321,8 +2195,7 @@ def test_install_ps1_rtk_dry_run_prints_install_and_agent_setup(
     assert powershell_harness.calls() == []
     assert "releases/download/v0.44.2/rtk-x86_64-pc-windows-msvc.zip" in result.stdout
     assert "RTK_TELEMETRY_DISABLED=1 rtk init --global --auto-patch" in result.stdout
-    assert "RTK_TELEMETRY_DISABLED=1 rtk init --global --codex" in result.stdout
-    assert "RTK_TELEMETRY_DISABLED=1 rtk init --global --agent pi" in result.stdout
+    assert "--codex" not in result.stdout
 
 
 @pytest.mark.parametrize("valid_checksum", [True, False])
@@ -4415,14 +2288,6 @@ def test_install_ps1_preserves_valid_existing_tools(
     uv_version: str,
 ) -> None:
     powershell_harness.add_client("claude")
-    powershell_harness.add_client("codex")
-    powershell_harness.add_client("pi")
-    powershell_harness.add_client("cline")
-    powershell_harness.add_client("hermes")
-    powershell_harness.add_client("grok")
-    powershell_harness.add_client("muse")
-    powershell_harness.add_client("aider")
-    powershell_harness.add_client("agy")
     powershell_harness.add_uv(uv_version)
 
     result = powershell_harness.run()
@@ -4431,111 +2296,8 @@ def test_install_ps1_preserves_valid_existing_tools(
     download_calls = [
         call for call in powershell_harness.calls() if call.startswith("download:")
     ]
-    assert download_calls == [
-        f"download:{METADATA_URL}",
-        "download:https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/install-muse.ps1",
-    ]
-    assert "muse-install:external" in powershell_harness.calls()
+    assert download_calls == [f"download:{METADATA_URL}"]
     assert "leaving it unchanged" in result.stdout
-
-
-@pytest.mark.parametrize("interactive", (False, True))
-def test_install_ps1_replaces_unrelated_pi_command(
-    powershell_harness: PowerShellHarness,
-    interactive: bool,
-) -> None:
-    powershell_harness.add_client("claude")
-    powershell_harness.add_client("codex")
-    powershell_harness.add_unrelated_pi()
-    powershell_harness.add_uv(UV_MINIMUM)
-
-    result = (
-        powershell_harness.run_interactive(["y"] + ["n"] * 8)
-        if interactive
-        else powershell_harness.run_functions(
-            "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-Pi"
-        )
-    )
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "is not Pi Coding Agent; installing Pi" in result.stdout
-    assert "pi-install" in powershell_harness.calls()
-    assert "pi:--version" in powershell_harness.calls()
-
-
-def test_install_ps1_discovers_custom_pi_npm_prefix(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    powershell_harness.add_client("claude")
-    powershell_harness.add_client("codex")
-    powershell_harness.add_npm_prefix(powershell_harness.root / "custom-npm")
-    powershell_harness.add_uv(UV_MINIMUM)
-
-    result = powershell_harness.run_functions(
-        "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-Pi"
-    )
-
-    assert result.returncode == 0, result.stderr
-    calls = powershell_harness.calls()
-    assert "npm:prefix -g" in calls
-    assert "pi:--help" in calls
-    assert "pi:--version" in calls
-
-
-def test_install_ps1_continues_when_pi_is_not_installed(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    powershell_harness.add_installed_clients(except_for=("pi",))
-    result = powershell_harness.run(fail_step="pi-skip")
-
-    assert result.returncode == 0, result.stderr
-    assert "Pi was not installed; continuing without it." in result.stdout
-    assert "Run Pi with: fcc-pi" not in result.stdout
-    calls = powershell_harness.calls()
-    assert "pi-install" in calls
-    assert not any(call.startswith("pi:") for call in calls)
-    assert "uv-install" in calls
-    assert "fcc-server:--version" in calls
-
-
-def test_install_ps1_continues_when_unrelated_pi_is_unchanged(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    powershell_harness.add_installed_clients(except_for=("pi",))
-    powershell_harness.add_unrelated_pi()
-
-    result = powershell_harness.run(fail_step="pi-skip")
-
-    assert result.returncode == 0, result.stderr
-    assert "Pi was not installed; continuing without it." in result.stdout
-    assert "Run Pi with: fcc-pi" not in result.stdout
-    calls = powershell_harness.calls()
-    assert "unrelated-pi:--help" in calls
-    assert "unrelated-pi:--version" not in calls
-    assert "fcc-server:--version" in calls
-
-
-def test_install_ps1_continues_when_pi_resolution_changes_to_unrelated_command(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    powershell_harness.add_installed_clients(except_for=("pi",))
-    powershell_harness.add_unrelated_pi()
-    npm_prefix = powershell_harness.root / "custom-npm"
-    powershell_harness.add_npm_prefix(npm_prefix)
-    _write_executable(
-        npm_prefix / "pi.cmd",
-        _batch_client("other-unrelated-pi"),
-    )
-
-    result = powershell_harness.run(fail_step="pi-skip")
-
-    assert result.returncode == 0, result.stderr
-    assert "Pi was not installed; continuing without it." in result.stdout
-    assert "Run Pi with: fcc-pi" not in result.stdout
-    calls = powershell_harness.calls()
-    assert "other-unrelated-pi:--help" in calls
-    assert "other-unrelated-pi:--version" not in calls
-    assert "fcc-server:--version" in calls
 
 
 @pytest.mark.parametrize(
@@ -4547,8 +2309,6 @@ def test_install_ps1_replaces_obsolete_uv(
     uv_version: str,
 ) -> None:
     powershell_harness.add_client("claude")
-    powershell_harness.add_client("codex")
-    powershell_harness.add_client("pi")
     powershell_harness.add_uv(uv_version)
 
     result = powershell_harness.run_functions("Add-KnownBinDirectories\nEnsure-Uv")
@@ -4651,8 +2411,6 @@ def test_install_ps1_replaces_prerelease_uv(
     version: str,
 ) -> None:
     powershell_harness.add_client("claude")
-    powershell_harness.add_client("codex")
-    powershell_harness.add_client("pi")
     powershell_harness.add_uv(version)
 
     result = powershell_harness.run_functions("Add-KnownBinDirectories\nEnsure-Uv")
@@ -4668,17 +2426,6 @@ def test_install_ps1_replaces_prerelease_uv(
         "claude-download",
         "claude-install",
         "claude-verify",
-        "codex-download",
-        "codex-install",
-        "codex-verify",
-        "pi-download",
-        "pi-install",
-        "pi-verify",
-        "opencode-download",
-        "opencode-archive",
-        "opencode-verify",
-        "cline-install",
-        "cline-verify",
         "uv-download",
         "uv-install",
         "uv-verify",
@@ -4695,8 +2442,6 @@ def test_install_ps1_stops_without_success_on_each_failure(
     if failure in {"fcc-install", "path-update", "fcc-missing", "fcc-verify"}:
         powershell_harness.add_installed_clients()
         powershell_harness.add_uv(UV_MINIMUM)
-    if failure in {"opencode-download", "opencode-archive"}:
-        (powershell_harness.bin_dir / "opencode.cmd").unlink()
     # Full workflows cover each phase's abort; component cases cover its details.
     if failure in {
         "uv-install",
@@ -4711,12 +2456,8 @@ def test_install_ps1_stops_without_success_on_each_failure(
         component = {
             "uv": "Ensure-Uv",
             "claude": "Ensure-ClaudeCode",
-            "codex": "Ensure-Codex",
-            "pi": "Ensure-Pi",
-            "opencode": "Ensure-OpenCode",
-            "cline": "Ensure-Cline",
         }[failure.split("-", 1)[0]]
-        setup = '$script:OriginalOpenCode = Get-ApplicationCommand "opencode"\nAdd-KnownBinDirectories\n'
+        setup = "Add-KnownBinDirectories\n"
         if component != "Ensure-Uv":
             powershell_harness.add_uv(UV_MINIMUM)
             setup += "Ensure-Uv\n"
@@ -4733,18 +2474,7 @@ def test_install_ps1_stops_without_success_on_each_failure(
     forbidden = {
         "claude-download": "claude-install",
         "claude-install": "claude:--version",
-        "claude-verify": "chatgpt.com",
-        "codex-download": "codex-install",
-        "codex-install": "codex:--version",
-        "codex-verify": "pi.dev",
-        "pi-download": "pi-install",
-        "pi-install": "pi:--version",
-        "pi-verify": "opencode:--version",
-        "opencode-download": "opencode:--version",
-        "opencode-archive": "opencode:--version",
-        "opencode-verify": "npm:install -g cline",
-        "cline-install": "cline:--version",
-        "cline-verify": "hermes-agent.nousresearch.com",
+        "claude-verify": "uv:tool install",
         "uv-download": "uv-install",
         "uv-install": "uv:--version",
         "uv-verify": "uv:tool install",
@@ -4787,66 +2517,12 @@ def test_install_ps1_rejects_unparseable_existing_uv(
     powershell_harness: PowerShellHarness,
 ) -> None:
     powershell_harness.add_client("claude")
-    powershell_harness.add_client("codex")
-    powershell_harness.add_client("pi")
     powershell_harness.add_uv("not-a-version")
 
     result = powershell_harness.run_functions("Add-KnownBinDirectories\nEnsure-Uv")
 
     assert result.returncode != 0
     assert not any("astral.sh" in call for call in powershell_harness.calls())
-
-
-@pytest.mark.parametrize(
-    ("args", "package"),
-    [
-        ((), "relay-code"),
-        (("-VoiceLocal",), "relay-code[voice_local]"),
-        (
-            ("-VoiceLocal", "-TorchBackend", "cu130"),
-            "relay-code[voice_local]",
-        ),
-    ],
-)
-def test_install_ps1_voice_flags_only_change_fcc_spec(
-    powershell_harness: PowerShellHarness,
-    args: tuple[str, ...],
-    package: str,
-) -> None:
-    powershell_harness.add_uv(UV_MINIMUM)
-    result = powershell_harness.run_functions(
-        "Add-KnownBinDirectories\nEnsure-Uv\nInstall-FreeClaudeCode", *args
-    )
-
-    assert result.returncode == 0, result.stderr
-    install_calls = [
-        call
-        for call in powershell_harness.calls()
-        if "tool install" in call and "--refresh-package relay-code" in call
-    ]
-    assert len(install_calls) == 1
-    assert install_calls[0].endswith(f"{package}=={RELEASE_VERSION}")
-    assert ("--torch-backend cu130" in install_calls[0]) == ("cu130" in args)
-
-
-@pytest.mark.parametrize("flag", ("-VoiceNim", "-VoiceAll"))
-def test_install_ps1_rejects_retired_voice_flags_before_mutation(
-    powershell_harness: PowerShellHarness,
-    flag: str,
-) -> None:
-    result = powershell_harness.run(flag)
-
-    assert result.returncode != 0
-    assert powershell_harness.calls() == []
-
-
-def test_install_ps1_rejects_torch_backend_without_local_voice(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    result = powershell_harness.run("-TorchBackend", "cu130")
-
-    assert result.returncode != 0
-    assert powershell_harness.calls() == []
 
 
 @pytest.mark.parametrize("command_name", FCC_COMMANDS)
@@ -4875,8 +2551,6 @@ def test_install_ps1_rechecks_for_fcc_process_before_tool_replacement(
     powershell_harness: PowerShellHarness,
 ) -> None:
     powershell_harness.add_client("claude")
-    powershell_harness.add_client("codex")
-    powershell_harness.add_client("pi")
     powershell_harness.add_uv(UV_MINIMUM)
     powershell_harness.env["FCC_RUNNING_COMMAND"] = "fcc-server"
     powershell_harness.env["FCC_RUNNING_PHASE"] = "late"
@@ -4908,8 +2582,6 @@ def test_installers_use_native_clients_and_single_python_selection() -> None:
         for command_name in FCC_COMMANDS:
             assert command_name in text
         assert "@anthropic-ai/claude-code" not in text
-        assert "@openai/codex" not in text
-        assert "@earendil-works/pi-coding-agent" not in text
         assert "git+" not in text
         assert "git --version" not in text
         assert (
@@ -4922,15 +2594,11 @@ def test_installers_use_native_clients_and_single_python_selection() -> None:
 
     # macOS pre-installs the GIL build with `uv python install`; Windows never does.
     assert "python install" not in powershell
-    assert "https://pi.dev/install.sh" in shell
-    assert "https://pi.dev/install.ps1" in powershell
-    assert "https://x.ai/cli/install.sh" in shell
-    assert "https://x.ai/cli/install.ps1" in powershell
-    assert "https://dev.meta.ai/install.sh" in shell
-    assert (
-        "https://raw.githubusercontent.com/your-github-user/relay-code/"
-        "main/scripts/install-muse.ps1"
-    ) in powershell
+    assert "https://claude.ai/install.sh" in shell
+    assert "https://claude.ai/install.ps1" in powershell
+    for removed in ("codex", "opencode", "hermes", "muse", "aider", "voice", "torch"):
+        assert f"install_{removed}" not in shell.lower()
+        assert f"install{removed}" not in powershell.lower()
 
 
 def test_install_ps1_uses_x64_python_for_windows_arm_compatibility() -> None:
@@ -4992,24 +2660,6 @@ def test_install_ps1_vendor_download_fake_fails_closed(
     assert "Invoke-FakeVendorDownload" in result.stderr
 
 
-@pytest.mark.parametrize("failure", ["hermes-download", "hermes-install"])
-def test_install_ps1_stops_when_hermes_install_fails(
-    powershell_harness: PowerShellHarness,
-    failure: str,
-) -> None:
-    powershell_harness.add_uv(UV_MINIMUM)
-    result = powershell_harness.run_functions(
-        "Add-KnownBinDirectories\nEnsure-Uv\nEnsure-Hermes", fail_step=failure
-    )
-
-    assert result.returncode != 0
-    assert "Installer scenario completed." not in result.stdout
-    assert "Hermes Agent was installed, but" not in result.stderr
-    calls = powershell_harness.calls()
-    assert "hermes:--version" not in calls
-    _assert_uv_ready_without_fcc_install(calls)
-
-
 def test_install_ps1_rejects_empty_vendor_download(
     powershell_harness: PowerShellHarness,
 ) -> None:
@@ -5022,1097 +2672,6 @@ def test_install_ps1_rejects_empty_vendor_download(
 
     assert result.returncode != 0
     assert "was empty" in result.stderr
-
-
-def test_install_ps1_installs_then_updates_only_selected_agent(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    (powershell_harness.bin_dir / "opencode.cmd").unlink()
-
-    result = powershell_harness.run_interactive([""] * 12 + ["y"] + [""] * 10)
-
-    assert result.returncode == 0, result.stderr
-    assert "Select at least one coding agent." in result.stdout
-    assert "Run Codex with: fcc-codex" in result.stdout
-    calls = powershell_harness.calls()
-    assert "codex-install:1" in calls
-    assert not any(
-        f"{command}:--version" in calls
-        for command in CODING_AGENTS
-        if command != "codex"
-    )
-    assert not any("rtk-ai/rtk" in call for call in calls)
-    assert "[Y/n]" not in result.stdout
-
-    update = powershell_harness.run_interactive([""] * 11)
-
-    assert update.returncode == 0, update.stderr
-    assert "for fcc-codex?" not in update.stdout
-    update_calls = powershell_harness.calls()[len(calls) :]
-    assert "codex:--version" in update_calls
-    assert [call for call in update_calls if call.startswith("download:")] == [
-        f"download:{METADATA_URL}"
-    ]
-    assert any("--refresh-package relay-code" in call for call in update_calls)
-
-
-@pytest.mark.parametrize("powershell", _powershells())
-@pytest.mark.parametrize(
-    ("answers", "expected", "expected_messages"),
-    [
-        (
-            ("",) * 12 + ("y",) + ("",) * 10,
-            "False,True,False,False,False,False,False,False,False,False,False,False",
-            ("Select at least one coding agent.",),
-        ),
-        (
-            ("maybe",) + ("n",) * 12 + ("y",) + ("n",) * 9 + ("y",),
-            "False,True,False,False,False,False,False,False,False,False,False,True",
-            ("Please answer Y or N.", "Select at least one coding agent."),
-        ),
-    ],
-)
-def test_install_ps1_selects_at_least_one_coding_agent(
-    powershell: str,
-    answers: tuple[str, ...],
-    expected: str,
-    expected_messages: tuple[str, ...],
-) -> None:
-    text = (_repo_root() / "scripts" / "install.ps1").read_text(encoding="utf-8")
-    read_yes_no = _braced_body(text, "function Read-YesNo")
-    read_selection = _braced_body(text, "function Read-CodingAgentSelection")
-    select_agents = _braced_body(text, "function Select-CodingAgents")
-    answer_array = ", ".join(repr(answer) for answer in answers)
-    script = f"""Set-StrictMode -Version Latest
-$ErrorActionPreference = "Stop"
-$script:Answers = @({answer_array})
-$script:OriginalOpenCode = $null
-$DryRun = $false
-function Get-ApplicationCommand {{ param([string] $Name) return $null }}
-function Find-InstalledCodingAgent {{ param([string] $CommandName) return $null }}
-$script:AnswerIndex = 0
-$script:InstallClaudeCode = $true
-$script:InstallCodex = $true
-$script:InstallPi = $true
-$script:InstallOpenCode = $true
-$script:InstallCline = $false
-$script:InstallHermes = $true
-$script:InstallDsh = $true
-$script:InstallGrok = $true
-$script:InstallMuse = $true
-$script:InstallAider = $true
-$script:InstallAgy = $true
-$script:EnableRtkHeadroom = $false
-function Read-Host {{
-    param([string] $Prompt)
-    $answer = $script:Answers[$script:AnswerIndex]
-    $script:AnswerIndex += 1
-    return $answer
-}}
-function Read-YesNo {{{read_yes_no}}}
-function Read-CodingAgentSelection {{{read_selection}}}
-function Select-CodingAgents {{{select_agents}}}
-Select-CodingAgents
-Write-Output "selection:$($script:InstallClaudeCode),$($script:InstallCodex),$($script:InstallPi),$($script:InstallOpenCode),$($script:InstallCline),$($script:InstallHermes),$($script:InstallDsh),$($script:InstallGrok),$($script:InstallMuse),$($script:InstallAider),$($script:InstallAgy),$($script:EnableRtkHeadroom)"
-"""
-
-    result = subprocess.run(
-        [powershell, "-NoProfile", "-Command", script],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert f"selection:{expected}" in result.stdout
-    for message in expected_messages:
-        assert message in result.stdout
-
-
-def test_install_ps1_runs_only_selected_coding_agents(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    script = """Set-StrictMode -Version Latest
-$ErrorActionPreference = "Stop"
-$script:InstallClaudeCode = $false
-$script:InstallCodex = $true
-$script:InstallPi = $false
-$script:InstallOpenCode = $false
-$script:InstallCline = $false
-$script:InstallHermes = $false
-$script:InstallDsh = $false
-$script:InstallGrok = $false
-$script:InstallMuse = $false
-$script:InstallAider = $false
-$script:InstallAgy = $false
-$script:PiAvailable = $false
-$script:MuseAvailable = $false
-$script:Calls = @()
-function Write-Step { param([string] $Message) }
-function Ensure-ClaudeCode { $script:Calls += "claude" }
-function Ensure-Codex { $script:Calls += "codex" }
-function Ensure-Pi { $script:Calls += "pi"; $script:PiAvailable = $true }
-function Ensure-OpenCode { $script:Calls += "opencode" }
-function Ensure-Cline { $script:Calls += "cline" }
-function Ensure-Hermes { $script:Calls += "hermes" }
-function Ensure-Dsh { $script:Calls += "dsh" }
-function Ensure-Grok { $script:Calls += "grok" }
-function Ensure-Muse { $script:Calls += "muse"; $script:MuseAvailable = $true }
-function Ensure-Aider { $script:Calls += "aider" }
-Ensure-SelectedCodingAgents
-Write-Output "calls:$($script:Calls -join ',')"
-"""
-    result = powershell_harness.run_functions(script)
-
-    assert result.returncode == 0, result.stderr
-    assert "calls:codex" in result.stdout
-
-
-@pytest.mark.parametrize("powershell", _powershells())
-def test_install_ps1_configures_rtk_only_for_available_selected_agents(
-    powershell: str,
-) -> None:
-    text = (_repo_root() / "scripts" / "install.ps1").read_text(encoding="utf-8")
-    body = _braced_body(text, "function Configure-RtkForSelectedAgents")
-    script = f"""Set-StrictMode -Version Latest
-$ErrorActionPreference = "Stop"
-$script:EnableRtkHeadroom = $true
-$script:InstallClaudeCode = $false
-$script:InstallCodex = $true
-$script:InstallPi = $true
-$script:InstallOpenCode = $false
-$script:InstallCline = $false
-$script:InstallHermes = $false
-$script:InstallDsh = $false
-$script:InstallGrok = $false
-$script:InstallMuse = $false
-$script:InstallAider = $false
-$script:InstallAgy = $false
-$script:PiAvailable = $false
-$script:MuseAvailable = $false
-$script:Calls = @()
-function Write-Step {{ param([string] $Message) }}
-function Ensure-Rtk {{ $script:Calls += "ensure" }}
-function Invoke-RtkCommand {{
-    param([string[]] $Arguments)
-    $script:Calls += ($Arguments -join " ")
-}}
-function Configure-RtkForSelectedAgents {{{body}}}
-Configure-RtkForSelectedAgents
-Write-Output "calls:$($script:Calls -join ',')"
-"""
-
-    result = subprocess.run(
-        [powershell, "-NoProfile", "-Command", script],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert "calls:ensure,init --global --codex" in result.stdout
-
-
-def test_install_ps1_rejects_uninstalled_only_selection(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    script = """Set-StrictMode -Version Latest
-$ErrorActionPreference = "Stop"
-$script:InstallClaudeCode = $false
-$script:InstallCodex = $false
-$script:InstallPi = $true
-$script:InstallOpenCode = $false
-$script:InstallCline = $false
-$script:InstallHermes = $false
-$script:InstallDsh = $false
-$script:InstallGrok = $false
-$script:InstallMuse = $false
-$script:InstallAider = $false
-$script:InstallAgy = $false
-$script:PiAvailable = $false
-$script:MuseAvailable = $false
-function Write-Step { param([string] $Message) }
-function Ensure-ClaudeCode { }
-function Ensure-Codex { }
-function Ensure-Pi { }
-function Ensure-OpenCode { }
-function Ensure-Cline { }
-function Ensure-Hermes { }
-function Ensure-Dsh { }
-function Ensure-Grok { }
-function Ensure-Muse { }
-function Ensure-Aider { }
-Ensure-SelectedCodingAgents
-"""
-    result = powershell_harness.run_functions(script)
-
-    assert result.returncode != 0
-    assert "No selected coding agent was installed." in result.stderr
-
-
-def _prepare_opencode_upgrade(
-    harness: PosixHarness | PowerShellHarness,
-    version: str,
-    *,
-    directory: Path | None = None,
-) -> Path:
-    windows = isinstance(harness, PowerShellHarness)
-    binary = (directory or harness.bin_dir) / (
-        "opencode.cmd" if windows else "opencode"
-    )
-    state = harness.root / "opencode-version.txt"
-    state.write_text(version, encoding="utf-8")
-    harness.env.update(
-        FAKE_OPENCODE_STATE=str(state),
-        FAKE_OPENCODE_TAGS=json.dumps({"latest-1": "1.1.4", "latest": "1.20.3"}),
-        FAKE_OPENCODE_PRELIMINARY="1.20.3",
-        FAKE_OPENCODE_MAJOR="2.0.10",
-        FAKE_OPENCODE_FAIL="",
-        FAKE_OPENCODE_KEEP="",
-        FAKE_OPENCODE_MOVE_TO="",
-        FAKE_OPENCODE_REMOVE="",
-    )
-    script = (
-        r"""@echo off
-echo opencode:%*>>"%CALL_LOG%"
-if "%1"=="--version" (
-    type "%FAKE_OPENCODE_STATE%"
-    echo.
-    exit /b 0
-)
-if not "%1"=="upgrade" exit /b 42
-set "stage=preliminary"
-set "result=%FAKE_OPENCODE_PRELIMINARY%"
-if "%2"=="--major" (
-    set "stage=major"
-    set "result=%FAKE_OPENCODE_MAJOR%"
-)
-echo upgrade-path:%stage%:%~f0>>"%CALL_LOG%"
-echo upgrade-version:%stage%:%VERSION%>>"%CALL_LOG%"
-if "%stage%"=="major" if not "%VERSION%"=="" exit /b 0
-if "%FAKE_OPENCODE_FAIL%"=="%stage%" exit /b 31
-if "%FAKE_OPENCODE_KEEP%"=="%stage%" exit /b 0
->"%FAKE_OPENCODE_STATE%" echo %result%
-if "%stage%"=="preliminary" if "%FCC_RUNNING_PHASE%"=="opencode-major" type nul >"%FCC_PROCESS_MARKER%"
-if "%stage%"=="preliminary" if not "%FAKE_OPENCODE_MOVE_TO%"=="" (
-    copy /y "%~f0" "%FAKE_OPENCODE_MOVE_TO%" >nul
-    exit /b 0
-)
-if "%FAKE_OPENCODE_REMOVE%"=="%stage%" (
-    del "%~f0"
-    exit /b 0
-)
-exit /b 0
-"""
-        if windows
-        else """#!/bin/sh
-echo "opencode:$*" >> "$CALL_LOG"
-if [ "$1" = "--version" ]; then cat "$FAKE_OPENCODE_STATE"; printf '\\n'; exit 0; fi
-[ "$1" = "upgrade" ] || exit 42
-stage=preliminary
-result=$FAKE_OPENCODE_PRELIMINARY
-if [ "$2" = "--major" ]; then stage=major; result=$FAKE_OPENCODE_MAJOR; fi
-echo "upgrade-path:$stage:$0" >> "$CALL_LOG"
-echo "upgrade-version:$stage:${VERSION:-}" >> "$CALL_LOG"
-if [ "$stage" = major ] && [ -n "${VERSION:-}" ]; then exit 0; fi
-[ "$FAKE_OPENCODE_FAIL" != "$stage" ] || exit 31
-[ "$FAKE_OPENCODE_KEEP" != "$stage" ] || exit 0
-printf '%s\\n' "$result" > "$FAKE_OPENCODE_STATE"
-if [ "$stage" = preliminary ] && [ "$FCC_RUNNING_PHASE" = opencode-major ]; then : > "$FCC_PROCESS_MARKER"; fi
-if [ "$stage" = preliminary ] && [ -n "$FAKE_OPENCODE_MOVE_TO" ]; then
-    cp "$0" "$FAKE_OPENCODE_MOVE_TO" && chmod +x "$FAKE_OPENCODE_MOVE_TO"
-fi
-if [ "$FAKE_OPENCODE_REMOVE" = "$stage" ]; then rm "$0"; fi
-exit 0
-"""
-    )
-    _write_executable(binary, script)
-    return binary
-
-
-def _run_opencode_scenario(harness: PosixHarness | PowerShellHarness):
-    if isinstance(harness, PowerShellHarness):
-        return harness.run_functions(
-            '$script:OriginalOpenCode = Get-ApplicationCommand "opencode"\nEnsure-OpenCode',
-            fail_step=harness.env.get("FAIL_STEP", ""),
-        )
-    return harness.run_functions(
-        "original_opencode_path=$(command -v opencode)\nensure_opencode"
-    )
-
-
-@pytest.mark.parametrize(
-    "version,upgrades",
-    [
-        ("1.0.0", ["upgrade 1.20.3", "upgrade --major"]),
-        ("1.18.31", ["upgrade 1.20.3", "upgrade --major"]),
-        ("1.19.0", ["upgrade --major"]),
-        ("1.19.5+build.1", ["upgrade --major"]),
-        ("1.100.0", ["upgrade --major"]),
-        ("2.0.10", []),
-    ],
-)
-def test_opencode_official_upgrade_routing(
-    release_harness: InstallerHarness, version: str, upgrades: list[str]
-):
-    _prepare_opencode_upgrade(release_harness, version)
-    result = _run_opencode_scenario(release_harness)
-    assert result.returncode == 0, result.stdout + result.stderr
-    calls = release_harness.calls()
-    assert [call for call in calls if call.startswith("opencode:upgrade")] == [
-        f"opencode:{upgrade}" for upgrade in upgrades
-    ]
-    metadata = [call for call in calls if "registry.npmjs.org" in call]
-    assert len(metadata) == int(len(upgrades) == 2)
-    assert not any("opencode.ai" in call for call in calls)
-    assert (
-        Path(release_harness.env["FAKE_OPENCODE_STATE"]).read_text().strip() == "2.0.10"
-    )
-
-
-@pytest.mark.parametrize("version", ["1.18.31", "1.19.0"])
-@pytest.mark.parametrize("pin", ["1.18.31", "2.0.9", "invalid"])
-def test_opencode_upgrade_ignores_ambient_version_and_preserves_parent(
-    release_harness: InstallerHarness, version: str, pin: str
-):
-    _prepare_opencode_upgrade(release_harness, version)
-    release_harness.env["VERSION"] = pin
-    body = (
-        '$script:OriginalOpenCode = Get-ApplicationCommand "opencode"\n'
-        'Ensure-OpenCode\nAdd-Content -LiteralPath $env:CALL_LOG -Value "version-after-upgrade:$env:VERSION"'
-        if isinstance(release_harness, PowerShellHarness)
-        else 'original_opencode_path=$(command -v opencode)\nensure_opencode\nprintf "version-after-upgrade:%s\\n" "$VERSION" >> "$CALL_LOG"'
-    )
-    result = release_harness.run_functions(body)
-    assert result.returncode == 0, result.stdout + result.stderr
-    stages = ["preliminary", "major"] if version == "1.18.31" else ["major"]
-    assert [
-        call for call in release_harness.calls() if call.startswith("upgrade-version:")
-    ] == [f"upgrade-version:{stage}:" for stage in stages]
-    assert f"version-after-upgrade:{pin}" in release_harness.calls()
-
-
-def test_opencode_failed_upgrade_preserves_ambient_version(
-    release_harness: InstallerHarness,
-):
-    _prepare_opencode_upgrade(release_harness, "1.19.0")
-    release_harness.env.update(VERSION="unrelated-pin", FAKE_OPENCODE_FAIL="major")
-    body = (
-        '$script:OriginalOpenCode = Get-ApplicationCommand "opencode"\n'
-        'try { Ensure-OpenCode } finally { Add-Content -LiteralPath $env:CALL_LOG -Value "version-after-upgrade:$env:VERSION" }'
-        if isinstance(release_harness, PowerShellHarness)
-        else """original_opencode_path=$(command -v opencode)
-trap 'printf "version-after-upgrade:%s\\n" "$VERSION" >> "$CALL_LOG"' 0
-ensure_opencode"""
-    )
-    result = release_harness.run_functions(body)
-    assert result.returncode != 0
-    assert "upgrade-version:major:" in release_harness.calls()
-    assert "version-after-upgrade:unrelated-pin" in release_harness.calls()
-
-
-def test_opencode_preliminary_upgrade_can_reach_v2(release_harness: InstallerHarness):
-    _prepare_opencode_upgrade(release_harness, "1.18.31")
-    release_harness.env["FAKE_OPENCODE_PRELIMINARY"] = "2.0.10"
-    result = _run_opencode_scenario(release_harness)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "opencode:upgrade 1.20.3" in release_harness.calls()
-    assert "opencode:upgrade --major" not in release_harness.calls()
-
-
-@pytest.mark.parametrize("stage", ["preliminary", "major"])
-@pytest.mark.parametrize("failure", ["FAIL", "KEEP"])
-def test_opencode_official_upgrade_failure_has_no_fallback(
-    release_harness: InstallerHarness, stage: str, failure: str
-):
-    _prepare_opencode_upgrade(release_harness, "1.18.31")
-    release_harness.env[f"FAKE_OPENCODE_{failure}"] = stage
-    home = Path(
-        release_harness.env[
-            "USERPROFILE" if isinstance(release_harness, PowerShellHarness) else "HOME"
-        ]
-    )
-    plugin = home / ".config/opencode/plugins/rtk.ts"
-    plugin.parent.mkdir(parents=True)
-    contents = (
-        Path(__file__).with_name("fixtures").joinpath("rtk-opencode-v1.ts").read_bytes()
-    )
-    plugin.write_bytes(contents)
-    result = _run_opencode_scenario(release_harness)
-    assert result.returncode != 0, result.stdout
-    assert not any("opencode.ai" in call for call in release_harness.calls())
-    if stage == "preliminary":
-        assert "opencode:upgrade --major" not in release_harness.calls()
-    assert plugin.read_bytes() == contents
-    assert not list(plugin.parents[1].glob("rtk-v1-*"))
-
-
-@pytest.mark.parametrize(
-    "tags",
-    [
-        "{}",
-        '{"latest-1":"1.20.3"}',
-        '{"latest":"1.20.3", "latest":"1.20.3"}',
-        '{"latest":null}',
-        '{"latest":"1.18.9"}',
-        '{"latest":"1.20.3-beta"}',
-        '{"latest":"2.0.10"}',
-        '{"latest":"1.020.3"}',
-        '{"latest":"1.20.3;bad"}',
-    ],
-)
-def test_opencode_invalid_v1_metadata_prevents_upgrade(
-    release_harness: InstallerHarness, tags: str
-):
-    _prepare_opencode_upgrade(release_harness, "1.18.31")
-    release_harness.env["FAKE_OPENCODE_TAGS"] = tags
-    result = _run_opencode_scenario(release_harness)
-    assert result.returncode != 0
-    assert not any(
-        call.startswith("opencode:upgrade") for call in release_harness.calls()
-    )
-
-
-def test_opencode_v1_metadata_network_failure_prevents_upgrade(
-    release_harness: InstallerHarness,
-):
-    _prepare_opencode_upgrade(release_harness, "1.18.31")
-    release_harness.env["FAIL_STEP"] = "opencode-metadata"
-    result = _run_opencode_scenario(release_harness)
-    assert result.returncode != 0
-    assert not any(
-        call.startswith("opencode:upgrade") for call in release_harness.calls()
-    )
-
-
-def test_opencode_v1_metadata_accepts_whitespace_and_ignores_other_tags(
-    release_harness: InstallerHarness,
-):
-    _prepare_opencode_upgrade(release_harness, "1.18.31")
-    release_harness.env["FAKE_OPENCODE_TAGS"] = (
-        '{\r\n "latest-1": "1.1.4", "latest" :\r\n "1.20.3", "next": "2.0.10-beta"\r\n}'
-    )
-    result = _run_opencode_scenario(release_harness)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "opencode:upgrade 1.20.3" in release_harness.calls()
-
-
-@pytest.mark.parametrize("stage", ["PRELIMINARY", "MAJOR"])
-@pytest.mark.parametrize("version", ["1.19.0", "2.0.10-beta", "3.0.0", "invalid"])
-def test_opencode_wrong_upgrade_result_stops(
-    release_harness: InstallerHarness, stage: str, version: str
-):
-    _prepare_opencode_upgrade(release_harness, "1.18.31")
-    release_harness.env[f"FAKE_OPENCODE_{stage}"] = version
-    result = _run_opencode_scenario(release_harness)
-    assert result.returncode != 0
-    assert not any("opencode.ai" in call for call in release_harness.calls())
-    if stage == "PRELIMINARY":
-        assert "opencode:upgrade --major" not in release_harness.calls()
-
-
-@pytest.mark.parametrize("stage", ["preliminary", "major"])
-def test_opencode_missing_after_upgrade_stops(
-    release_harness: InstallerHarness, stage: str
-):
-    _prepare_opencode_upgrade(release_harness, "1.18.31")
-    release_harness.env["FAKE_OPENCODE_REMOVE"] = stage
-    result = _run_opencode_scenario(release_harness)
-    assert result.returncode != 0
-    assert not any("opencode.ai" in call for call in release_harness.calls())
-
-
-def test_opencode_major_uses_rediscovered_command(release_harness: InstallerHarness):
-    binary = _prepare_opencode_upgrade(release_harness, "1.18.31")
-    destination = release_harness.root / "new path with spaces" / binary.name
-    destination.parent.mkdir()
-    release_harness.env["PATH"] = (
-        str(destination.parent) + os.pathsep + release_harness.env["PATH"]
-    )
-    release_harness.env["FAKE_OPENCODE_MOVE_TO"] = str(destination)
-    result = _run_opencode_scenario(release_harness)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert f"upgrade-path:preliminary:{binary}" in release_harness.calls()
-    assert f"upgrade-path:major:{destination}" in release_harness.calls()
-
-
-@pytest.mark.parametrize("stage", ["preliminary", "major"])
-def test_opencode_process_appearing_before_upgrade_blocks_it(
-    release_harness: InstallerHarness, stage: str
-):
-    _prepare_opencode_upgrade(release_harness, "1.18.31")
-    release_harness.env.update(
-        FCC_RUNNING_COMMAND="opencode", FCC_RUNNING_PHASE=f"opencode-{stage}"
-    )
-    result = _run_opencode_scenario(release_harness)
-    assert result.returncode != 0
-    assert "Close OpenCode" in result.stderr
-    target = "1.20.3" if stage == "preliminary" else "--major"
-    assert f"opencode:upgrade {target}" not in release_harness.calls()
-
-
-def _prepare_native_opencode_v1(harness: PosixHarness | PowerShellHarness) -> Path:
-    windows = isinstance(harness, PowerShellHarness)
-    home = Path(harness.env["USERPROFILE" if windows else "HOME"])
-    (harness.bin_dir / ("opencode.cmd" if windows else "opencode")).unlink()
-    binary = home / ".opencode" / "bin" / ("opencode.exe" if windows else "opencode")
-    _write_executable(
-        binary,
-        "old-opencode-v1"
-        if windows
-        else _posix_command("opencode", version_output="opencode v1.18.31"),
-    )
-    return binary
-
-
-def _assert_native_opencode_migration(
-    harness: PosixHarness | PowerShellHarness,
-) -> None:
-    windows = isinstance(harness, PowerShellHarness)
-    (harness.bin_dir / ("opencode.cmd" if windows else "opencode")).unlink()
-    home = Path(harness.env["USERPROFILE" if windows else "HOME"])
-    _prepare_opencode_upgrade(harness, "1.18.31", directory=home / ".opencode/bin")
-    if isinstance(harness, PowerShellHarness):
-        harness.add_installed_clients(except_for=("opencode",))
-        harness.add_uv(UV_MINIMUM)
-    result = harness.run()
-    assert result.returncode == 0, result.stderr
-    assert "opencode:upgrade 1.20.3" in harness.calls()
-    assert "opencode:upgrade --major" in harness.calls()
-    assert Path(harness.env["FAKE_OPENCODE_STATE"]).read_text().strip() == "2.0.10"
-    assert not any(
-        "opencode.ai" in call or "npm:uninstall" in call for call in harness.calls()
-    )
-    harness.log.unlink()
-    result = (
-        harness.run_functions(
-            '$script:OriginalOpenCode = Get-ApplicationCommand "opencode"\nAdd-KnownBinDirectories\nEnsure-OpenCode'
-        )
-        if isinstance(harness, PowerShellHarness)
-        else harness.run()
-    )
-    assert result.returncode == 0, result.stderr
-    assert not any(
-        "opencode.ai" in call or "opencode:upgrade" in call for call in harness.calls()
-    )
-
-
-def test_install_sh_opencode_v2_migrates_native_v1(posix_harness: PosixHarness) -> None:
-    _assert_native_opencode_migration(posix_harness)
-
-
-def test_install_ps1_opencode_v2_migrates_native_v1(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    _assert_native_opencode_migration(powershell_harness)
-
-
-@pytest.mark.parametrize(
-    "version",
-    ["opencode v2.0.10-beta", "opencode v3.0.0", "opaque output"],
-)
-def test_install_sh_opencode_rejects_external_incompatible_version(
-    posix_harness: PosixHarness, version: str
-) -> None:
-    path = posix_harness.bin_dir / "opencode"
-    _write_executable(path, _posix_command("opencode", version_output=version))
-    original = path.read_bytes()
-    result = posix_harness.run()
-    assert result.returncode != 0
-    assert str(path) in result.stderr
-    assert path.read_bytes() == original
-    assert not any("opencode-install" in call for call in posix_harness.calls())
-
-
-@pytest.mark.parametrize(
-    "version",
-    ["opencode v2.0.10-beta", "opencode v3.0.0", "opaque output"],
-)
-def test_install_ps1_opencode_rejects_external_incompatible_version(
-    powershell_harness: PowerShellHarness, version: str
-) -> None:
-    path = powershell_harness.bin_dir / "opencode.cmd"
-    _write_executable(path, _batch_client("opencode", version_output=version))
-    original = path.read_bytes()
-    result = powershell_harness.run_functions(
-        '$script:OriginalOpenCode = Get-ApplicationCommand "opencode"\nAdd-KnownBinDirectories\nEnsure-OpenCode'
-    )
-    assert result.returncode != 0
-    assert str(path) in "".join(result.stderr.split())
-    assert path.read_bytes() == original
-    assert not any("opencode.ai" in call for call in powershell_harness.calls())
-
-
-def _assert_opencode_rtk_cleanup(
-    harness: PosixHarness | PowerShellHarness, modified: bool
-) -> None:
-    native = _prepare_native_opencode_v1(harness) if modified else None
-    original = native.read_bytes() if native else None
-    windows = isinstance(harness, PowerShellHarness)
-    home = Path(harness.env["USERPROFILE" if windows else "HOME"])
-    config = home / ".config" / "opencode"
-    plugin = config / "plugins" / "rtk.ts"
-    plugin.parent.mkdir(parents=True)
-    contents = (
-        Path(__file__).with_name("fixtures").joinpath("rtk-opencode-v1.ts").read_bytes()
-    )
-    assert (
-        hashlib.sha256(contents).hexdigest()
-        == "6530c131946c84892f9522abd68d4e513e1e658d8ddbad1f59388c86ebbcb6bb"
-    )
-    if modified:
-        contents += b"\n// user customization\n"
-    plugin.write_bytes(contents)
-    previous_backup = config / "rtk-v1-existing.bak"
-    previous_backup.write_bytes(b"prior backup")
-    database = home / ".local" / "share" / "opencode" / "opencode.db"
-    database.parent.mkdir(parents=True)
-    database.write_bytes(b"user-owned database sentinel")
-    result = (
-        harness.run_functions(
-            '$script:OriginalOpenCode = Get-ApplicationCommand "opencode"\nAdd-KnownBinDirectories\nEnsure-OpenCode'
-        )
-        if isinstance(harness, PowerShellHarness)
-        else harness.run()
-    )
-    assert database.read_bytes() == b"user-owned database sentinel"
-    assert list(database.parent.iterdir()) == [database]
-    assert previous_backup.read_bytes() == b"prior backup"
-    if modified:
-        assert result.returncode != 0
-        assert "rtk.ts" in result.stderr
-        assert plugin.read_bytes() == contents
-        assert native is not None and native.read_bytes() == original
-        assert not any("opencode.ai" in call for call in harness.calls())
-    else:
-        assert result.returncode == 0, result.stderr
-        assert not plugin.exists()
-        backups = [path for path in config.glob("rtk-v1-*") if path != previous_backup]
-        assert len(backups) == 1
-        assert backups[0].read_bytes() == contents
-        assert str(backups[0]) in result.stdout
-    assert not any("rtk:init --global --opencode" in call for call in harness.calls())
-
-
-@pytest.mark.parametrize("modified", [False, True])
-def test_install_sh_opencode_rtk_cleanup_without_rtk_option(
-    posix_harness: PosixHarness, modified: bool
-) -> None:
-    _assert_opencode_rtk_cleanup(posix_harness, modified)
-
-
-@pytest.mark.parametrize("modified", [False, True])
-def test_install_ps1_opencode_rtk_cleanup_without_rtk_option(
-    powershell_harness: PowerShellHarness, modified: bool
-) -> None:
-    _assert_opencode_rtk_cleanup(powershell_harness, modified)
-
-
-def _assert_opencode_linked_rtk_parent_is_preserved(
-    harness: PosixHarness | PowerShellHarness, parent: str
-) -> None:
-    native = _prepare_native_opencode_v1(harness)
-    original = native.read_bytes()
-    home = native.parents[2]
-    plugin = home / ".config/opencode/plugins/rtk.ts"
-    plugin.parent.mkdir(parents=True)
-    contents = (
-        Path(__file__).with_name("fixtures").joinpath("rtk-opencode-v1.ts").read_bytes()
-    )
-    plugin.write_bytes(contents)
-    linked = home / parent
-    shared = harness.root / "shared-config"
-    linked.rename(shared)
-    if isinstance(harness, PowerShellHarness):
-        subprocess.run(
-            [
-                harness.powershell,
-                "-NoProfile",
-                "-Command",
-                "New-Item -ItemType Junction -Path $env:FCC_TEST_LINK -Target $env:FCC_TEST_TARGET -ErrorAction Stop | Out-Null",
-            ],
-            env=harness.env
-            | {"FCC_TEST_LINK": str(linked), "FCC_TEST_TARGET": str(shared)},
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-    else:
-        linked.symlink_to(shared, target_is_directory=True)
-    try:
-        result = (
-            harness.run_functions(
-                '$script:OriginalOpenCode = Get-ApplicationCommand "opencode"\nAdd-KnownBinDirectories\nEnsure-OpenCode'
-            )
-            if isinstance(harness, PowerShellHarness)
-            else harness.run()
-        )
-        assert result.returncode != 0
-        assert "manually" in result.stderr
-        assert plugin.read_bytes() == contents
-        assert not list((home / ".config/opencode").glob("rtk-v1-*"))
-        assert native.read_bytes() == original
-        assert not any("opencode.ai" in call for call in harness.calls())
-    finally:
-        if isinstance(harness, PowerShellHarness):
-            linked.rmdir()
-        else:
-            linked.unlink()
-
-
-@pytest.mark.parametrize(
-    "parent", [".config", ".config/opencode", ".config/opencode/plugins"]
-)
-def test_install_sh_opencode_linked_rtk_parent_is_preserved(
-    posix_harness: PosixHarness, parent: str
-) -> None:
-    _assert_opencode_linked_rtk_parent_is_preserved(posix_harness, parent)
-
-
-@pytest.mark.parametrize(
-    "parent", [".config", ".config/opencode", ".config/opencode/plugins"]
-)
-def test_install_ps1_opencode_linked_rtk_parent_is_preserved(
-    powershell_harness: PowerShellHarness, parent: str
-) -> None:
-    _assert_opencode_linked_rtk_parent_is_preserved(powershell_harness, parent)
-
-
-def _assert_opencode_starting_late_blocks_mutation(
-    harness: PosixHarness | PowerShellHarness, phase: str, command: str
-) -> None:
-    plugin_only = phase == "opencode-plugin"
-    windows = isinstance(harness, PowerShellHarness)
-    home = Path(harness.env["USERPROFILE" if windows else "HOME"])
-    native = None
-    if not plugin_only:
-        (harness.bin_dir / ("opencode.cmd" if windows else "opencode")).unlink()
-        native = home / ".opencode/bin" / ("opencode.exe" if windows else "opencode")
-    plugin = home / ".config/opencode/plugins/rtk.ts"
-    plugin.parent.mkdir(parents=True)
-    contents = (
-        Path(__file__).with_name("fixtures").joinpath("rtk-opencode-v1.ts").read_bytes()
-    )
-    plugin.write_bytes(contents)
-    harness.env["FCC_RUNNING_COMMAND"] = command
-    harness.env["FCC_RUNNING_PHASE"] = phase
-    result = (
-        harness.run_functions(
-            '$script:OriginalOpenCode = Get-ApplicationCommand "opencode"\nAdd-KnownBinDirectories\nEnsure-OpenCode'
-        )
-        if isinstance(harness, PowerShellHarness)
-        else harness.run()
-    )
-    assert Path(harness.env["FCC_PROCESS_MARKER"]).exists()
-    assert result.returncode != 0
-    assert "Close OpenCode" in result.stderr
-    assert plugin.read_bytes() == contents
-    assert not list(plugin.parents[1].glob("rtk-v1-*"))
-    if native:
-        assert not native.exists()
-        assert not list(native.parent.glob(".opencode-*"))
-
-
-@pytest.mark.parametrize("phase", ["opencode-download", "opencode-plugin"])
-@pytest.mark.parametrize("command", ["opencode", "opencode2"])
-def test_install_sh_opencode_starting_late_blocks_mutation(
-    posix_harness: PosixHarness, phase: str, command: str
-) -> None:
-    _assert_opencode_starting_late_blocks_mutation(posix_harness, phase, command)
-
-
-@pytest.mark.parametrize(
-    "phase", ["opencode-download", "opencode-publish", "opencode-plugin"]
-)
-@pytest.mark.parametrize("command", ["opencode", "opencode2"])
-def test_install_ps1_opencode_starting_late_blocks_mutation(
-    powershell_harness: PowerShellHarness, phase: str, command: str
-) -> None:
-    _assert_opencode_starting_late_blocks_mutation(powershell_harness, phase, command)
-
-
-def test_install_sh_opencode_running_blocks_native_migration(
-    posix_harness: PosixHarness,
-) -> None:
-    binary = _prepare_native_opencode_v1(posix_harness)
-    original = binary.read_bytes()
-    posix_harness.env["FCC_RUNNING_COMMAND"] = "opencode"
-    result = posix_harness.run()
-    assert result.returncode != 0
-    assert "Close OpenCode" in result.stderr
-    assert binary.read_bytes() == original
-
-
-def test_install_ps1_opencode_running_blocks_native_migration(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    binary = _prepare_native_opencode_v1(powershell_harness)
-    original = binary.read_bytes()
-    powershell_harness.env["FCC_RUNNING_COMMAND"] = "opencode"
-    result = powershell_harness.run()
-    assert result.returncode != 0
-    assert "Close OpenCode" in result.stderr
-    assert binary.read_bytes() == original
-
-
-def _assert_external_opencode_is_not_shadowed(
-    harness: PosixHarness | PowerShellHarness,
-    interactive: bool,
-    failure: str,
-) -> None:
-    windows = isinstance(harness, PowerShellHarness)
-    home = Path(harness.env["USERPROFILE" if windows else "HOME"])
-    external = harness.bin_dir / ("opencode.cmd" if windows else "opencode")
-    _prepare_opencode_upgrade(harness, "1.19.0")
-    harness.env[f"FAKE_OPENCODE_{failure}"] = "major"
-    native_bin = home / ".opencode" / "bin"
-    if interactive:
-        native_bin = harness.root / "custom-tool-bin"
-        harness.env["UV_TOOL_BIN_DIR"] = str(native_bin)
-    native = native_bin / ("opencode.exe" if windows else "opencode")
-    _write_executable(native, "native-v2" if windows else _posix_command("opencode"))
-    original = native.read_bytes()
-    if interactive:
-        result = (
-            harness.run_interactive(["n"] * 11)
-            if isinstance(harness, PowerShellHarness)
-            else harness.run_interactive("n\n" * 11)
-        )
-        assert "for fcc-opencode?" not in result.stdout
-    else:
-        result = harness.run()
-    assert result.returncode != 0
-    assert f"upgrade-path:major:{external}" in harness.calls()
-    assert native.read_bytes() == original
-    assert not any("opencode.ai" in call for call in harness.calls())
-
-
-@pytest.mark.parametrize("interactive", (False, True))
-@pytest.mark.parametrize("failure", ("FAIL", "KEEP"))
-def test_install_sh_opencode_does_not_shadow_external_v1(
-    posix_harness: PosixHarness,
-    interactive: bool,
-    failure: str,
-) -> None:
-    _assert_external_opencode_is_not_shadowed(posix_harness, interactive, failure)
-
-
-@pytest.mark.parametrize("interactive", (False, True))
-@pytest.mark.parametrize("failure", ("FAIL", "KEEP"))
-def test_install_ps1_opencode_does_not_shadow_external_v1(
-    powershell_harness: PowerShellHarness,
-    interactive: bool,
-    failure: str,
-) -> None:
-    _assert_external_opencode_is_not_shadowed(powershell_harness, interactive, failure)
-
-
-def _assert_opencode_validates_current_path(
-    harness: PosixHarness | PowerShellHarness, native_version: str
-) -> None:
-    windows = isinstance(harness, PowerShellHarness)
-    home = Path(harness.env["USERPROFILE" if windows else "HOME"])
-    native = home / ".opencode/bin" / ("opencode.exe" if windows else "opencode")
-    _write_executable(
-        native,
-        ("old-opencode-v1" if native_version.startswith("1.") else "native-v2")
-        if windows
-        else _posix_command("opencode", version_output=f"opencode v{native_version}"),
-    )
-    original = native.read_bytes()
-    plugin = home / ".config/opencode/plugins/rtk.ts"
-    plugin.parent.mkdir(parents=True)
-    contents = (
-        Path(__file__).with_name("fixtures").joinpath("rtk-opencode-v1.ts").read_bytes()
-    )
-    plugin.write_bytes(contents)
-
-    # The external v2 wins initially; adding the native directory puts it first.
-    result = (
-        harness.run_functions(
-            '$script:OriginalOpenCode = Get-ApplicationCommand "opencode"\nAdd-KnownBinDirectories\nEnsure-OpenCode'
-        )
-        if isinstance(harness, PowerShellHarness)
-        else harness.run()
-    )
-    assert native.read_bytes() == original
-    assert not any("opencode.ai" in call for call in harness.calls())
-    if native_version.startswith("1."):
-        assert result.returncode != 0
-        assert str(native) in "".join(result.stderr.split())
-        assert "Correct PATH" in result.stderr
-        assert plugin.read_bytes() == contents
-        assert not list(plugin.parents[1].glob("rtk-v1-*"))
-    else:
-        assert result.returncode == 0, result.stderr
-        assert f"Verified OpenCode {native_version} at " in result.stdout
-        assert str(native) in result.stdout
-
-
-@pytest.mark.parametrize("native_version", ["1.18.31", "2.0.10"])
-def test_install_sh_opencode_validates_current_path(
-    posix_harness: PosixHarness, native_version: str
-) -> None:
-    _assert_opencode_validates_current_path(posix_harness, native_version)
-
-
-@pytest.mark.parametrize("native_version", ["1.18.31", "2.0.10"])
-def test_install_ps1_opencode_validates_current_path(
-    powershell_harness: PowerShellHarness, native_version: str
-) -> None:
-    _assert_opencode_validates_current_path(powershell_harness, native_version)
-
-
-@pytest.mark.parametrize("version_pin", ["1.18.31", "0.0.0-dev-19882", "2.0.9"])
-@pytest.mark.parametrize("existing_v1", [False, True])
-def test_install_sh_opencode_ignores_version_pin_only_for_upstream_installer(
-    posix_harness: PosixHarness, version_pin: str, existing_v1: bool
-) -> None:
-    (posix_harness.bin_dir / "opencode").unlink()
-    native = Path(posix_harness.env["HOME"]) / ".opencode/bin/opencode"
-    if existing_v1:
-        _prepare_opencode_upgrade(posix_harness, "1.18.31", directory=native.parent)
-    posix_harness.env["VERSION"] = version_pin
-    next_installer = posix_harness.fixtures / "hermes-installer.sh"
-    with next_installer.open("a", encoding="utf-8") as script:
-        script.write(
-            '\nprintf "version-after-opencode:%s\\n" "${VERSION:-unset}" >> "$CALL_LOG"\n'
-        )
-    result = posix_harness.run()
-    assert result.returncode == 0, result.stderr
-    installed = subprocess.run(
-        [str(native), "--version"],
-        env=posix_harness.env | {"FAIL_STEP": ""},
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    assert installed.stdout.strip() == ("2.0.10" if existing_v1 else "opencode v2.0.10")
-    if existing_v1:
-        assert "upgrade-version:preliminary:" in posix_harness.calls()
-        assert "upgrade-version:major:" in posix_harness.calls()
-    assert f"version-after-opencode:{version_pin}" in posix_harness.calls()
-
-
-def _assert_opencode_dry_run_preserves_migration_files(
-    harness: PosixHarness | PowerShellHarness,
-) -> None:
-    native = _prepare_native_opencode_v1(harness)
-    original = native.read_bytes()
-    home = native.parents[2]
-    plugin = home / ".config" / "opencode" / "plugins" / "rtk.ts"
-    plugin.parent.mkdir(parents=True)
-    contents = (
-        Path(__file__).with_name("fixtures").joinpath("rtk-opencode-v1.ts").read_bytes()
-    )
-    plugin.write_bytes(contents)
-    result = harness.run(
-        "-DryRun" if isinstance(harness, PowerShellHarness) else "--dry-run"
-    )
-    assert result.returncode == 0, result.stderr
-    assert native.read_bytes() == original
-    assert plugin.read_bytes() == contents
-    assert not list(plugin.parents[1].glob("rtk-v1-*"))
-    assert harness.calls() == []
-
-
-def test_install_sh_opencode_dry_run_preserves_v1_and_plugin(
-    posix_harness: PosixHarness,
-) -> None:
-    _assert_opencode_dry_run_preserves_migration_files(posix_harness)
-
-
-def test_install_ps1_opencode_dry_run_preserves_v1_and_plugin(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    _assert_opencode_dry_run_preserves_migration_files(powershell_harness)
-
-
-def _assert_opencode_link_requires_manual_migration(
-    harness: PosixHarness | PowerShellHarness,
-) -> None:
-    native = _prepare_native_opencode_v1(harness)
-    target = native.with_name("user-managed" + native.suffix)
-    native.rename(target)
-    original = target.read_bytes()
-    try:
-        native.symlink_to(target)
-    except OSError as exc:
-        pytest.skip(f"symlink creation unavailable: {exc}")
-    # No installed command: FCC must refuse a linked fresh-install destination.
-    harness.env["PATH"] = str(harness.bin_dir) + os.pathsep + harness.env["PATH"]
-    result = (
-        harness.run_functions("$script:OriginalOpenCode = $null\nEnsure-OpenCode")
-        if isinstance(harness, PowerShellHarness)
-        else harness.run_functions('original_opencode_path=""\nensure_opencode')
-    )
-    assert result.returncode != 0
-    assert "linked" in result.stderr
-    assert target.read_bytes() == original
-    assert native.is_symlink()
-    assert not any("opencode.ai" in call for call in harness.calls())
-
-
-def test_install_sh_opencode_link_requires_manual_migration(
-    posix_harness: PosixHarness,
-) -> None:
-    _assert_opencode_link_requires_manual_migration(posix_harness)
-
-
-def test_install_ps1_opencode_link_requires_manual_migration(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    _assert_opencode_link_requires_manual_migration(powershell_harness)
-
-
-@pytest.mark.parametrize("version", ["1.18.31", "2.0.11-beta", "3.0.0", "bad/version"])
-def test_install_ps1_opencode_rejects_invalid_release_before_replacement(
-    powershell_harness: PowerShellHarness, version: str
-) -> None:
-    (powershell_harness.bin_dir / "opencode.cmd").unlink()
-    binary = Path(powershell_harness.env["USERPROFILE"]) / ".opencode/bin/opencode.exe"
-    powershell_harness.env["FAKE_OPENCODE_RELEASE"] = version
-    result = powershell_harness.run_functions(
-        '$script:OriginalOpenCode = Get-ApplicationCommand "opencode"\nAdd-KnownBinDirectories\nEnsure-OpenCode'
-    )
-    assert result.returncode != 0
-    assert not binary.exists()
-    assert not any(
-        "opencode.ai/files/bin/" in call for call in powershell_harness.calls()
-    )
-
-
-def test_install_ps1_opencode_rejects_mismatched_archive_before_replacement(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    (powershell_harness.bin_dir / "opencode.cmd").unlink()
-    binary = Path(powershell_harness.env["USERPROFILE"]) / ".opencode/bin/opencode.exe"
-    powershell_harness.env["FAKE_OPENCODE_ARCHIVE_VERSION"] = "opencode v1.18.31"
-    result = powershell_harness.run_functions(
-        '$script:OriginalOpenCode = Get-ApplicationCommand "opencode"\nAdd-KnownBinDirectories\nEnsure-OpenCode'
-    )
-    assert result.returncode != 0
-    assert not binary.exists()
-
-
-@pytest.mark.parametrize("exit_code", [0, 31])
-def test_install_ps1_opencode_version_probe_runs_native_command(
-    powershell_harness: PowerShellHarness, exit_code: int
-) -> None:
-    binary = powershell_harness.root / "path with spaces" / "opencode.cmd"
-    _write_executable(
-        binary, f"@echo off\necho opencode v2.0.10\nexit /b {exit_code}\n"
-    )
-    powershell_harness.env["TEST_OPENCODE"] = str(binary)
-    result = powershell_harness.run_functions(
-        "Read-OpenCodeVersionOutput $env:TEST_OPENCODE"
-    )
-    if exit_code:
-        assert result.returncode != 0
-        assert f"exit code {exit_code}" in result.stderr
-    else:
-        assert result.returncode == 0, result.stderr
-        assert "opencode v2.0.10" in result.stdout.splitlines()
 
 
 @pytest.mark.parametrize("powershell", _powershells())
@@ -6160,11 +2719,7 @@ def _assert_installer_recovers_after_verification_failure(
     harness.add_uv(UV_MINIMUM)
     harness.add_rtk()
     home = Path(harness.env["USERPROFILE" if windows else "HOME"])
-    options = (
-        ("-RtkHeadroom", "-VoiceLocal", "-TorchBackend", "cu130")
-        if windows
-        else ("--rtk-headroom", "--voice-local", "--torch-backend", "cu130")
-    )
+    options = ("-RtkHeadroom",) if windows else ("--rtk-headroom",)
 
     failed = harness.run(*options, fail_step="fcc-verify")
 
@@ -6192,7 +2747,6 @@ def _assert_installer_recovers_after_verification_failure(
     assert "Relay Code is installed and verified." in recovered.stdout
     retry_calls = harness.calls()[calls_before_retry:]
     assert "claude-install" not in retry_calls
-    assert "codex-install:1" not in retry_calls
     verification = retry_calls.index("fcc-server:--version")
     assert all(
         index > verification
@@ -6286,22 +2840,6 @@ def test_install_ps1_identifies_native_policy_launch_errors(
     assert "blocked.exe" in result.stdout + result.stderr
 
 
-def test_install_ps1_checks_selected_prerequisites_before_installing_uv(
-    powershell_harness: PowerShellHarness,
-) -> None:
-    powershell_harness.add_installed_clients()
-    (powershell_harness.bin_dir / "node.cmd").unlink()
-
-    result = powershell_harness.run()
-
-    assert result.returncode != 0
-    assert "requires Node.js" in result.stdout + result.stderr
-    assert [
-        call for call in powershell_harness.calls() if call.startswith("download:")
-    ] == [f"download:{METADATA_URL}"]
-    assert re.search(r"failed.*Preflight", result.stdout, re.IGNORECASE)
-
-
 def test_install_sh_log_failure_preserves_installation_failure(
     posix_harness: PosixHarness,
 ) -> None:
@@ -6324,25 +2862,21 @@ def test_install_ps1_retry_command_preserves_literal_options_and_path(
     script = powershell_harness.root / "install ' & café.ps1"
     output = powershell_harness.root / "retry-options.json"
     script.write_text(
-        "param([switch] $VoiceLocal, [string] $TorchBackend, [switch] $RtkHeadroom)\n"
+        "param([switch] $RtkHeadroom)\n"
         "[IO.File]::WriteAllText($env:TEST_RETRY_OUTPUT, "
-        "(ConvertTo-Json @($VoiceLocal.IsPresent, $TorchBackend, $RtkHeadroom.IsPresent)), [Text.Encoding]::UTF8)\n",
+        "(ConvertTo-Json @($RtkHeadroom.IsPresent, $PSCommandPath)), [Text.Encoding]::UTF8)\n",
         encoding="utf-8-sig",
     )
-    backend = "cu'130 $literal; &(literal)"
     powershell_harness.env.update(
         TEST_RETRY_PATH=str(script), TEST_RETRY_OUTPUT=str(output)
     )
     result = powershell_harness.run_functions(
         "$script:InstallerPath = $env:TEST_RETRY_PATH\n"
         "& ([scriptblock]::Create((Get-InstallerRetryCommand)))",
-        "-VoiceLocal",
-        "-TorchBackend",
-        backend,
         "-RtkHeadroom",
     )
     assert result.returncode == 0, result.stderr
-    assert json.loads(output.read_text(encoding="utf-8-sig")) == [True, backend, True]
+    assert json.loads(output.read_text(encoding="utf-8-sig")) == [True, str(script)]
 
 
 def test_install_sh_retry_command_preserves_literal_options_and_path(
@@ -6350,22 +2884,20 @@ def test_install_sh_retry_command_preserves_literal_options_and_path(
 ) -> None:
     script = posix_harness.root / "install ' & café.sh"
     output = posix_harness.root / "retry-options"
-    script.write_text('printf "%s\\n" "$@" >"$TEST_RETRY_OUTPUT"\n', encoding="utf-8")
-    backend = "cu'130 $literal; &(literal)"
+    script.write_text(
+        'printf "%s\\n" "$0" "$@" >"$TEST_RETRY_OUTPUT"\n', encoding="utf-8"
+    )
     posix_harness.env.update(
         TEST_RETRY_PATH=str(script),
         TEST_RETRY_OUTPUT=str(output),
-        TEST_BACKEND=backend,
     )
     result = posix_harness.run_functions(
-        "installer_path=$TEST_RETRY_PATH\nvoice_local=1\nenable_rtk_headroom=1\ntorch_backend=$TEST_BACKEND\n"
+        "installer_path=$TEST_RETRY_PATH\nenable_rtk_headroom=1\n"
         'retry=$(print_installer_retry)\neval "${retry#Retry: }"'
     )
     assert result.returncode == 0, result.stderr
     assert output.read_text(encoding="utf-8").splitlines() == [
-        "--voice-local",
-        "--torch-backend",
-        backend,
+        str(script),
         "--rtk-headroom",
     ]
 
@@ -6381,7 +2913,7 @@ def test_install_ps1_preview_creates_no_log_or_probe(
     assert powershell_harness.calls() == []
     assert not (Path(powershell_harness.env["USERPROFILE"]) / ".fcc/logs").exists()
     if option == "-DryRun":
-        assert "relay-code==<selected-release>" in result.stdout
+        assert "releases/download/v<selected-release>/relay_code-" in result.stdout
 
 
 @pytest.mark.parametrize("option", ["--help", "--dry-run"])
@@ -6395,72 +2927,7 @@ def test_install_sh_preview_creates_no_log_or_probe(
     assert posix_harness.calls() == []
     assert not (Path(posix_harness.env["HOME"]) / ".fcc/logs").exists()
     if option == "--dry-run":
-        assert "relay-code==<selected-release>" in result.stdout
-
-
-def _assert_pi_supplies_selected_agent_toolchain(
-    harness: PosixHarness | PowerShellHarness, dependent: str
-) -> None:
-    windows = isinstance(harness, PowerShellHarness)
-    suffix = ".cmd" if windows else ""
-    harness.add_uv(UV_MINIMUM)
-    (harness.bin_dir / f"opencode{suffix}").unlink()
-    for command in ("node", "npm"):
-        source = harness.bin_dir / f"{command}{suffix}"
-        (harness.fixtures / f"{command}-command{suffix}").write_bytes(
-            source.read_bytes()
-        )
-        source.unlink()
-    installer = harness.fixtures / (
-        "pi-installer.ps1" if windows else "pi-installer.sh"
-    )
-    bootstrap = (
-        r"""$nodeBin = Join-Path $env:LOCALAPPDATA 'pi-node\current'
-New-Item -ItemType Directory -Force -Path $nodeBin | Out-Null
-foreach ($command in @('node', 'npm')) {
-    Copy-Item (Join-Path $env:FAKE_FIXTURES "$command-command.cmd") (Join-Path $nodeBin "$command.cmd")
-}
-"""
-        if windows
-        else """node_bin="$HOME/.local/share/pi-node/current/bin"
-mkdir -p "$node_bin"
-for command in node npm; do
-    cp "$FAKE_FIXTURES/$command-command" "$node_bin/$command"
-    chmod +x "$node_bin/$command"
-done
-"""
-    )
-    installer.write_text(
-        bootstrap + installer.read_text(encoding="utf-8"), encoding="utf-8"
-    )
-    answers = [
-        "y" if command in ("pi", dependent) else "n" for command in CODING_AGENTS
-    ]
-    answers.append("n")
-    result = (
-        harness.run_interactive(answers)
-        if windows
-        else harness.run_interactive("\n".join(answers) + "\n")
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    calls = harness.calls()
-    assert "pi-install" in calls
-    assert any(call.startswith("npm:install -g ") for call in calls)
-    assert f"{dependent}:--version" in calls
-
-
-@pytest.mark.parametrize("dependent", ["cline", "dsh"])
-def test_install_ps1_pi_supplies_selected_agent_toolchain(
-    powershell_harness: PowerShellHarness, dependent: str
-) -> None:
-    _assert_pi_supplies_selected_agent_toolchain(powershell_harness, dependent)
-
-
-@pytest.mark.parametrize("dependent", ["cline", "dsh"])
-def test_install_sh_pi_supplies_selected_agent_toolchain(
-    posix_harness: PosixHarness, dependent: str
-) -> None:
-    _assert_pi_supplies_selected_agent_toolchain(posix_harness, dependent)
+        assert "releases/download/v<selected-release>/relay_code-" in result.stdout
 
 
 def test_install_sh_piped_failure_retries_downloaded_installer(
@@ -6487,8 +2954,7 @@ def _assert_installer_shows_selected_plan_and_next_steps(
     windows = isinstance(harness, PowerShellHarness)
     harness.add_client("claude")
     harness.add_uv(UV_MINIMUM)
-    (harness.bin_dir / ("opencode.cmd" if windows else "opencode")).unlink()
-    answers = ["n"] * len(CODING_AGENTS)
+    answers = ["n"]
     result = (
         harness.run_interactive(answers)
         if windows

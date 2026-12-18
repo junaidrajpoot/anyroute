@@ -134,23 +134,23 @@ def test_installed_update_delegates_and_survives_replacement(
         if powershell is None:
             pytest.skip("Windows PowerShell is required for the native update wrapper")
         env["PSMODULEPATH"] = powershell_module_paths[powershell]
-        body = """param([switch] $Update, [switch] $VoiceLocal, [string] $TorchBackend)
+        body = """param([switch] $Update, [switch] $RtkHeadroom)
 $answer = Read-Host 'Continue'
-Write-Output "installer:$Update|$VoiceLocal|$TorchBackend|$answer|$env:FCC_INSTALL_VERSION"
+Write-Output "installer:$Update|$RtkHeadroom|$answer|$env:FCC_INSTALL_VERSION"
 [IO.File]::WriteAllText($env:FCC_TEST_LAUNCHER, 'exit /b 99')
 """
-        arguments = "-VoiceLocal -TorchBackend cu130"
-        expected = "installer:True|True|cu130|yes|"
+        arguments = "-RtkHeadroom"
+        expected = "installer:True|True|yes|"
         body += {"exit": "exit 23", "error": "throw 'installer failed'"}.get(
             outcome, ""
         )
     else:
         body = """read -r answer
-printf 'installer:%s|%s|%s|%s|%s|%s\\n' "$1" "$2" "$3" "$4" "$answer" "${FCC_INSTALL_VERSION-}"
+printf 'installer:%s|%s|%s|%s\\n' "$1" "$2" "$answer" "${FCC_INSTALL_VERSION-}"
 printf 'exit 99\\n' > "$FCC_TEST_LAUNCHER"
 """
-        arguments = ["--voice-local", "--torch-backend", "cu130"]
-        expected = "installer:--update|--voice-local|--torch-backend|cu130|yes|"
+        arguments = ["--rtk-headroom"]
+        expected = "installer:--update|--rtk-headroom|yes|"
         body += {"exit": "exit 23", "error": "exit 1"}.get(outcome, "")
     if real_installer:
         suffix = "ps1" if os.name == "nt" else "sh"
@@ -160,13 +160,11 @@ printf 'exit 99\\n' > "$FCC_TEST_LAUNCHER"
             body = body.split("\n", 1)[1]
             body += 'Write-Output "marker:[$env:_FCC_INSTALLER_RELEASE]"\nreturn\n'
             boundary = "\nInitialize-InstallLog\n"
-            expected = "installer:True|True|cu130|yes|2.0.0"
+            expected = "installer:True|True|yes|2.0.0"
         else:
             body += 'printf "marker:[%s]\\n" "${_FCC_INSTALLER_RELEASE-}"\nexit 0\n'
             boundary = "\ninitialize_install_log\n"
-            expected = (
-                "installer:--update|--voice-local|--torch-backend|cu130|yes|2.0.0"
-            )
+            expected = "installer:--update|--rtk-headroom|yes|2.0.0"
         assert source.count(boundary) == 1
         body = source.replace(boundary, "\n" + body + boundary)
     latest = LATEST.get(outcome, "2.0.0")
