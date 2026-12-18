@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import MutableMapping
 from typing import cast, override
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -9,6 +10,7 @@ from pydantic import ValidationError
 from free_claude_code.application.errors import ApplicationUnavailableError
 from free_claude_code.application.model_metadata import ProviderModelInfo
 from free_claude_code.application.ports import ModelCatalogPort
+from free_claude_code.config.loader import settings_from_env
 from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
 from free_claude_code.config.settings import Settings
 from free_claude_code.providers.base import BaseProvider
@@ -16,6 +18,7 @@ from free_claude_code.providers.nvidia_nim import NvidiaNimProvider
 from free_claude_code.providers.runtime import ProviderRuntime
 from free_claude_code.runtime.provider_manager import ProviderRuntimeManager
 from tests.mock_calls import keyword_arguments, positional_arguments
+from tests.providers.support import bound_controller
 from tests.runtime.catalog_support import finish_discovery, finish_publication
 
 
@@ -89,9 +92,7 @@ class RecordingModelCatalogPublisher:
 
 
 def _settings(model: str, **env: str) -> Settings:
-    return Settings.model_validate(
-        {"model": model, "NVIDIA_NIM_API_KEY": "test-key", **env}
-    )
+    return settings_from_env({"MODEL": model, "NVIDIA_NIM_API_KEY": "test-key", **env})
 
 
 @pytest.mark.asyncio
@@ -409,6 +410,8 @@ async def test_replacement_keeps_leased_generation_open_until_final_release() ->
     ):
         with pytest.raises(ValidationError, match="frozen_instance"):
             settings.__setattr__("model", "nvidia_nim/mutated")
+        assert not isinstance(settings.providers, MutableMapping)
+        assert not isinstance(settings.providers["vertex"].options, MutableMapping)
     committed: list[str] = []
 
     generation_id = await manager.replace(
@@ -462,7 +465,9 @@ async def test_hot_replacement_shares_admission_and_retires_clients() -> None:
             assert isinstance(old_provider, NvidiaNimProvider)
             assert isinstance(new_provider, NvidiaNimProvider)
             assert new_provider is not old_provider
-            assert new_provider._admission is old_provider._admission
+            assert bound_controller(new_provider._admission) is bound_controller(
+                old_provider._admission
+            )
             assert (await old_lease.resolve_provider("nvidia_nim")) is old_provider
             clients[0].close.assert_not_awaited()
 
