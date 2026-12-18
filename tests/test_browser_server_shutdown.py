@@ -9,7 +9,6 @@ from textwrap import dedent
 import pytest
 
 from e2e import server_shutdown
-from e2e.code_support import CodeControl
 
 
 def test_completed_server_needs_no_diagnostics(
@@ -18,7 +17,7 @@ def test_completed_server_needs_no_diagnostics(
     thread = threading.Thread(target=lambda: None)
     thread.start()
     thread.join()
-    server_shutdown.join_server(thread, CodeControl(tmp_path), request)
+    server_shutdown.join_server(thread, server_shutdown.ServerLoop(), request)
     assert capfd.readouterr().err == ""
 
 
@@ -28,7 +27,7 @@ def test_slow_server_finishes_after_diagnostic_threshold(
     monkeypatch: pytest.MonkeyPatch,
     capfd: pytest.CaptureFixture[str],
 ) -> None:
-    control = CodeControl(tmp_path)
+    control = server_shutdown.ServerLoop()
     ready = threading.Event()
     gate = None
 
@@ -41,14 +40,13 @@ def test_slow_server_finishes_after_diagnostic_threshold(
             assert gate is not None
             await gate.wait()
 
-        job = asyncio.create_task(wait_for_release(), name="pending-code-job")
-        control.service._jobs.add(job)
+        job = asyncio.create_task(wait_for_release(), name="pending-server-job")
         ready.set()
         await job
 
     snapshot = server_shutdown._task_snapshot
 
-    def release_after_snapshot(control: CodeControl):
+    def release_after_snapshot(control: server_shutdown.ServerLoop):
         result = snapshot(control)
         assert gate is not None
         gate.set()
@@ -65,8 +63,7 @@ def test_slow_server_finishes_after_diagnostic_threshold(
         assert not thread.is_alive()
         output = capfd.readouterr().err
         assert request.node.nodeid in output
-        assert "pending-code-job" in output
-        assert "Code jobs: 1" in output
+        assert "pending-server-job" in output
         assert "serve" in output
     finally:
         if thread.is_alive():
@@ -87,8 +84,7 @@ def test_shutdown_timeout_stops_later_tests(
         import threading
         from pathlib import Path
         import pytest
-        from e2e.code_support import CodeControl
-        from e2e.server_shutdown import join_server
+        from e2e.server_shutdown import ServerLoop, join_server
 
         @pytest.fixture
         def owner(request, tmp_path):
@@ -96,7 +92,7 @@ def test_shutdown_timeout_stops_later_tests(
                 raise ValueError("additional teardown failure")
             if {extra_failure!r}:
                 request.addfinalizer(fail_too)
-            control = CodeControl(tmp_path)
+            control = ServerLoop()
             release = threading.Event()
             ready = threading.Event()
             async def serve():

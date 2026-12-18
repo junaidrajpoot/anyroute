@@ -381,14 +381,12 @@ def test_configure_logging_updates_verbosity_on_same_level(tmp_path: Path) -> No
     assert logging.getLogger("openai").level >= logging.WARNING
     assert logging.getLogger("httpx").level >= logging.WARNING
     assert logging.getLogger("httpcore").level >= logging.WARNING
-    assert logging.getLogger("telegram").level >= logging.WARNING
 
     # Restart with same level but verbosity on
     configure_logging(log_file, level="DEBUG", verbose_third_party=True)
     assert logging.getLogger("openai").level == logging.NOTSET
     assert logging.getLogger("httpx").level == logging.NOTSET
     assert logging.getLogger("httpcore").level == logging.NOTSET
-    assert logging.getLogger("telegram").level == logging.NOTSET
 
     # Log file sink still works
     logger.info("still logging")

@@ -20,10 +20,9 @@ from free_claude_code.providers.admission_registry import ProviderAdmissionRegis
 from free_claude_code.providers.base import BaseProvider
 from free_claude_code.providers.runtime.runtime import ProviderRuntime
 from free_claude_code.runtime.application import ApplicationRuntime
-from free_claude_code.runtime.codex_catalog import CodexModelCatalogPublisher
 from free_claude_code.runtime.configuration import ConfigurationService
 from free_claude_code.runtime.provider_manager import ProviderRuntimeManager
-from tests.runtime.catalog_support import finish_discovery
+from tests.runtime.catalog_support import FileCatalogPublisher, finish_discovery
 from tests.web_tools_support import StubWebToolsClient
 
 
@@ -33,7 +32,6 @@ def _settings():
             "MODEL": "nvidia_nim/one",
             "NVIDIA_NIM_API_KEY": "test",
             "GROQ_API_KEY": "test",
-            "MESSAGING_PLATFORM": "none",
         }
     )
 
@@ -72,12 +70,10 @@ async def test_http_and_admin_serve_while_selected_catalog_is_held() -> None:
     runtime = ApplicationRuntime(
         manager,
         configuration=ConfigurationService(ManagedConfigStore()),
-        transcriber=None,
     )
     app = create_app(
         ApiServices(
             manager,
-            runtime,
             runtime,
             web_tools=StubWebToolsClient(),
             integrations=runtime.integrations,
@@ -403,7 +399,7 @@ async def test_catalog_publication_exposes_configured_models_before_discovery(
                 provider_constructor=construct,
             )
         ),
-        model_catalog_publisher=CodexModelCatalogPublisher(path),
+        model_catalog_publisher=FileCatalogPublisher(path),
     )
     manager.start_model_list_refresh()
     try:
@@ -463,7 +459,7 @@ async def test_catalog_wait_follows_replacement(
     manager = ProviderRuntimeManager(
         _settings(),
         runtime_factory=runtime,
-        model_catalog_publisher=CodexModelCatalogPublisher(path),
+        model_catalog_publisher=FileCatalogPublisher(path),
     )
     lease = await manager.acquire() if retained_request else None
     request = (

@@ -255,29 +255,3 @@ async def test_custom_list_uses_same_masked_protocol(
         SecretStr("custom-two"),
         SecretStr("custom-one"),
     )
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "device,key", [("nvidia_nim", "NVIDIA_NIM_API_KEY"), ("cpu", "HUGGINGFACE_API_KEY")]
-)
-async def test_voice_restart_uses_first_key_and_ignores_tail_edits(
-    service: ConfigurationService, device: str, key: str
-) -> None:
-    edit = await key_edit(
-        service, key, [{"value": "voice-first"}, {"value": "voice-tail"}]
-    )
-    prepared = await service.prepare(
-        {key: edit, "VOICE_NOTE_ENABLED": "true", "WHISPER_DEVICE": device},
-        service._store.read().settings,
-    )
-    assert prepared.valid
-    await service.commit(prepared)
-    active = service._store.read().settings
-    edit = await key_edit(service, key, [{"retain": 0}, {"value": "new-tail"}])
-    prepared = await service.prepare({key: edit}, active)
-    assert prepared.valid and key not in prepared.pending_fields
-    await service.commit(prepared)
-    edit = await key_edit(service, key, [{"retain": 1}, {"retain": 0}])
-    prepared = await service.prepare({key: edit}, active)
-    assert prepared.valid and key in prepared.pending_fields

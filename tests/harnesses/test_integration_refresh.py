@@ -1,10 +1,9 @@
 import json
-import tomllib
 from pathlib import Path
 
 import pytest
 
-from free_claude_code.harnesses import claude_integration, codex_integration
+from free_claude_code.harnesses import claude_integration
 from tests.wire_payload import array_payload, decode_object, object_payload
 
 URL = "http://127.0.0.1:8000"
@@ -21,14 +20,6 @@ OLD_CLAUDE = {
         {"name": "KEEP_ME", "value": "user-value"},
     ],
 }
-OLD_CODEX = """model = "my-model" # Preserve my choice
-model_provider = "fcc"
-model_catalog_json = "/old/catalog.json"
-[model_providers.fcc]
-base_url = "http://localhost:8000/v1"
-[model_providers.other]
-base_url = "https://example.com/v1"
-"""
 
 
 @pytest.mark.parametrize(
@@ -117,62 +108,10 @@ def test_refresh_claude_retry_finishes_partial_write(
     assert claude_integration.configure(settings, URL, TOKEN)["connected"] is True
 
 
-def test_refresh_codex_merges_latest_settings_without_changing_model(
-    tmp_path: Path,
-) -> None:
-    path, catalog = tmp_path / "config.toml", tmp_path / "catalog.json"
-    path.write_text(OLD_CODEX)
-    assert codex_integration.recognizes_connection(path, URL) is True
-    assert codex_integration.refresh_connected(path, catalog, URL) is True
-    saved = tomllib.loads(path.read_text())
-    assert saved["model"] == "my-model"
-    assert "# Preserve my choice" in path.read_text()
-    assert saved["model_catalog_json"] == str(catalog.resolve())
-    assert saved["model_providers"]["fcc"]["auth"] == {
-        "command": "fcc-codex",
-        "args": ["--print-proxy-auth-token"],
-    }
-    assert saved["model_providers"]["other"] == {"base_url": "https://example.com/v1"}
-    assert codex_integration.configure(path, catalog, URL)["connected"] is True
-    before = path.stat().st_mtime_ns
-    assert codex_integration.refresh_connected(path, catalog, URL) is False
-    assert path.stat().st_mtime_ns == before
-
-
-@pytest.mark.parametrize(
-    "source",
-    [
-        None,
-        "",
-        OLD_CODEX.replace('model_provider = "fcc"', 'model_provider = "other"'),
-        OLD_CODEX.replace("localhost:8000", "localhost:9999"),
-    ],
-)
-def test_refresh_codex_leaves_unrecognized_settings_alone(
-    tmp_path: Path, source: str | None
-) -> None:
-    path = tmp_path / "config.toml"
-    if source is not None:
-        path.write_text(source)
-    before = path.read_bytes() if path.exists() else None
-    assert codex_integration.recognizes_connection(path, URL) is False
-    assert (
-        codex_integration.refresh_connected(path, tmp_path / "catalog.json", URL)
-        is False
-    )
-    assert (path.read_bytes() if path.exists() else None) == before
-
-
-@pytest.mark.parametrize("integration", ["claude", "codex"])
-def test_refresh_rejects_malformed_input_without_writing(
-    tmp_path: Path, integration: str
-) -> None:
+def test_refresh_rejects_malformed_input_without_writing(tmp_path: Path) -> None:
     path = tmp_path / "settings"
     path.write_text("{invalid")
     with pytest.raises(ValueError):
-        if integration == "claude":
-            claude_integration.refresh_connected(path, URL, TOKEN)
-        else:
-            codex_integration.refresh_connected(path, tmp_path / "catalog.json", URL)
+        claude_integration.refresh_connected(path, URL, TOKEN)
     assert path.read_text() == "{invalid"
     assert list(tmp_path.iterdir()) == [path]
