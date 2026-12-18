@@ -51,9 +51,7 @@ def _runtime():
             ProviderRuntime(snapshot, admission_registry, None, {})
         ),
     )
-    return ApplicationRuntime(
-        manager, configuration=ConfigurationService(store), transcriber=None
-    )
+    return ApplicationRuntime(manager, configuration=ConfigurationService(store))
 
 
 async def _start_and_close(runtime: ApplicationRuntime | None = None):

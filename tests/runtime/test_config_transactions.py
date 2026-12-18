@@ -28,7 +28,7 @@ async def test_integration_write_finishes_before_configuration_publication(
     prepared = _prepared(_settings("nvidia_nim/new"), tmp_path)
     configuration.prepare.return_value = prepared
     configuration.commit.return_value = prepared.applied_response()
-    runtime = ApplicationRuntime(manager, configuration=configuration, transcriber=None)
+    runtime = ApplicationRuntime(manager, configuration=configuration)
     entered, release = threading.Event(), threading.Event()
     apply_started = asyncio.Event()
     configure = claude_integration.configure
@@ -86,7 +86,7 @@ async def test_credential_validation_does_not_block_integrations(
     configuration.prepare.return_value = _prepared(
         _settings("nvidia_nim/new"), tmp_path
     )
-    runtime = ApplicationRuntime(manager, configuration=configuration, transcriber=None)
+    runtime = ApplicationRuntime(manager, configuration=configuration)
     entered, release = asyncio.Event(), asyncio.Event()
 
     async def check(*_args):
@@ -133,7 +133,6 @@ async def test_awaitable_restart_callback_is_not_executed_under_apply_lock(
     runtime = ApplicationRuntime(
         manager,
         configuration=configuration,
-        transcriber=None,
         restart_callback=callback,
     )
     with patch(
@@ -185,7 +184,7 @@ async def test_cancelled_commit_settles_before_shutdown(
     configuration.commit.side_effect = commit
     restart = MagicMock(return_value=None)
     runtime = ApplicationRuntime(
-        manager, configuration=configuration, transcriber=None, restart_callback=restart
+        manager, configuration=configuration, restart_callback=restart
     )
     with patch(
         "free_claude_code.runtime.application.check_credentials",
@@ -236,7 +235,6 @@ async def test_cancellation_at_finalization_handoff_prevents_persistence(
     runtime = ApplicationRuntime(
         manager,
         configuration=ConfigurationService(store),
-        transcriber=None,
         restart_callback=restart,
     )
     updates = {"PORT": "8123"} if restart_required else {"MODEL": "nvidia_nim/new"}
@@ -294,7 +292,7 @@ async def test_cancellation_waiting_for_replacement_does_not_persist(
     configuration.prepare.return_value = _prepared(
         _settings("nvidia_nim/new"), tmp_path
     )
-    runtime = ApplicationRuntime(manager, configuration=configuration, transcriber=None)
+    runtime = ApplicationRuntime(manager, configuration=configuration)
     with patch(
         "free_claude_code.runtime.application.check_credentials",
         AsyncMock(return_value=()),
@@ -324,7 +322,6 @@ async def test_worker_commit_retains_ownership_against_queued_apply(
     runtime = ApplicationRuntime(
         manager,
         configuration=ConfigurationService(store),
-        transcriber=None,
         restart_callback=restart,
     )
     entered, release = threading.Event(), threading.Event()

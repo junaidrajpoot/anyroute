@@ -26,9 +26,7 @@ async def test_shutdown_drains_initialization_worker(cancel: bool, fail: bool) -
     entered, release, finished = threading.Event(), threading.Event(), threading.Event()
     store = ManagedConfigStore()
     manager = ProviderRuntimeManager(_settings("nvidia_nim/old"))
-    runtime = ApplicationRuntime(
-        manager, configuration=ConfigurationService(store), transcriber=None
-    )
+    runtime = ApplicationRuntime(manager, configuration=ConfigurationService(store))
     consolidate = loader.consolidate_managed_config
 
     def blocked_consolidation(env: dict[str, str]):
@@ -100,7 +98,6 @@ async def test_closed_runtime_cannot_start_another_configuration_writer() -> Non
     runtime = ApplicationRuntime(
         ProviderRuntimeManager(_settings("nvidia_nim/old")),
         configuration=ConfigurationService(store),
-        transcriber=None,
     )
     await runtime.close()
     with pytest.raises(ApplicationUnavailableError):
