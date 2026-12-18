@@ -5,7 +5,12 @@ build-backend = "hatchling.build"
 [project]
 name = "anyroute"
 dynamic = ["version"]
-description = "Local proxy connecting Claude Code to OpenAI-compatible AI providers"
+description = "Use Claude Code free with OpenRouter, NVIDIA NIM, Gemini and 60+ providers: map Fable 5.2, Opus 5.5, Sonnet 5.5, GPT 6 Astra and GPT 6 Luna to any model, with auto fallback and a 1M context window"
+keywords = [
+    "claude-code", "free-claude-code", "claude-code-free", "llm-gateway", "llm-proxy",
+    "openrouter", "nvidia-nim", "gemini", "model-fallback", "fable-5.2", "opus-5.5",
+    "sonnet-5.5", "gpt-6-astra", "gpt-6.3-astra", "gpt-6-luna", "claude-desktop",
+]
 readme = "README.md"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
