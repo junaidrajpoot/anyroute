@@ -20,6 +20,8 @@ env:
 # Every checkout uses this event's fixed merge commit, including for fork PRs.
 on:
   pull_request:
+  # Run the full matrix (Linux, Windows, macOS) on demand from the Actions tab.
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
