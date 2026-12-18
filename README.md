@@ -27,10 +27,22 @@
 > **AnyRoute CC** is an independently maintained fork of [free-claude-code](https://github.com/Alishahryar1/free-claude-code) by Ali Khokhar and contributors, licensed under the GNU AGPL v3. It focuses on Claude Code: per-model fallback chains for long jobs, a 1M context window, GPT model slots and a redesigned Admin UI. See [LICENSE](LICENSE); the source of every release is available in this repository.
 <!-- rebrand:attribution:end -->
 
+**AnyRoute CC** lets you use **Claude Code free** of API charges with free-tier
+models from OpenRouter, NVIDIA NIM, Gemini and 60+ other providers. Run it from
+the terminal, the Claude Desktop app, VS Code or JetBrains. Claude Code's
+**Fable 5.2**, **Opus 5.5**, **Sonnet 5.5** and **Haiku 5.5** model choices,
+plus the **GPT 6 Astra**, **GPT 6.3 Astra** and **GPT 6 Luna** slots, each map
+to any model you pick, with automatic fallback for long jobs and a 1M context
+window. It is a Claude Code-focused fork of **Free Claude Code**.
+
+You don't need an Anthropic subscription or API key. Requests go to the provider models you configure,
+not to Anthropic's models, and each provider's own free-tier limits apply.
+
 ## Features
 
 - Run [Claude Code](https://code.claude.com/docs/en/overview) on models from any supported provider.
-  - Route [Fable](https://www.anthropic.com/claude/fable), [Opus](https://www.anthropic.com/claude/opus), [Sonnet](https://www.anthropic.com/claude/sonnet), and [Haiku](https://www.anthropic.com/claude/haiku) to the models you choose, or send everything to one model.
+  - Route Claude Code's [Fable 5.2](https://www.anthropic.com/claude/fable), [Opus 5.5](https://www.anthropic.com/claude/opus), [Sonnet 5.5](https://www.anthropic.com/claude/sonnet), and [Haiku 5.5](https://www.anthropic.com/claude/haiku) choices to the models you choose, or send everything to one model.
+  - Add **GPT 6 Astra**, **GPT 6.3 Astra** and **GPT 6 Luna** to Claude Code's `/model` picker and map each to any provider model, such as a free OpenRouter, NVIDIA NIM or Gemini model.
   - Native streaming, tool use, and interleaved thinking are preserved.
   - Pick AnyRoute models from Claude Code's native `/model` picker.
 - Use Claude Code wherever you work:
