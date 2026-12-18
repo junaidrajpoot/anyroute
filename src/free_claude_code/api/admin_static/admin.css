@@ -482,6 +482,17 @@ button.startup-busy::before,
   cursor: not-allowed;
 }
 
+.danger-button {
+  min-height: 38px;
+  border: 1px solid var(--error-border);
+  border-radius: var(--radius-sm);
+  background: var(--error-bg);
+  padding: 8px 13px;
+  color: var(--error);
+  cursor: pointer;
+  font-weight: 700;
+}
+
 .secondary-button {
   background: transparent;
   color: var(--text);
