@@ -62,7 +62,6 @@ class ConfigFieldSpec:
     secret: bool = False
     advanced: bool = False
     restart_required: bool = False
-    session_sensitive: bool = False
     description: str = ""
 
     def resolved_default(self) -> str | None:

@@ -11,21 +11,16 @@ from urllib.parse import urlsplit
 import httpx
 
 from free_claude_code.config.loader import ManagedConfigStore
-from free_claude_code.config.paths import (
-    claude_desktop_disconnect_path,
-    codex_model_catalog_path,
-)
+from free_claude_code.config.paths import claude_desktop_disconnect_path
 from free_claude_code.config.provider_catalog import PROVIDER_CATALOG, ProviderAuthKind
 from free_claude_code.config.server_urls import local_proxy_root_url
 from free_claude_code.config.settings import Settings
-from free_claude_code.core.json_types import JsonObject, JsonValue, load_json_value
+from free_claude_code.core.json_types import JsonObject, JsonValue
 from free_claude_code.core.version import package_version
 from free_claude_code.harnesses import (
     claude_desktop_integration,
     claude_integration,
-    codex_integration,
     jetbrains_acp_integration,
-    vscode_chat_integration,
 )
 from free_claude_code.providers.github_copilot.auth import CopilotAuthManager
 from free_claude_code.providers.openai_codex.auth import saved_connection_state
@@ -51,18 +46,6 @@ RUNTIME_FIELDS = (
     "log_raw_api_payloads",
     "log_raw_sse_events",
     "log_api_error_tracebacks",
-    "log_raw_messaging_content",
-    "log_raw_cli_diagnostics",
-    "log_messaging_error_details",
-    "debug_platform_edits",
-    "debug_subagent_stack",
-    "voice_note_enabled",
-    "whisper_device",
-    "whisper_model",
-    "messaging_platform",
-    "messaging_rate_limit",
-    "messaging_rate_window",
-    "max_message_log_entries_per_chat",
 )
 ROUTING_FIELDS = (
     "model",
@@ -84,27 +67,8 @@ WEB_FIELDS = (
     "web_fetch_allowed_schemes",
     "web_fetch_allow_private_networks",
 )
-EXCLUDED_FIELDS = {
-    "proxy_auth_token",
-    "telegram_bot_token",
-    "allowed_telegram_user_id",
-    "discord_bot_token",
-    "allowed_discord_channels",
-    "allowed_dir",
-}
-URL_FIELDS = {"telegram_proxy_url"}
-HARNESS_NAMES = (
-    "claude",
-    "codex",
-    "pi",
-    "opencode",
-    "cline",
-    "hermes",
-    "dsh",
-    "grok",
-    "muse",
-    "aider",
-)
+EXCLUDED_FIELDS = {"proxy_auth_token"}
+HARNESS_NAMES = ("claude",)
 _VERSION = re.compile(
     r"(?<![\w./\\])v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)(?![\w./\\+-])"
 )
@@ -114,7 +78,6 @@ def classified_settings() -> set[str]:
     return (
         set(RUNTIME_FIELDS + ROUTING_FIELDS + REASONING_FIELDS + WEB_FIELDS)
         | EXCLUDED_FIELDS
-        | URL_FIELDS
         | {"providers", "custom_providers"}
     )
 
@@ -173,7 +136,6 @@ def settings_report(settings: Settings, accounts: dict[str, str]) -> dict[str, A
             "model_ids": list(definition.model_ids),
         }
     runtime = {name: getattr(settings, name) for name in RUNTIME_FIELDS}
-    runtime["telegram_proxy"] = _url_summary(settings.telegram_proxy_url)
     return {
         "providers": providers,
         "runtime": runtime,
@@ -186,16 +148,10 @@ def settings_report(settings: Settings, accounts: dict[str, str]) -> dict[str, A
 def integration_report(settings: Settings) -> dict[str, JsonObject]:
     url, token = local_proxy_root_url(settings), settings.proxy_auth_token
     readers = {
-        "vscode-chat": lambda: vscode_chat_integration.status(
-            vscode_chat_integration.config_path()
-        ),
         "claude-vscode": lambda: claude_integration.configure(
             claude_integration.settings_path(),
             url,
             token,
-        ),
-        "codex": lambda: codex_integration.configure(
-            codex_integration.config_path(), codex_model_catalog_path(), url
         ),
         "claude-desktop": lambda: claude_desktop_integration.configure(
             claude_desktop_integration.config_root(),
@@ -242,15 +198,8 @@ def probe_harness(binary: str, args: tuple[str, ...]) -> dict[str, Any]:
         if probe.returncode != 0:
             result["status"] = "failed"
             return result
-        output = probe.stdout.strip()
-        if binary == "grok":
-            payload = load_json_value(output)
-            output = (
-                payload.get("currentVersion", "") if isinstance(payload, dict) else ""
-            )
-        else:
-            output = f"{output}\n{probe.stderr}"
-        match = _VERSION.search(output) if isinstance(output, str) else None
+        output = f"{probe.stdout.strip()}\n{probe.stderr}"
+        match = _VERSION.search(output)
         result["version"] = match[1] if match else None
         result["status"] = "available" if match else "unrecognized_version"
     except subprocess.TimeoutExpired:

@@ -127,7 +127,6 @@ def load_config_response(
                 "secret": field.secret,
                 "advanced": field.advanced,
                 "restart_required": field.restart_required,
-                "session_sensitive": field.session_sensitive,
                 "options": [
                     (
                         {"value": option.value, "label": option.label}

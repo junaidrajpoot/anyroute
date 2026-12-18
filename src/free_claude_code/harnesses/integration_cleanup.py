@@ -9,19 +9,14 @@ from free_claude_code.config.env_files import dotenv_values_from_file
 from free_claude_code.config.loader import compose_settings_snapshot
 from free_claude_code.config.paths import (
     claude_desktop_disconnect_path,
-    codex_model_catalog_path,
     managed_env_path,
 )
 from free_claude_code.config.server_urls import local_proxy_root_url
 from free_claude_code.config.settings import Settings
 from free_claude_code.harnesses import (
-    antigravity,
     claude_desktop_integration,
     claude_integration,
-    codex_integration,
-    dsh_desktop_integration,
     jetbrains_acp_integration,
-    vscode_chat_integration,
 )
 
 
@@ -33,30 +28,18 @@ class IntegrationCleanupError(RuntimeError):
 class IntegrationPaths:
     env: Path
     claude_vscode: Path
-    vscode_chat: Path
-    codex: Path
-    codex_catalog: Path
     jetbrains: Path
     desktop: Path
     desktop_disconnect: Path
-    dsh: Path
-    antigravity: Path
-    antigravity_state: Path
 
     @classmethod
     def current(cls) -> IntegrationPaths:
         return cls(
             managed_env_path(),
             claude_integration.settings_path(),
-            vscode_chat_integration.config_path(),
-            codex_integration.config_path(),
-            codex_model_catalog_path(),
             jetbrains_acp_integration.config_path(),
             claude_desktop_integration.config_root(),
             claude_desktop_disconnect_path(),
-            dsh_desktop_integration.config_home(),
-            antigravity.config_path(),
-            antigravity.state_path(),
         )
 
 
@@ -101,22 +84,9 @@ def disconnect_integrations(paths: IntegrationPaths | None = None) -> None:
     token = settings.proxy_auth_token if settings is not None else None
     operations: tuple[tuple[str, Callable[[], object]], ...] = (
         (
-            "Antigravity CLI",
-            lambda: antigravity.cleanup_previous_connection(
-                paths.antigravity, paths.antigravity_state
-            ),
-        ),
-        (
             "Claude Code in VS Code",
             lambda: claude_integration.disconnect_existing(
                 paths.claude_vscode, url, token
-            ),
-        ),
-        ("VS Code chat", lambda: vscode_chat_integration.disconnect(paths.vscode_chat)),
-        (
-            "Codex",
-            lambda: codex_integration.configure(
-                paths.codex, paths.codex_catalog, url or "", False
             ),
         ),
         (
@@ -136,14 +106,6 @@ def disconnect_integrations(paths: IntegrationPaths | None = None) -> None:
                     disconnect_path=paths.desktop_disconnect,
                 )
                 if _path_exists(paths.desktop) or _path_exists(paths.desktop_disconnect)
-                else None
-            ),
-        ),
-        (
-            "DSH Desktop",
-            lambda: (
-                dsh_desktop_integration.disconnect(paths.dsh)
-                if _path_exists(paths.dsh)
                 else None
             ),
         ),

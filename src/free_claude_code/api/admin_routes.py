@@ -53,10 +53,6 @@ _ADMIN_ASSET_FILENAMES = frozenset(
         "admin.js",
         "form_controls.js",
         "app-icon.svg",
-        "code_sessions.css",
-        "code_sessions.js",
-        "session_layout.css",
-        "session_ui.js",
         "model_combobox.js",
         "api_key_editor.js",
         *(
@@ -105,7 +101,6 @@ def admin_page_response() -> HTMLResponse:
 
 @router.get("/admin", include_in_schema=False)
 @router.get("/admin/model_config", include_in_schema=False)
-@router.get("/admin/messaging", include_in_schema=False)
 @router.get("/admin/integrations", include_in_schema=False)
 def admin_page(request: Request):
     require_loopback_admin(request)
@@ -281,42 +276,6 @@ async def claude_vscode_status(
     return await _integration_response(services.integrations.claude_vscode_status)
 
 
-@router.get("/admin/api/integrations/vscode-chat")
-async def vscode_chat_status(
-    request: Request,
-    services: ApiServices = Depends(get_services),
-):
-    require_loopback_admin(request)
-    return await _integration_response(services.integrations.vscode_chat_status)
-
-
-@router.post("/admin/api/integrations/vscode-chat/connect")
-async def connect_vscode_chat(
-    request: Request,
-    services: ApiServices = Depends(get_services),
-):
-    require_loopback_admin(request)
-    return await _integration_response(services.integrations.connect_vscode_chat)
-
-
-@router.post("/admin/api/integrations/vscode-chat/disconnect")
-async def disconnect_vscode_chat(
-    request: Request,
-    services: ApiServices = Depends(get_services),
-):
-    require_loopback_admin(request)
-    return await _integration_response(services.integrations.disconnect_vscode_chat)
-
-
-@router.post("/admin/api/integrations/vscode-chat/refresh")
-async def refresh_vscode_chat(
-    request: Request,
-    services: ApiServices = Depends(get_services),
-):
-    require_loopback_admin(request)
-    return await _integration_response(services.integrations.refresh_vscode_chat)
-
-
 @router.post("/admin/api/integrations/claude-vscode/connect")
 async def connect_claude_vscode(
     request: Request,
@@ -342,38 +301,6 @@ async def disconnect_claude_vscode(
 ):
     require_loopback_admin(request)
     return await _integration_response(services.integrations.disconnect_claude_vscode)
-
-
-@router.get("/admin/api/integrations/dsh-desktop")
-async def dsh_desktop_status(
-    request: Request, services: ApiServices = Depends(get_services)
-):
-    require_loopback_admin(request)
-    return await _integration_response(services.integrations.dsh_desktop_status)
-
-
-@router.post("/admin/api/integrations/dsh-desktop/connect")
-async def connect_dsh_desktop(
-    request: Request, services: ApiServices = Depends(get_services)
-):
-    require_loopback_admin(request)
-    return await _integration_response(services.integrations.connect_dsh_desktop)
-
-
-@router.post("/admin/api/integrations/dsh-desktop/disconnect")
-async def disconnect_dsh_desktop(
-    request: Request, services: ApiServices = Depends(get_services)
-):
-    require_loopback_admin(request)
-    return await _integration_response(services.integrations.disconnect_dsh_desktop)
-
-
-@router.post("/admin/api/integrations/dsh-desktop/refresh")
-async def refresh_dsh_desktop(
-    request: Request, services: ApiServices = Depends(get_services)
-):
-    require_loopback_admin(request)
-    return await _integration_response(services.integrations.refresh_dsh_desktop)
 
 
 @router.get("/admin/api/integrations/claude-desktop")
@@ -438,42 +365,6 @@ async def refresh_jetbrains_acp(
 ):
     require_loopback_admin(request)
     return await _integration_response(services.integrations.refresh_jetbrains_acp)
-
-
-@router.get("/admin/api/integrations/codex")
-async def codex_integration_status(
-    request: Request,
-    services: ApiServices = Depends(get_services),
-):
-    require_loopback_admin(request)
-    return await _integration_response(services.integrations.codex_integration_status)
-
-
-@router.post("/admin/api/integrations/codex/connect")
-async def connect_codex(
-    request: Request,
-    services: ApiServices = Depends(get_services),
-):
-    require_loopback_admin(request)
-    return await _integration_response(services.integrations.connect_codex)
-
-
-@router.post("/admin/api/integrations/codex/refresh")
-async def refresh_codex_integration(
-    request: Request,
-    services: ApiServices = Depends(get_services),
-):
-    require_loopback_admin(request)
-    return await _integration_response(services.integrations.refresh_codex_integration)
-
-
-@router.post("/admin/api/integrations/codex/disconnect")
-async def disconnect_codex(
-    request: Request,
-    services: ApiServices = Depends(get_services),
-):
-    require_loopback_admin(request)
-    return await _integration_response(services.integrations.disconnect_codex)
 
 
 async def _integration_response(

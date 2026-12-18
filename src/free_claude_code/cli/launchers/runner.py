@@ -8,16 +8,13 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass, field
-from typing import Literal
 
-from free_claude_code.application.model_catalog import ModelCatalog
 from free_claude_code.config.loader import get_settings
 from free_claude_code.config.server_urls import local_proxy_root_url
 from free_claude_code.config.settings import Settings
 from free_claude_code.harnesses.launch import NativeCheck, PreparedLaunch
 from free_claude_code.harnesses.resources import LaunchResources
 
-from .catalog_http import fetch_proxy_model_catalog
 from .common import ensure_proxy_available, resolve_client_binary, run_client_process
 
 
@@ -28,13 +25,7 @@ class LaunchContext:
     proxy_root_url: str
     auth_token: str = field(repr=False)
     base_env: Mapping[str, str] = field(repr=False)
-    catalog: ModelCatalog | None
     launch_id: str = field(default_factory=lambda: secrets.token_hex(16))
-
-    def require_catalog(self) -> ModelCatalog:
-        if self.catalog is None:
-            raise ValueError("harness configuration requires a model catalog")
-        return self.catalog
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,7 +34,6 @@ class HarnessSpec:
     display_name: str
     install_hint: str
     configure: Callable[[LaunchContext, list[str], LaunchResources], PreparedLaunch]
-    catalog_view: Literal["messages", "responses"] | None = None
     compatibility_check: NativeCheck | None = None
 
 
@@ -116,14 +106,8 @@ def launch_harness(spec: HarnessSpec, argv: Sequence[str] | None = None) -> None
         proxy_root_url = local_proxy_root_url(settings)
         if error := ensure_proxy_available(proxy_root_url, env=base_env):
             raise LaunchError(error)
-        catalog = None
-        if spec.catalog_view is not None:
-            stage = "prepare model catalog"
-            catalog = fetch_proxy_model_catalog(
-                proxy_root_url, auth_token, view=spec.catalog_view
-            )
         context = LaunchContext(
-            binary_path, settings, proxy_root_url, auth_token, base_env, catalog
+            binary_path, settings, proxy_root_url, auth_token, base_env
         )
         with ExitStack() as stack:
             stage = "prepare configuration"

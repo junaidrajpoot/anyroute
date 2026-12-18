@@ -124,17 +124,9 @@ def target_values_with_updates(
 
 def pending_restart_fields(active: Settings, prospective: Settings) -> tuple[str, ...]:
     """Compare saved intent with the settings actually used by running resources."""
-    voice_credentials = {
-        _active_voice_credential(active),
-        _active_voice_credential(prospective),
-    }
     pending = []
     for spec in FIELDS:
-        if not spec.settings_backed or not (
-            spec.restart_required
-            or spec.session_sensitive
-            or spec.key in voice_credentials
-        ):
+        if not spec.settings_backed or not spec.restart_required:
             continue
         if spec.field_type == "api_key_list":
             before: object = first_api_key(env_api_keys(active, spec.key))
@@ -289,11 +281,3 @@ def _provider_proxy_errors(values: Mapping[str, str]) -> tuple[str, ...]:
     return tuple(
         f"{key}: {_PROVIDER_PROXY_ERROR}" for key in invalid_provider_proxy_keys(values)
     )
-
-
-def _active_voice_credential(settings: Settings) -> str | None:
-    if not settings.voice_note_enabled:
-        return None
-    if settings.whisper_device == "nvidia_nim":
-        return "NVIDIA_NIM_API_KEY"
-    return "HUGGINGFACE_API_KEY"
