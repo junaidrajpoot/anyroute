@@ -1,7 +1,7 @@
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "Inter, ui-sans-serif, system-ui, Segoe UI, Arial", "background": "transparent", "primaryTextColor": "#172033", "lineColor": "#718096"}}}%%
 flowchart LR
-    claudeClient(["Claude Code<br/>CLI / VS Code / JetBrains / Bots"])
-    codexClient(["Codex CLI<br/>VS Code extension"])
+    claudeClient(["Claude Code<br/>CLI / Desktop / VS Code / JetBrains"])
+    apiClient(["API clients & SDKs<br/>OpenAI-compatible"])
     messagesApi["Anthropic API<br/>/v1/messages, /v1/models"]
     responsesApi["OpenAI Responses API<br/>/v1/responses"]
 
@@ -9,7 +9,7 @@ flowchart LR
         admin["Local Admin UI<br/>keys, models, status"]
         config[("Managed Config<br/>~/.fcc/.env")]
         convert["Responses Converter<br/>OpenAI to Anthropic"]
-        router{"Model Router<br/>Opus / Sonnet / Haiku"}
+        router{"Model Router<br/>Fable / Opus / Sonnet / Haiku"}
         normalize["Protocol Normalizer<br/>streaming, tools, thinking"]
         adapters["Provider Adapters<br/>Anthropic + OpenAI-compatible"]
     end
@@ -29,7 +29,7 @@ flowchart LR
     end
 
     claudeClient -->|"Anthropic Messages"| messagesApi
-    codexClient -->|"OpenAI Responses"| responsesApi
+    apiClient -->|"OpenAI Responses"| responsesApi
     messagesApi --> router
     responsesApi --> convert
     convert --> router
@@ -47,7 +47,7 @@ flowchart LR
     classDef transform fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#14532d;
     classDef provider fill:#fff7ed,stroke:#ea580c,stroke-width:2px,color:#7c2d12;
 
-    class claudeClient,codexClient client;
+    class claudeClient,apiClient client;
     class messagesApi,responsesApi api;
     class admin,router proxy;
     class config config;

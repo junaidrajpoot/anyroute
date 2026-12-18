@@ -48,7 +48,6 @@ def _smoke_config(
         root=Path("."),
         results_dir=Path(".smoke-results"),
         live=live,
-        interactive=False,
         targets=DEFAULT_TARGETS,
         provider_matrix=provider_matrix,
         timeout_s=45.0,

@@ -2,7 +2,6 @@ import re
 from pathlib import Path
 
 from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
-from free_claude_code.messaging.platforms.factory import create_messaging_components
 from free_claude_code.providers.base import BaseProvider
 from free_claude_code.providers.cloudflare import CloudflareProvider
 from free_claude_code.providers.deepseek import DeepSeekProvider
@@ -64,7 +63,7 @@ def test_product_coverage_is_not_satisfied_by_prereq_probes() -> None:
             assert all("_e2e" in name for name in feature.product_e2e_tests), feature
 
 
-def test_provider_and_platform_registries_include_builtins() -> None:
+def test_provider_registry_includes_builtins() -> None:
     from free_claude_code.providers.alibaba_cloud import AlibabaCloudProvider
     from free_claude_code.providers.anthropic import AnthropicProvider
 
@@ -94,8 +93,6 @@ def test_provider_and_platform_registries_include_builtins() -> None:
     assert issubclass(OpenAIChatProvider, BaseProvider)
     for provider_class in specialized_provider_classes.values():
         assert issubclass(provider_class, BaseProvider)
-
-    assert create_messaging_components("not-a-platform") is None
 
 
 def _collect_test_names(root: Path) -> set[str]:

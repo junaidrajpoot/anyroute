@@ -186,7 +186,6 @@ def _write_initial_managed_config(home: Path, upstream: FakeOpenAIUpstream) -> N
                 f"LM_STUDIO_BASE_URL={upstream.base_url}",
                 "ENABLE_MODEL_THINKING=false",
                 "LOG_LEVEL=DEBUG",
-                "MESSAGING_PLATFORM=none",
                 "",
             ]
         ),

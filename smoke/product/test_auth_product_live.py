@@ -28,7 +28,6 @@ def test_api_bearer_auth_contract_e2e(
         env_overrides={
             "HOME": str(home),
             "USERPROFILE": str(home),
-            "MESSAGING_PLATFORM": "none",
         },
         env_unset={"ANTHROPIC_AUTH_TOKEN", "PROXY_AUTH_ENABLED", "FCC_ENV_FILE"},
     ).run() as server:

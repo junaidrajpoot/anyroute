@@ -71,7 +71,6 @@ def test_nvidia_nim_vision_tool_result_e2e(smoke_config: SmokeConfig) -> None:
         name="product-nvidia-nim-vision-tool-result",
         env_overrides={
             "MODEL": provider_model.full_model,
-            "MESSAGING_PLATFORM": "none",
             "REASONING_POLICY": "off",
         },
     ).run() as server:
@@ -126,7 +125,6 @@ def test_nvidia_nim_vision_function_output_e2e(smoke_config: SmokeConfig) -> Non
             name="product-nvidia-nim-vision-function-output",
             env_overrides={
                 "MODEL": provider_model.full_model,
-                "MESSAGING_PLATFORM": "none",
                 "REASONING_POLICY": "off",
             },
         ).run() as server,

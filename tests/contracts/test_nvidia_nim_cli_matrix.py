@@ -24,7 +24,6 @@ def _smoke_config(tmp_path: Path) -> SmokeConfig:
         root=tmp_path,
         results_dir=tmp_path / ".smoke-results",
         live=False,
-        interactive=False,
         targets=DEFAULT_TARGETS,
         provider_matrix=frozenset(),
         timeout_s=45.0,
