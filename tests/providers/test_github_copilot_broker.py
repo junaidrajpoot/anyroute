@@ -6,15 +6,15 @@ from dataclasses import replace
 
 import pytest
 
-from free_claude_code.application.errors import InvalidRequestError
-from free_claude_code.providers.github_copilot.broker import CopilotBroker
-from free_claude_code.providers.github_copilot.types import (
+from anyroute.application.errors import InvalidRequestError
+from anyroute.providers.github_copilot.broker import CopilotBroker
+from anyroute.providers.github_copilot.types import (
     CopilotAuthenticationRequired,
     CopilotEgress,
     CopilotIdentity,
     CopilotUnavailable,
 )
-from free_claude_code.providers.history_replay import replay_origin
+from anyroute.providers.history_replay import replay_origin
 from tests.providers.copilot_support import FakeRuntime, model
 
 

@@ -7,20 +7,20 @@ from typing import override
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from free_claude_code.api.app import create_app
-from free_claude_code.api.dependencies import app_services
-from free_claude_code.api.ports import ApiServices
-from free_claude_code.application.connected_accounts import ConnectedAccountPort
-from free_claude_code.application.model_metadata import ProviderModelRefreshResult
-from free_claude_code.config.loader import ManagedConfigStore
-from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.json_types import JsonValue
-from free_claude_code.providers.base import BaseProvider
-from free_claude_code.providers.runtime import ProviderRuntime
-from free_claude_code.runtime.application import ApplicationRuntime, RestartCallback
-from free_claude_code.runtime.configuration import ConfigurationService
-from free_claude_code.runtime.provider_manager import (
+from anyroute.api.app import create_app
+from anyroute.api.dependencies import app_services
+from anyroute.api.ports import ApiServices
+from anyroute.application.connected_accounts import ConnectedAccountPort
+from anyroute.application.model_metadata import ProviderModelRefreshResult
+from anyroute.config.loader import ManagedConfigStore
+from anyroute.config.provider_catalog import PROVIDER_CATALOG
+from anyroute.config.settings import Settings
+from anyroute.core.json_types import JsonValue
+from anyroute.providers.base import BaseProvider
+from anyroute.providers.runtime import ProviderRuntime
+from anyroute.runtime.application import ApplicationRuntime, RestartCallback
+from anyroute.runtime.configuration import ConfigurationService
+from anyroute.runtime.provider_manager import (
     ProviderRuntimeManager,
     _ProviderGeneration,
 )

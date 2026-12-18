@@ -11,7 +11,7 @@ README.md. The current brand is recorded in branding.toml, so running it again
 with new values renames from whatever is current.
 
 Kept on purpose so existing code and configs keep working:
-  * the Python import package ``free_claude_code``
+  * the Python import package ``anyroute``
   * the ``fcc-*`` commands and ``FCC_*`` environment variables
   * LICENSE (the AGPL text and upstream copyright stay verbatim)
 """
@@ -137,7 +137,7 @@ def main() -> int:
     old = current_brand()
     pairs = replacements(old, new)
     # Wheel/sdist file names (<stem>-<version>...); the import package
-    # free_claude_code is never followed by "-<version>".
+    # anyroute is never followed by "-<version>".
     stem_pattern = re.compile(
         rf"(?<![A-Za-z0-9_]){re.escape(wheel_stem(old['slug']))}(?=-[0-9{{$])"
     )

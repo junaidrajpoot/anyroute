@@ -4,14 +4,14 @@ from typing import Any, cast
 
 import pytest
 
-from free_claude_code.core.chat_completions.request import ChatRequest
-from free_claude_code.core.gemini import GeminiConversionError
-from free_claude_code.core.gemini.native_request import (
+from anyroute.core.chat_completions.request import ChatRequest
+from anyroute.core.gemini import GeminiConversionError
+from anyroute.core.gemini.native_request import (
     chat_to_gemini,
     responses_to_gemini,
 )
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.core.openai_responses import OpenAIResponsesRequest
+from anyroute.core.json_types import JsonObject
+from anyroute.core.openai_responses import OpenAIResponsesRequest
 from tests.wire_payload import object_array, object_payload
 
 
@@ -53,8 +53,8 @@ def test_chat_to_gemini_keeps_thoughts_typed_and_tool_ids() -> None:
 
 
 def test_messages_auto_choice_without_tools_has_no_function_config() -> None:
-    from free_claude_code.core.anthropic.models import MessagesRequest
-    from free_claude_code.core.gemini.native_request import messages_to_gemini
+    from anyroute.core.anthropic.models import MessagesRequest
+    from anyroute.core.gemini.native_request import messages_to_gemini
 
     request = MessagesRequest(
         model="model",
@@ -65,8 +65,8 @@ def test_messages_auto_choice_without_tools_has_no_function_config() -> None:
 
 
 def test_messages_object_tool_result_retains_complete_value() -> None:
-    from free_claude_code.core.anthropic.models import MessagesRequest
-    from free_claude_code.core.gemini.native_request import messages_to_gemini
+    from anyroute.core.anthropic.models import MessagesRequest
+    from anyroute.core.gemini.native_request import messages_to_gemini
 
     request = MessagesRequest(
         model="model",
@@ -96,8 +96,8 @@ def test_messages_object_tool_result_retains_complete_value() -> None:
 
 
 def test_messages_tool_result_and_followup_remain_distinct_turns() -> None:
-    from free_claude_code.core.anthropic.models import MessagesRequest
-    from free_claude_code.core.gemini.native_request import messages_to_gemini
+    from anyroute.core.anthropic.models import MessagesRequest
+    from anyroute.core.gemini.native_request import messages_to_gemini
 
     request = MessagesRequest(
         model="model",
@@ -149,8 +149,8 @@ def test_messages_tool_result_and_followup_remain_distinct_turns() -> None:
 
 
 def test_gemini_25_effort_uses_supported_numeric_budget() -> None:
-    from free_claude_code.core.gemini.native_request import apply_reasoning
-    from free_claude_code.core.reasoning import ReasoningEffort, ReasoningPolicy
+    from anyroute.core.gemini.native_request import apply_reasoning
+    from anyroute.core.reasoning import ReasoningEffort, ReasoningPolicy
 
     for model in ("gemini-2.5-flash", "models/gemini-2.5-pro", "gemini-2.5-flash-lite"):
         for effort in ReasoningEffort:
@@ -163,8 +163,8 @@ def test_gemini_25_effort_uses_supported_numeric_budget() -> None:
 
 
 def test_messages_strict_tool_guarantee_is_rejected_for_gemini() -> None:
-    from free_claude_code.core.anthropic.models import MessagesRequest
-    from free_claude_code.core.gemini.native_request import messages_to_gemini
+    from anyroute.core.anthropic.models import MessagesRequest
+    from anyroute.core.gemini.native_request import messages_to_gemini
 
     request = MessagesRequest(
         model="model",
@@ -176,8 +176,8 @@ def test_messages_strict_tool_guarantee_is_rejected_for_gemini() -> None:
 
 
 def test_messages_noop_context_management_keeps_claude_code_compatible() -> None:
-    from free_claude_code.core.anthropic.models import MessagesRequest
-    from free_claude_code.core.gemini.native_request import messages_to_gemini
+    from anyroute.core.anthropic.models import MessagesRequest
+    from anyroute.core.gemini.native_request import messages_to_gemini
 
     request = MessagesRequest(
         model="model",
@@ -219,8 +219,8 @@ def test_responses_openai_request_hints_are_omitted() -> None:
 
 def test_messages_history_written_by_another_provider_converts() -> None:
     """Switching a job from OpenRouter back to Gemini keeps working."""
-    from free_claude_code.core.anthropic.models import MessagesRequest
-    from free_claude_code.core.gemini.native_request import messages_to_gemini
+    from anyroute.core.anthropic.models import MessagesRequest
+    from anyroute.core.gemini.native_request import messages_to_gemini
 
     request = MessagesRequest.model_validate(
         {

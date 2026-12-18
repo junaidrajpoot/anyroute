@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from free_claude_code.core.json_types import JsonObject
+from anyroute.core.json_types import JsonObject
 from tests.wire_payload import object_payload, string_payload
 
 PROJECT: JsonObject = tomllib.loads(
@@ -143,7 +143,7 @@ def test_install_sh_pins_selected_fcc_release(posix_harness: PosixHarness):
     posix_harness.env["FCC_INSTALL_VERSION"] = "2.0.0"
     posix_harness.add_uv(UV_MINIMUM)
     result = posix_harness.run_functions(
-        "validate_args\ninstall_free_claude_code\ninstaller_path=''\nprint_installer_retry"
+        "validate_args\ninstall_anyroute\ninstaller_path=''\nprint_installer_retry"
     )
     assert result.returncode == 0, result.stdout + result.stderr
     spec = "/v2.0.0/anyroute-2.0.0-py3-none-any.whl"
@@ -1109,7 +1109,7 @@ def test_install_sh_macos_python_selection_overrides_only_its_preference(
             1,
         ),
     )
-    result = posix_harness.run_functions("install_free_claude_code")
+    result = posix_harness.run_functions("install_anyroute")
     assert result.returncode == 0, result.stderr
     calls = posix_harness.calls()
     install = next(call for call in calls if "--refresh-package anyroute" in call)
@@ -1131,7 +1131,7 @@ def test_install_sh_stops_before_fcc_when_macos_python_install_fails(
 ):
     posix_harness.env.update(FAKE_UNAME="Darwin", FAIL_STEP="python-install")
     posix_harness.add_uv(UV_MINIMUM)
-    result = posix_harness.run_functions("install_free_claude_code")
+    result = posix_harness.run_functions("install_anyroute")
     assert result.returncode != 0
     assert not any(call.startswith("uv:tool install") for call in posix_harness.calls())
 
@@ -1473,7 +1473,7 @@ def test_install_ps1_gui_icon_export_completes_before_returning(
     assert completed.returncode == 0, completed.stderr
     assert (
         destination.read_bytes()
-        == (_repo_root() / "src/free_claude_code/assets/app-icon.ico").read_bytes()
+        == (_repo_root() / "src/anyroute/assets/app-icon.ico").read_bytes()
     )
 
 

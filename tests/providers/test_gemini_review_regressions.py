@@ -8,17 +8,17 @@ import httpx2
 import pytest
 from openai import AsyncOpenAI
 
-from free_claude_code.core.failures import ExecutionFailure, FailureKind
-from free_claude_code.core.gemini.replay import (
+from anyroute.core.failures import ExecutionFailure, FailureKind
+from anyroute.core.gemini.replay import (
     ReplayBundle,
     encode_bundle,
 )
-from free_claude_code.core.history_replay import ReplayOrigin, ReplayRecord
-from free_claude_code.providers.deepseek.client import _PROFILE, DeepSeekChatBehavior
-from free_claude_code.providers.google_openai.provider import GoogleChatBehavior
-from free_claude_code.providers.openai_chat import OpenAIChatTransport
-from free_claude_code.providers.openai_chat.client import OpenAIAsyncCredentialProvider
-from free_claude_code.providers.vertex.client import _PROFILE as GOOGLE_PROFILE
+from anyroute.core.history_replay import ReplayOrigin, ReplayRecord
+from anyroute.providers.deepseek.client import _PROFILE, DeepSeekChatBehavior
+from anyroute.providers.google_openai.provider import GoogleChatBehavior
+from anyroute.providers.openai_chat import OpenAIChatTransport
+from anyroute.providers.openai_chat.client import OpenAIAsyncCredentialProvider
+from anyroute.providers.vertex.client import _PROFILE as GOOGLE_PROFILE
 from tests.provider_calls import provider_call
 from tests.providers.support import immediate_admission
 from tests.providers.test_gemini_transport import chat_response, collect, gemini_request

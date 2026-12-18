@@ -8,14 +8,14 @@ from unittest.mock import patch
 
 import pytest
 
-from free_claude_code.config import loader
-from free_claude_code.config.admin.persistence import prepare_admin_update
-from free_claude_code.config.env_files import FCC_CONFIG_SCHEMA_ENV
-from free_claude_code.config.env_migrations import CONFIG_SCHEMA_VERSION
-from free_claude_code.config.loader import ManagedConfigStore
-from free_claude_code.config.paths import config_lock_path
-from free_claude_code.core.interprocess_lock import InterprocessFileLock
-from free_claude_code.runtime.configuration import ConfigurationService
+from anyroute.config import loader
+from anyroute.config.admin.persistence import prepare_admin_update
+from anyroute.config.env_files import FCC_CONFIG_SCHEMA_ENV
+from anyroute.config.env_migrations import CONFIG_SCHEMA_VERSION
+from anyroute.config.loader import ManagedConfigStore
+from anyroute.config.paths import config_lock_path
+from anyroute.core.interprocess_lock import InterprocessFileLock
+from anyroute.runtime.configuration import ConfigurationService
 
 
 def test_reads_are_fresh_read_only_snapshots() -> None:
@@ -26,7 +26,7 @@ def test_reads_are_fresh_read_only_snapshots() -> None:
             f"{FCC_CONFIG_SCHEMA_ENV}={CONFIG_SCHEMA_VERSION}\nPORT={port}\n"
         )
         with patch(
-            "free_claude_code.config.loader.consolidate_managed_config",
+            "anyroute.config.loader.consolidate_managed_config",
             side_effect=AssertionError("read migrated"),
         ):
             snapshot = store.read()
@@ -115,9 +115,7 @@ def test_cooperative_commits_are_serialized_and_leave_complete_files() -> None:
         ManagedConfigStore().commit({"FCC_CONFIG_SCHEMA": "1", "PORT": str(port)})
 
     with (
-        patch(
-            "free_claude_code.config.loader.atomic_write_managed_config", checked_write
-        ),
+        patch("anyroute.config.loader.atomic_write_managed_config", checked_write),
         ThreadPoolExecutor(max_workers=8) as executor,
     ):
         list(executor.map(write, range(8120, 8128)))

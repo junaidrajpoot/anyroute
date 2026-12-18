@@ -10,15 +10,15 @@ import pytest
 from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletionChunk
 
-from free_claude_code.application.model_metadata import ProviderModelInfo
-from free_claude_code.config.provider_catalog import CLINE_DEFAULT_BASE
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.history_replay import decode_replay
-from free_claude_code.core.json_types import JsonObject, JsonValue
-from free_claude_code.core.reasoning import ReasoningPolicy
-from free_claude_code.providers.model_listing import ModelListResponseError
-from free_claude_code.providers.openai_chat import OpenAIChatProvider
+from anyroute.application.model_metadata import ProviderModelInfo
+from anyroute.config.provider_catalog import CLINE_DEFAULT_BASE
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.history_replay import decode_replay
+from anyroute.core.json_types import JsonObject, JsonValue
+from anyroute.core.reasoning import ReasoningPolicy
+from anyroute.providers.model_listing import ModelListResponseError
+from anyroute.providers.openai_chat import OpenAIChatProvider
 from tests.provider_calls import provider_call
 from tests.providers.support import (
     REASONING_DEFAULT,
@@ -58,7 +58,7 @@ def _provider_with_transport(
         http_client=httpx2.AsyncClient(transport=transport),
     )
     with patch(
-        "free_claude_code.providers.openai_chat.client.AsyncOpenAI",
+        "anyroute.providers.openai_chat.client.AsyncOpenAI",
         return_value=client,
     ):
         return profiled_provider(

@@ -7,16 +7,16 @@ from typing import Any
 import httpx2
 import pytest
 
-from free_claude_code.application.model_metadata import ProviderModelInfo
-from free_claude_code.config.loader import settings_from_env
-from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.failures import ExecutionFailure
-from free_claude_code.core.openai_responses import OpenAIResponsesRequest
-from free_claude_code.core.stream_output import StreamOutput
-from free_claude_code.providers.openai_api.provider import OpenAIAPIProvider
-from free_claude_code.providers.runtime.config import build_provider_config
+from anyroute.application.model_metadata import ProviderModelInfo
+from anyroute.config.loader import settings_from_env
+from anyroute.config.provider_catalog import PROVIDER_CATALOG
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.failures import ExecutionFailure
+from anyroute.core.openai_responses import OpenAIResponsesRequest
+from anyroute.core.stream_output import StreamOutput
+from anyroute.providers.openai_api.provider import OpenAIAPIProvider
+from anyroute.providers.runtime.config import build_provider_config
 from tests.provider_calls import provider_call
 from tests.providers.support import immediate_admission, make_provider_config
 from tests.stream_contracts import text_content

@@ -4,16 +4,16 @@ import asyncio
 
 import pytest
 
-from free_claude_code.application.errors import ApplicationUnavailableError
-from free_claude_code.config.custom_providers import CustomProviderDefinition
-from free_claude_code.config.loader import settings_from_env
-from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
-from free_claude_code.config.settings import Settings
-from free_claude_code.providers.admission_policy import ProviderAdmissionLimits
-from free_claude_code.providers.admission_registry import ProviderAdmissionRegistry
-from free_claude_code.providers.groq import GroqProvider
-from free_claude_code.providers.runtime import ProviderRuntime
-from free_claude_code.providers.runtime.config import (
+from anyroute.application.errors import ApplicationUnavailableError
+from anyroute.config.custom_providers import CustomProviderDefinition
+from anyroute.config.loader import settings_from_env
+from anyroute.config.provider_catalog import PROVIDER_CATALOG
+from anyroute.config.settings import Settings
+from anyroute.providers.admission_policy import ProviderAdmissionLimits
+from anyroute.providers.admission_registry import ProviderAdmissionRegistry
+from anyroute.providers.groq import GroqProvider
+from anyroute.providers.runtime import ProviderRuntime
+from anyroute.providers.runtime.config import (
     build_custom_provider_config,
     build_provider_config,
 )

@@ -4,12 +4,12 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from free_claude_code.application.model_metadata import ProviderModelInfo
-from free_claude_code.config.constants import ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS
-from free_claude_code.config.provider_catalog import WAFER_DEFAULT_BASE
-from free_claude_code.core.anthropic.models import Message, MessagesRequest, Tool
-from free_claude_code.providers.base import ProviderConfig
-from free_claude_code.providers.openai_chat import (
+from anyroute.application.model_metadata import ProviderModelInfo
+from anyroute.config.constants import ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS
+from anyroute.config.provider_catalog import WAFER_DEFAULT_BASE
+from anyroute.core.anthropic.models import Message, MessagesRequest, Tool
+from anyroute.providers.base import ProviderConfig
+from anyroute.providers.openai_chat import (
     OpenAIChatProvider,
 )
 from tests.providers.support import (

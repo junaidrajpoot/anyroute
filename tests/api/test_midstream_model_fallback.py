@@ -4,17 +4,17 @@ from collections.abc import Mapping, Sequence
 
 import pytest
 
-from free_claude_code.application.model_fallback import stream_model_candidates
-from free_claude_code.application.response_collection import WireProtocol
-from free_claude_code.application.routing import ProviderModelCandidate
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.json_types import JsonObject, JsonValue
-from free_claude_code.core.reasoning import ReasoningPolicy
-from free_claude_code.core.stream_delivery import current_stream_delivery
-from free_claude_code.core.stream_recovery import ContinuationSeed
-from free_claude_code.providers.admission import ProviderAdmissionController
-from free_claude_code.providers.endpoint_types import EndpointContext
-from free_claude_code.providers.open_router import OpenRouterProvider
+from anyroute.application.model_fallback import stream_model_candidates
+from anyroute.application.response_collection import WireProtocol
+from anyroute.application.routing import ProviderModelCandidate
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.json_types import JsonObject, JsonValue
+from anyroute.core.reasoning import ReasoningPolicy
+from anyroute.core.stream_delivery import current_stream_delivery
+from anyroute.core.stream_recovery import ContinuationSeed
+from anyroute.providers.admission import ProviderAdmissionController
+from anyroute.providers.endpoint_types import EndpointContext
+from anyroute.providers.open_router import OpenRouterProvider
 from tests.api.test_delivered_stream_recovery import (
     after_text,
     assert_completed,

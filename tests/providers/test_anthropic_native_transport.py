@@ -9,17 +9,17 @@ from typing import override
 import httpx
 import pytest
 
-from free_claude_code.application.errors import InvalidRequestError
-from free_claude_code.core.anthropic.passthrough import NativeMessagesRequest
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.async_iterators import AsyncCloseable
-from free_claude_code.core.failures import ExecutionFailure
-from free_claude_code.core.history_replay import ReplayRecord, encode_replay
-from free_claude_code.core.json_types import JsonObject, load_json_value
-from free_claude_code.core.reasoning import ReasoningPolicy
-from free_claude_code.core.stream_delivery import current_stream_delivery
-from free_claude_code.providers.anthropic.provider import AnthropicProvider
-from free_claude_code.providers.history_replay import replay_origin
+from anyroute.application.errors import InvalidRequestError
+from anyroute.core.anthropic.passthrough import NativeMessagesRequest
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.async_iterators import AsyncCloseable
+from anyroute.core.failures import ExecutionFailure
+from anyroute.core.history_replay import ReplayRecord, encode_replay
+from anyroute.core.json_types import JsonObject, load_json_value
+from anyroute.core.reasoning import ReasoningPolicy
+from anyroute.core.stream_delivery import current_stream_delivery
+from anyroute.providers.anthropic.provider import AnthropicProvider
+from anyroute.providers.history_replay import replay_origin
 from tests.provider_calls import provider_call
 from tests.providers.test_anthropic_messages_transport import Wire, _events, _sse
 from tests.providers.test_anthropic_provider import native_body, provider

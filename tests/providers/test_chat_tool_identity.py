@@ -5,12 +5,12 @@ from copy import deepcopy
 
 import pytest
 
-from free_claude_code.core.chat_completions.tool_calls import (
+from anyroute.core.chat_completions.tool_calls import (
     AmbiguousToolCallIdentityError,
     ChatToolCallBuffer,
     CompletedChatCall,
 )
-from free_claude_code.core.json_types import JsonObject
+from anyroute.core.json_types import JsonObject
 from tests.core.test_chat_tool_buffer import event
 from tests.wire_payload import object_payload
 

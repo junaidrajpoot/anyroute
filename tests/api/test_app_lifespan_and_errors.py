@@ -10,24 +10,24 @@ from fastapi.testclient import TestClient
 from loguru import logger
 from starlette.types import Message, Scope
 
-from free_claude_code.api.request_ids import RequestCorrelationMiddleware
-from free_claude_code.application.errors import (
+from anyroute.api.request_ids import RequestCorrelationMiddleware
+from anyroute.application.errors import (
     ApplicationUnavailableError,
     InvalidRequestError,
 )
-from free_claude_code.config.loader import settings_from_env
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.async_tasks import run_sync_owned
-from free_claude_code.core.version import package_version
-from free_claude_code.providers.nvidia_nim.client import NvidiaNimProvider
-from free_claude_code.runtime.application import (
+from anyroute.config.loader import settings_from_env
+from anyroute.config.settings import Settings
+from anyroute.core.async_tasks import run_sync_owned
+from anyroute.core.version import package_version
+from anyroute.providers.nvidia_nim.client import NvidiaNimProvider
+from anyroute.runtime.application import (
     ApplicationRuntime,
     startup_failure_message,
 )
-from free_claude_code.runtime.asgi import RuntimeASGIApp
-from free_claude_code.runtime.bootstrap import build_asgi_app
-from free_claude_code.runtime.configuration import ConfigurationService
-from free_claude_code.runtime.provider_manager import ProviderRuntimeManager
+from anyroute.runtime.asgi import RuntimeASGIApp
+from anyroute.runtime.bootstrap import build_asgi_app
+from anyroute.runtime.configuration import ConfigurationService
+from anyroute.runtime.provider_manager import ProviderRuntimeManager
 from tests.api.support import create_test_app
 from tests.assertions import record_extra
 from tests.mock_calls import positional_arguments
@@ -130,7 +130,7 @@ def test_application_error_handler_does_not_log_error_message() -> None:
     async def _raise_application_secret():
         raise InvalidRequestError(secret)
 
-    with patch("free_claude_code.api.app.logger.error") as log_error:
+    with patch("anyroute.api.app.logger.error") as log_error:
         response = TestClient(app).get("/raise_application_secret")
 
     assert response.status_code == 400
@@ -167,7 +167,7 @@ def test_general_exception_default_log_excludes_exception_message() -> None:
     async def _raise_secret():
         raise ValueError(secret)
 
-    with patch("free_claude_code.api.app.logger.error") as log_error:
+    with patch("anyroute.api.app.logger.error") as log_error:
         response = TestClient(app, raise_server_exceptions=False).get("/raise_secret")
 
     assert response.status_code == 500
@@ -388,10 +388,10 @@ def test_bootstrap_configures_default_log_and_publishes_only_services(
 
     with (
         patch(
-            "free_claude_code.runtime.bootstrap.server_log_path",
+            "anyroute.runtime.bootstrap.server_log_path",
             return_value=log_path,
         ),
-        patch("free_claude_code.runtime.bootstrap.configure_logging") as configure,
+        patch("anyroute.runtime.bootstrap.configure_logging") as configure,
     ):
         asgi_app = build_asgi_app(settings)
 
@@ -405,7 +405,7 @@ def test_bootstrap_configures_default_log_and_publishes_only_services(
 
 
 def test_bootstrap_app_transparently_exposes_fastapi_interface() -> None:
-    with patch("free_claude_code.runtime.bootstrap.configure_logging"):
+    with patch("anyroute.runtime.bootstrap.configure_logging"):
         asgi_app = build_asgi_app(_settings())
 
     api_app = cast(FastAPI, asgi_app.app)
@@ -421,7 +421,7 @@ def test_bootstrap_honors_process_log_file_override(
     log_path = tmp_path / "custom.log"
     monkeypatch.setenv("LOG_FILE", str(log_path))
 
-    with patch("free_claude_code.runtime.bootstrap.configure_logging") as configure:
+    with patch("anyroute.runtime.bootstrap.configure_logging") as configure:
         build_asgi_app(_settings())
 
     assert configure.call_args.args[0] == log_path
@@ -438,7 +438,7 @@ async def test_bootstrap_constructs_isolated_runtime_resource_graphs(
         }
     )
 
-    with patch("free_claude_code.runtime.bootstrap.configure_logging"):
+    with patch("anyroute.runtime.bootstrap.configure_logging"):
         first = build_asgi_app(settings)
         second = build_asgi_app(settings)
 

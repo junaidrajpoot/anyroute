@@ -12,41 +12,41 @@ import pytest
 import uvicorn
 from playwright.sync_api import Page, expect
 
-from e2e.artifacts import failure_artifacts_recorder as failure_artifacts_recorder
-from e2e.server_shutdown import ServerLoop, join_server
-from free_claude_code.api.app import create_app
-from free_claude_code.api.ports import ApiServices
-from free_claude_code.application.model_metadata import ProviderModelInfo
-from free_claude_code.application.ports import ProviderCall
-from free_claude_code.config import env_migrations, paths
-from free_claude_code.config.admin.credentials import CredentialSubmission
-from free_claude_code.config.env_migrations import recognized_env_keys
-from free_claude_code.config.loader import (
+from anyroute.api.app import create_app
+from anyroute.api.ports import ApiServices
+from anyroute.application.model_metadata import ProviderModelInfo
+from anyroute.application.ports import ProviderCall
+from anyroute.config import env_migrations, paths
+from anyroute.config.admin.credentials import CredentialSubmission
+from anyroute.config.env_migrations import recognized_env_keys
+from anyroute.config.loader import (
     ManagedConfigStore,
     clear_settings_cache,
     get_settings,
 )
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.openai_responses import OpenAIResponsesRequest
-from free_claude_code.core.reasoning import DEFAULT_REASONING_POLICY, ReasoningPolicy
-from free_claude_code.core.stream_output import StreamOutput
-from free_claude_code.harnesses import (
+from anyroute.config.settings import Settings
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.openai_responses import OpenAIResponsesRequest
+from anyroute.core.reasoning import DEFAULT_REASONING_POLICY, ReasoningPolicy
+from anyroute.core.stream_output import StreamOutput
+from anyroute.harnesses import (
     claude_desktop_integration,
     claude_integration,
     claude_onboarding,
     jetbrains_acp_integration,
 )
-from free_claude_code.providers.base import BaseProvider, ProviderConfig
-from free_claude_code.providers.credential_validation import (
+from anyroute.providers.base import BaseProvider, ProviderConfig
+from anyroute.providers.credential_validation import (
     CredentialCheck,
     CredentialStatus,
 )
-from free_claude_code.providers.runtime import ProviderRuntime
-from free_claude_code.runtime.application import ApplicationRuntime
-from free_claude_code.runtime.asgi import RuntimeASGIApp
-from free_claude_code.runtime.configuration import ConfigurationService
-from free_claude_code.runtime.provider_manager import ProviderRuntimeManager
+from anyroute.providers.runtime import ProviderRuntime
+from anyroute.runtime.application import ApplicationRuntime
+from anyroute.runtime.asgi import RuntimeASGIApp
+from anyroute.runtime.configuration import ConfigurationService
+from anyroute.runtime.provider_manager import ProviderRuntimeManager
+from e2e.artifacts import failure_artifacts_recorder as failure_artifacts_recorder
+from e2e.server_shutdown import ServerLoop, join_server
 from tests.web_tools_support import StubWebToolsClient
 
 
@@ -135,7 +135,7 @@ def provider_load_guard(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         raise AssertionError(f"Browser fixture loaded real provider: {provider_id}")
 
     monkeypatch.setattr(
-        "free_claude_code.providers.runtime.runtime._load_constructor", forbidden
+        "anyroute.providers.runtime.runtime._load_constructor", forbidden
     )
     yield
     assert attempted == [], f"Browser fixture loaded real providers: {attempted}"
@@ -218,7 +218,7 @@ def admin_base_url(
         )
 
     monkeypatch.setattr(
-        "free_claude_code.runtime.application.check_credentials", verified_credentials
+        "anyroute.runtime.application.check_credentials", verified_credentials
     )
 
     store = ManagedConfigStore()
@@ -314,7 +314,7 @@ def admin_base_url(
         }
 
     monkeypatch.setattr(
-        "free_claude_code.api.admin_routes._check_local_provider",
+        "anyroute.api.admin_routes._check_local_provider",
         local_provider_result,
     )
 

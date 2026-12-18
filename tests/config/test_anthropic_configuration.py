@@ -1,10 +1,10 @@
 """Anthropic settings share the standard masked configuration boundary."""
 
-from free_claude_code.config.admin.manifest import FIELD_BY_KEY
-from free_claude_code.config.loader import ManagedConfigStore, settings_from_env
-from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
-from free_claude_code.harnesses.claude import build_claude_proxy_env
-from free_claude_code.providers.runtime.config import (
+from anyroute.config.admin.manifest import FIELD_BY_KEY
+from anyroute.config.loader import ManagedConfigStore, settings_from_env
+from anyroute.config.provider_catalog import PROVIDER_CATALOG
+from anyroute.harnesses.claude import build_claude_proxy_env
+from anyroute.providers.runtime.config import (
     build_provider_config,
     has_provider_configuration,
 )

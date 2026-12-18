@@ -14,18 +14,18 @@ import httpx
 import httpx2
 import pytest
 
-from free_claude_code.config.provider_catalog import GEMINI_DEFAULT_BASE
-from free_claude_code.core.failures import ExecutionFailure, FailureKind
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.core.stream_delivery import (
+from anyroute.config.provider_catalog import GEMINI_DEFAULT_BASE
+from anyroute.core.failures import ExecutionFailure, FailureKind
+from anyroute.core.json_types import JsonObject
+from anyroute.core.stream_delivery import (
     StreamDeliveryState,
     bind_stream_delivery,
 )
-from free_claude_code.core.stream_output import StreamOutput
-from free_claude_code.providers.endpoint_types import HttpEndpoint
-from free_claude_code.providers.gemini import GeminiProvider
-from free_claude_code.providers.gemini.transport import GeminiTransport
-from free_claude_code.providers.history_negotiation import HistoryModeCache
+from anyroute.core.stream_output import StreamOutput
+from anyroute.providers.endpoint_types import HttpEndpoint
+from anyroute.providers.gemini import GeminiProvider
+from anyroute.providers.gemini.transport import GeminiTransport
+from anyroute.providers.history_negotiation import HistoryModeCache
 from tests.api.test_delivered_stream_recovery import text_events
 from tests.api.test_hidden_stream_retries import delivered
 from tests.provider_calls import provider_call

@@ -1,6 +1,6 @@
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.core.reasoning import ReasoningEffort, ReasoningPolicy
-from free_claude_code.providers.openai_chat.reasoning import (
+from anyroute.core.json_types import JsonObject
+from anyroute.core.reasoning import ReasoningEffort, ReasoningPolicy
+from anyroute.providers.openai_chat.reasoning import (
     ChatTemplateReasoning,
     LlamaCppReasoning,
     NamedEffortReasoning,

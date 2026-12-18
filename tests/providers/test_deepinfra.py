@@ -8,18 +8,18 @@ import httpx
 import pytest
 from openai import AsyncOpenAI
 
-from free_claude_code.application.errors import InvalidRequestError
-from free_claude_code.application.model_metadata import ProviderModelInfo
-from free_claude_code.config.constants import ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS
-from free_claude_code.config.provider_catalog import DEEPINFRA_DEFAULT_BASE
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.reasoning import (
+from anyroute.application.errors import InvalidRequestError
+from anyroute.application.model_metadata import ProviderModelInfo
+from anyroute.config.constants import ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS
+from anyroute.config.provider_catalog import DEEPINFRA_DEFAULT_BASE
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.reasoning import (
     ReasoningCapability,
     ReasoningEffort,
     ReasoningPolicy,
 )
-from free_claude_code.providers.model_listing import ModelListResponseError
-from free_claude_code.providers.openai_chat import OpenAIChatProvider
+from anyroute.providers.model_listing import ModelListResponseError
+from anyroute.providers.openai_chat import OpenAIChatProvider
 from tests.providers.support import (
     REASONING_OFF,
     REASONING_ON,
@@ -291,7 +291,7 @@ async def test_model_catalog_uses_absolute_public_url() -> None:
         return AsyncOpenAI(*args, **kwargs)
 
     with patch(
-        "free_claude_code.providers.openai_chat.client.AsyncOpenAI",
+        "anyroute.providers.openai_chat.client.AsyncOpenAI",
         side_effect=build_client,
     ):
         provider = profiled_provider(

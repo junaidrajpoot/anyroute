@@ -20,27 +20,25 @@ def release(tmp_path: Path):
     repo.mkdir()
     git(repo, "init")
     files = {
-        "pyproject.toml": '[project]\nname="anyroute"\ndynamic=["version"]\n[project.scripts]\nfcc-server="free_claude_code.cli:serve"\n[project.gui-scripts]\nfcc-desktop="free_claude_code.desktop:launch"\n',
+        "pyproject.toml": '[project]\nname="anyroute"\ndynamic=["version"]\n[project.scripts]\nfcc-server="anyroute.cli:serve"\n[project.gui-scripts]\nfcc-desktop="anyroute.desktop:launch"\n',
         "README.md": "readme",
         "LICENSE": "license",
         "scripts/update/fcc-update": "#!/bin/sh\n",
         "scripts/update/fcc-update.cmd": "@echo off\n",
         "scripts/build_macos_launcher.py": "# native build\n",
         "scripts/macos/launcher.m": "// launcher\n",
-        "src/free_claude_code/__init__.py": "",
-        "src/free_claude_code/cli.py": "",
-        "src/free_claude_code/desktop.py": "",
-        "src/free_claude_code/assets/icon.png": "icon",
-        "src/free_claude_code/api/admin_static/index.html": "page",
+        "src/anyroute/__init__.py": "",
+        "src/anyroute/cli.py": "",
+        "src/anyroute/desktop.py": "",
+        "src/anyroute/assets/icon.png": "icon",
+        "src/anyroute/api/admin_static/index.html": "page",
     }
     for name, content in files.items():
         write(repo, name, content)
     git(repo, "add", ".")
     # Generated templates are deliberately absent from git ls-files.
     for architecture in ("arm64", "x86_64"):
-        files[f"src/free_claude_code/assets/macos/fcc-desktop-{architecture}"] = (
-            architecture
-        )
+        files[f"src/anyroute/assets/macos/fcc-desktop-{architecture}"] = architecture
     metadata = "Name: anyroute\nVersion: 1.2.3\n"
     wheel = {
         name.removeprefix("src/"): content
@@ -51,8 +49,8 @@ def release(tmp_path: Path):
         wheel[f"anyroute-1.2.3.data/scripts/{name}"] = files[f"scripts/update/{name}"]
     wheel["anyroute-1.2.3.dist-info/METADATA"] = metadata
     wheel["anyroute-1.2.3.dist-info/entry_points.txt"] = (
-        "[console_scripts]\nfcc-server=free_claude_code.cli:serve\n"
-        "[gui_scripts]\nfcc-desktop=free_claude_code.desktop:launch\n"
+        "[console_scripts]\nfcc-server=anyroute.cli:serve\n"
+        "[gui_scripts]\nfcc-desktop=anyroute.desktop:launch\n"
     )
     sdist = {f"anyroute-1.2.3/{name}": body for name, body in files.items()}
     sdist["anyroute-1.2.3/PKG-INFO"] = metadata
@@ -144,7 +142,7 @@ def test_mismatched_metadata_fails(
 def test_mismatched_native_templates_fail(
     release: tuple[Path, dict[str, str], dict[str, str]], tmp_path: Path
 ) -> None:
-    release[1]["free_claude_code/assets/macos/fcc-desktop-arm64"] = "different"
+    release[1]["anyroute/assets/macos/fcc-desktop-arm64"] = "different"
     result = validate(release, tmp_path)
     assert result.returncode != 0
     assert "template" in result.stdout.lower()

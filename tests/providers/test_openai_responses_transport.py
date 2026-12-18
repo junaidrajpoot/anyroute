@@ -11,28 +11,28 @@ import httpx2
 import pytest
 from openai import AsyncOpenAI
 
-from free_claude_code.application.errors import InvalidRequestError
-from free_claude_code.application.response_collection import collect_response
-from free_claude_code.core.anthropic import ReasoningReplayMode
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.chat_completions.request import ChatRequest
-from free_claude_code.core.failures import ExecutionFailure, FailureKind
-from free_claude_code.core.gemini import GeminiRequest
-from free_claude_code.core.json_types import JsonObject, load_json_value
-from free_claude_code.core.openai_responses import (
+from anyroute.application.errors import InvalidRequestError
+from anyroute.application.response_collection import collect_response
+from anyroute.core.anthropic import ReasoningReplayMode
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.chat_completions.request import ChatRequest
+from anyroute.core.failures import ExecutionFailure, FailureKind
+from anyroute.core.gemini import GeminiRequest
+from anyroute.core.json_types import JsonObject, load_json_value
+from anyroute.core.openai_responses import (
     OpenAIResponsesRequest,
     ResponsesToolPolicy,
     build_responses_chat_request,
 )
-from free_claude_code.core.reasoning import DEFAULT_REASONING_POLICY, ReasoningPolicy
-from free_claude_code.providers.admission import ProviderAdmission
-from free_claude_code.providers.openai_chat.stream_output import (
+from anyroute.core.reasoning import DEFAULT_REASONING_POLICY, ReasoningPolicy
+from anyroute.providers.admission import ProviderAdmission
+from anyroute.providers.openai_chat.stream_output import (
     ChatStreamUsage,
     CompletedToolCall,
     ResponsesChatStreamOutput,
 )
-from free_claude_code.providers.openai_responses import OpenAIResponsesTransport
+from anyroute.providers.openai_responses import OpenAIResponsesTransport
 from tests.core.openai_responses.test_client_tool_discovery import AGENTS, SEARCH
 from tests.provider_calls import provider_call
 from tests.providers.support import (

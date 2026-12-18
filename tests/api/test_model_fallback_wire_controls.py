@@ -8,23 +8,23 @@ import httpx2
 import pytest
 from fastapi.responses import JSONResponse
 
-from free_claude_code.api.handlers import MessagesHandler
-from free_claude_code.application.execution import ProviderExecutor
-from free_claude_code.application.response_collection import (
+from anyroute.api.handlers import MessagesHandler
+from anyroute.application.execution import ProviderExecutor
+from anyroute.application.response_collection import (
     WireProtocol,
     collect_response,
 )
-from free_claude_code.application.routing import ModelRouter
-from free_claude_code.config.reasoning import (
+from anyroute.application.routing import ModelRouter
+from anyroute.config.reasoning import (
     FALLBACK_REASONING_PREFERENCES,
     ReasoningPreference,
 )
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.anthropic import MessagesRequest
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.openai_responses import OpenAIResponsesRequest
-from free_claude_code.providers.custom import CustomProvider
-from free_claude_code.providers.runtime.config import build_custom_provider_config
+from anyroute.config.settings import Settings
+from anyroute.core.anthropic import MessagesRequest
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.openai_responses import OpenAIResponsesRequest
+from anyroute.providers.custom import CustomProvider
+from anyroute.providers.runtime.config import build_custom_provider_config
 from tests.api.model_fallback_support import (
     ControlledFallbackProvider,
     execution_failure,

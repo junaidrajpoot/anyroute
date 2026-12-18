@@ -10,21 +10,21 @@ import httpx2
 import pytest
 from openai import BadRequestError
 
-from free_claude_code.application.errors import InvalidRequestError
-from free_claude_code.config.constants import ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS
-from free_claude_code.config.provider_catalog import DEEPSEEK_DEFAULT_BASE
-from free_claude_code.core.anthropic.models import (
+from anyroute.application.errors import InvalidRequestError
+from anyroute.config.constants import ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS
+from anyroute.config.provider_catalog import DEEPSEEK_DEFAULT_BASE
+from anyroute.core.anthropic.models import (
     ContentBlockDocument,
     ContentBlockImage,
     Message,
     MessagesRequest,
     Tool,
 )
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.json_types import JsonObject, JsonValue
-from free_claude_code.core.openai_responses.models import OpenAIResponsesRequest
-from free_claude_code.providers.base import ProviderConfig
-from free_claude_code.providers.deepseek import DeepSeekProvider
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.json_types import JsonObject, JsonValue
+from anyroute.core.openai_responses.models import OpenAIResponsesRequest
+from anyroute.providers.base import ProviderConfig
+from anyroute.providers.deepseek import DeepSeekProvider
 from tests.provider_calls import provider_call
 from tests.providers.support import (
     REASONING_OFF,
@@ -62,9 +62,7 @@ def test_default_base_url_alias() -> None:
 
 
 def test_init(deepseek_config: ProviderConfig) -> None:
-    with patch(
-        "free_claude_code.providers.openai_chat.client.AsyncOpenAI"
-    ) as mock_client:
+    with patch("anyroute.providers.openai_chat.client.AsyncOpenAI") as mock_client:
         provider = DeepSeekProvider(deepseek_config, admission=immediate_admission())
     assert provider._api_key == "test_deepseek_key"
     assert provider._base_url == "https://api.deepseek.com"

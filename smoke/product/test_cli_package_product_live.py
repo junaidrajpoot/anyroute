@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from free_claude_code.core.version import package_version
+from anyroute.core.version import package_version
 from smoke.lib.child_process import cmd_fcc_version, run_captured_text
 from smoke.lib.config import SmokeConfig
 

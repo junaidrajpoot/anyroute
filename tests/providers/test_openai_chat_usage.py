@@ -10,24 +10,24 @@ from httpx2 import Request, Response
 from openai.types.chat.chat_completion_chunk import ChatCompletionChunk
 from openai.types.completion_usage import CompletionUsage, PromptTokensDetails
 
-from free_claude_code.application.response_collection import collected_frames
-from free_claude_code.core.anthropic import ReasoningReplayMode
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.anthropic.sse_aggregation import (
+from anyroute.application.response_collection import collected_frames
+from anyroute.core.anthropic import ReasoningReplayMode
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.anthropic.sse_aggregation import (
     aggregate_anthropic_sse_to_message,
 )
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.core.openai_responses import OpenAIResponsesRequest
-from free_claude_code.core.reasoning import DEFAULT_REASONING_POLICY, ReasoningPolicy
-from free_claude_code.providers.openai_chat import (
+from anyroute.core.json_types import JsonObject
+from anyroute.core.openai_responses import OpenAIResponsesRequest
+from anyroute.core.reasoning import DEFAULT_REASONING_POLICY, ReasoningPolicy
+from anyroute.providers.openai_chat import (
     OpenAIChatBehavior,
     OpenAIChatProfile,
     OpenAIChatProvider,
     OpenAIChatRequestPolicy,
 )
-from free_claude_code.providers.openai_chat.reasoning import NO_REASONING
-from free_claude_code.providers.openai_chat.usage import (
+from anyroute.providers.openai_chat.reasoning import NO_REASONING
+from anyroute.providers.openai_chat.usage import (
     clone_without_stream_usage,
     is_stream_usage_rejection,
     request_stream_usage,

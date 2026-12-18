@@ -10,20 +10,20 @@ import pytest
 from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletionChunk
 
-from free_claude_code.application.errors import InvalidRequestError
-from free_claude_code.application.model_metadata import ProviderModelInfo
-from free_claude_code.config.provider_catalog import ZENMUX_DEFAULT_BASE
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.history_replay import decode_replay
-from free_claude_code.core.model_capabilities import ModelInputModality
-from free_claude_code.core.reasoning import (
+from anyroute.application.errors import InvalidRequestError
+from anyroute.application.model_metadata import ProviderModelInfo
+from anyroute.config.provider_catalog import ZENMUX_DEFAULT_BASE
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.history_replay import decode_replay
+from anyroute.core.model_capabilities import ModelInputModality
+from anyroute.core.reasoning import (
     ReasoningCapability,
     ReasoningEffort,
     ReasoningPolicy,
 )
-from free_claude_code.providers.model_listing import ModelListResponseError
-from free_claude_code.providers.openai_chat import OpenAIChatProvider
+from anyroute.providers.model_listing import ModelListResponseError
+from anyroute.providers.openai_chat import OpenAIChatProvider
 from tests.provider_calls import provider_call
 from tests.providers.support import (
     SDKStreamDouble,
@@ -466,7 +466,7 @@ async def test_model_catalog_uses_documented_endpoint_and_auth() -> None:
         return AsyncOpenAI(*args, **kwargs)
 
     with patch(
-        "free_claude_code.providers.openai_chat.client.AsyncOpenAI",
+        "anyroute.providers.openai_chat.client.AsyncOpenAI",
         side_effect=build_client,
     ):
         provider = profiled_provider(

@@ -6,8 +6,8 @@ from typing import Any, cast
 
 import pytest
 
-from free_claude_code.application.response_collection import WireProtocol
-from free_claude_code.core.history_replay import (
+from anyroute.application.response_collection import WireProtocol
+from anyroute.core.history_replay import (
     HistoryMode,
     HistoryReplayError,
     ReplayOrigin,
@@ -16,7 +16,7 @@ from free_claude_code.core.history_replay import (
     encode_replay,
     prepare_history,
 )
-from free_claude_code.core.json_types import JsonObject
+from anyroute.core.json_types import JsonObject
 from tests.wire_payload import object_array
 
 ORIGIN = ReplayOrigin(
@@ -261,7 +261,7 @@ def test_native_signed_call_accepts_only_declared_default_additions(
 
 def test_history_from_another_provider_gets_placeholder_signatures() -> None:
     """Tool calls OpenRouter produced replay on Gemini thinking models."""
-    from free_claude_code.core.history_replay import GEMINI_SKIP_SIGNATURE
+    from anyroute.core.history_replay import GEMINI_SKIP_SIGNATURE
 
     value = prepare_history(
         {

@@ -2,9 +2,9 @@
 
 import pytest
 
-from free_claude_code.core.failures import ExecutionFailure
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.core.openai_responses.tool_calls import ResponsesToolCallBuffer
+from anyroute.core.failures import ExecutionFailure
+from anyroute.core.json_types import JsonObject
+from anyroute.core.openai_responses.tool_calls import ResponsesToolCallBuffer
 from tests.wire_payload import object_payload
 
 

@@ -10,17 +10,17 @@ import openai
 import pytest
 from openai.types.chat import ChatCompletionChunk
 
-from free_claude_code.application.errors import InvalidRequestError
-from free_claude_code.application.model_metadata import ProviderModelInfo
-from free_claude_code.config.constants import ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.failures import FailureKind
-from free_claude_code.core.json_types import JsonValue
-from free_claude_code.core.model_capabilities import ModelInputModality
-from free_claude_code.providers.failure_reporting import finalize_provider_failure
-from free_claude_code.providers.open_router import OpenRouterProvider
-from free_claude_code.providers.openai_chat import OpenAIChatProvider
+from anyroute.application.errors import InvalidRequestError
+from anyroute.application.model_metadata import ProviderModelInfo
+from anyroute.config.constants import ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.failures import FailureKind
+from anyroute.core.json_types import JsonValue
+from anyroute.core.model_capabilities import ModelInputModality
+from anyroute.providers.failure_reporting import finalize_provider_failure
+from anyroute.providers.open_router import OpenRouterProvider
+from anyroute.providers.openai_chat import OpenAIChatProvider
 from tests.provider_calls import provider_call
 from tests.providers.request_factory import make_messages_request
 from tests.providers.support import (

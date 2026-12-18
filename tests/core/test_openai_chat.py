@@ -1,5 +1,5 @@
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.core.openai_chat import (
+from anyroute.core.json_types import JsonObject
+from anyroute.core.openai_chat import (
     close_chat_tool_result_turns,
 )
 

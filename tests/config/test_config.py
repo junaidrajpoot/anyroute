@@ -9,13 +9,13 @@ from unittest.mock import patch
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from free_claude_code.application.routing import ModelRouter
-from free_claude_code.config import loader
-from free_claude_code.config.constants import (
+from anyroute.application.routing import ModelRouter
+from anyroute.config import loader
+from anyroute.config.constants import (
     DEFAULT_MODEL,
 )
-from free_claude_code.config.env_files import dotenv_values_from_file
-from free_claude_code.config.loader import (
+from anyroute.config.env_files import dotenv_values_from_file
+from anyroute.config.loader import (
     ConfigSource,
     ManagedConfigStore,
     clear_settings_cache,
@@ -23,19 +23,19 @@ from free_claude_code.config.loader import (
     get_settings,
     settings_from_env,
 )
-from free_claude_code.config.model_refs import (
+from anyroute.config.model_refs import (
     ModelFallback,
     configured_chat_model_refs,
     normalize_retired_model_settings,
     parse_model_name,
     parse_provider_type,
 )
-from free_claude_code.config.paths import (
+from anyroute.config.paths import (
     managed_env_path,
     server_log_path,
 )
-from free_claude_code.config.reasoning import ReasoningPreference
-from free_claude_code.config.settings import Settings, env_setting
+from anyroute.config.reasoning import ReasoningPreference
+from anyroute.config.settings import Settings, env_setting
 
 _SUPER_REF = "nvidia_nim/nvidia/nemotron-3-super-120b-a12b"
 _ULTRA_REF = "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"

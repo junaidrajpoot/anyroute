@@ -6,21 +6,21 @@ from itertools import pairwise
 
 import pytest
 
-from free_claude_code.application.response_collection import WireProtocol
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.async_iterators import AsyncCloseable
-from free_claude_code.core.failures import ExecutionFailure, FailureKind
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.core.reasoning import ReasoningPolicy
-from free_claude_code.core.stream_delivery import (
+from anyroute.application.response_collection import WireProtocol
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.async_iterators import AsyncCloseable
+from anyroute.core.failures import ExecutionFailure, FailureKind
+from anyroute.core.json_types import JsonObject
+from anyroute.core.reasoning import ReasoningPolicy
+from anyroute.core.stream_delivery import (
     StreamDeliveryState,
     bind_stream_delivery,
 )
-from free_claude_code.core.stream_output import StreamOutput
-from free_claude_code.core.stream_recovery import ContinuationSeed
-from free_claude_code.providers.admission import ProviderAdmissionController
-from free_claude_code.providers.endpoint_types import EndpointContext
-from free_claude_code.providers.openai_chat.provider import OpenAIChatProvider
+from anyroute.core.stream_output import StreamOutput
+from anyroute.core.stream_recovery import ContinuationSeed
+from anyroute.providers.admission import ProviderAdmissionController
+from anyroute.providers.endpoint_types import EndpointContext
+from anyroute.providers.openai_chat.provider import OpenAIChatProvider
 from tests.api.test_delivered_stream_recovery import (
     after_text,
     public_text,

@@ -4,13 +4,13 @@ import json
 
 import pytest
 
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.anthropic.sse_aggregation import (
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.anthropic.sse_aggregation import (
     aggregate_anthropic_sse_to_message,
 )
-from free_claude_code.core.failures import ExecutionFailure, FailureKind
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.core.openai_responses.streaming.event_builders import (
+from anyroute.core.failures import ExecutionFailure, FailureKind
+from anyroute.core.json_types import JsonObject
+from anyroute.core.openai_responses.streaming.event_builders import (
     ResponseEventBuilder,
 )
 from tests.providers.test_history_transports import _events_for, _harness

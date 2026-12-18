@@ -8,12 +8,12 @@ import httpx
 import httpx2
 import pytest
 
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.diagnostics import ERROR_DETAIL_DISPLAY_CAP_BYTES
-from free_claude_code.providers.admission import ProviderAdmissionController
-from free_claude_code.providers.custom import CustomProvider
-from free_claude_code.providers.openai_client import OpenAIRequestClient
-from free_claude_code.providers.runtime.config import build_custom_provider_config
+from anyroute.config.settings import Settings
+from anyroute.core.diagnostics import ERROR_DETAIL_DISPLAY_CAP_BYTES
+from anyroute.providers.admission import ProviderAdmissionController
+from anyroute.providers.custom import CustomProvider
+from anyroute.providers.openai_client import OpenAIRequestClient
+from anyroute.providers.runtime.config import build_custom_provider_config
 from tests.api.support import create_test_app
 from tests.api.test_four_protocol_matrix import ingress_request
 from tests.api.test_retry_after_cooldown import cooldown_clock as cooldown_clock
@@ -346,8 +346,8 @@ async def test_ordinary_terminal_failure_survives_cooldown_promotion(
 @pytest.fixture(autouse=True)
 def _single_pass_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
     """These tests pin one pass over the chain; long-job rounds are tested apart."""
-    from free_claude_code.application.model_fallback import runner
-    from free_claude_code.core.failures import ExecutionFailure
+    from anyroute.application.model_fallback import runner
+    from anyroute.core.failures import ExecutionFailure
 
     def never(_failure: ExecutionFailure) -> bool:
         return False

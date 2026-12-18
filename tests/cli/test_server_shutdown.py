@@ -8,11 +8,11 @@ from pathlib import Path
 import httpx
 import pytest
 
-from free_claude_code.cli import commands
-from free_claude_code.config.settings import Settings
-from free_claude_code.runtime.application import RestartCallback
-from free_claude_code.runtime.asgi import RuntimeASGIApp
-from free_claude_code.runtime.bootstrap import build_asgi_app
+from anyroute.cli import commands
+from anyroute.config.settings import Settings
+from anyroute.runtime.application import RestartCallback
+from anyroute.runtime.asgi import RuntimeASGIApp
+from anyroute.runtime.bootstrap import build_asgi_app
 from tests.wire_payload import response_object
 
 
@@ -54,10 +54,10 @@ async def test_supervisor_stops_or_restarts_without_forced_cancellation(
         return None
 
     monkeypatch.setattr(
-        "free_claude_code.runtime.bootstrap.configure_logging",
+        "anyroute.runtime.bootstrap.configure_logging",
         callback,
     )
-    monkeypatch.setattr("free_claude_code.runtime.bootstrap.build_asgi_app", create_app)
+    monkeypatch.setattr("anyroute.runtime.bootstrap.build_asgi_app", create_app)
     monkeypatch.setattr(commands, "kill_all_best_effort", lambda: None)
     monkeypatch.setattr(commands, "SERVER_GRACEFUL_SHUTDOWN_SECONDS", 0.2)
     supervisor = commands.ServerSupervisor(console_logging=False)

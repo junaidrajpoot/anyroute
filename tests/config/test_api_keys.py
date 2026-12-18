@@ -5,22 +5,22 @@ import json
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from free_claude_code.config.env_files import dotenv_values_from_file
-from free_claude_code.config.env_migrations import quote_env_value
-from free_claude_code.config.loader import (
+from anyroute.config.env_files import dotenv_values_from_file
+from anyroute.config.env_migrations import quote_env_value
+from anyroute.config.loader import (
     ConfigSource,
     InvalidConfigurationError,
     ManagedConfigStore,
     compose_settings_snapshot,
     settings_from_env,
 )
-from free_claude_code.config.provider_catalog import (
+from anyroute.config.provider_catalog import (
     PROVIDER_CATALOG,
     ProviderDescriptor,
 )
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.providers.runtime.config import (
+from anyroute.config.settings import Settings
+from anyroute.core.json_types import JsonObject
+from anyroute.providers.runtime.config import (
     build_custom_provider_config,
     build_provider_config,
 )

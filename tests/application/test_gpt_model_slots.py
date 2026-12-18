@@ -4,10 +4,10 @@ import json
 
 import pytest
 
-from free_claude_code.application.routing import ModelRouter
-from free_claude_code.config.model_slots import match_model_slot
-from free_claude_code.config.reasoning import ReasoningPreference
-from free_claude_code.config.settings import Settings
+from anyroute.application.routing import ModelRouter
+from anyroute.config.model_slots import match_model_slot
+from anyroute.config.reasoning import ReasoningPreference
+from anyroute.config.settings import Settings
 
 
 def _settings(**values: str) -> Settings:
@@ -112,7 +112,7 @@ def test_slot_fallbacks_reject_unknown_providers() -> None:
 
 
 def test_only_mapped_gpt_slots_are_listed_for_claude_code() -> None:
-    from free_claude_code.api.model_catalog import gpt_slot_models
+    from anyroute.api.model_catalog import gpt_slot_models
 
     settings = _settings(MODEL_GPT_6_3_ASTRA="open_router/free/astra")
     cli = gpt_slot_models(settings, desktop=False)

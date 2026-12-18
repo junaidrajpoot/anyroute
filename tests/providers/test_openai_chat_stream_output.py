@@ -3,12 +3,12 @@ from typing import cast
 
 import pytest
 
-from free_claude_code.core.anthropic import ReasoningReplayMode
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.core.openai_responses import build_responses_chat_request
-from free_claude_code.core.openai_responses.models import OpenAIResponsesRequest
-from free_claude_code.providers.openai_chat.stream_output import (
+from anyroute.core.anthropic import ReasoningReplayMode
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.json_types import JsonObject
+from anyroute.core.openai_responses import build_responses_chat_request
+from anyroute.core.openai_responses.models import OpenAIResponsesRequest
+from anyroute.providers.openai_chat.stream_output import (
     AnthropicChatStreamOutput,
     ChatStreamUsage,
     CompletedToolCall,

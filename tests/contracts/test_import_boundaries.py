@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import override
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_PACKAGE_ROOT = _REPO_ROOT / "src" / "free_claude_code"
-_PACKAGE_NAME = "free_claude_code"
+_PACKAGE_ROOT = _REPO_ROOT / "src" / "anyroute"
+_PACKAGE_NAME = "anyroute"
 
 ALLOWED_PACKAGE_DEPENDENCIES: dict[str, set[str]] = {
     "config": {"core"},
@@ -33,15 +33,15 @@ ALLOWED_PACKAGE_DEPENDENCIES: dict[str, set[str]] = {
 
 IMPORT_EXCEPTIONS: dict[tuple[str, str], str] = {
     (
-        "free_claude_code.cli.doctor",
-        "free_claude_code.runtime.diagnostics",
+        "anyroute.cli.doctor",
+        "anyroute.runtime.diagnostics",
     ): (
         "Owner: installed diagnostic command. "
         "Reason: read-only report composition owns provider and harness inspection."
     ),
     (
-        "free_claude_code.cli.commands",
-        "free_claude_code.runtime.bootstrap",
+        "anyroute.cli.commands",
+        "anyroute.runtime.bootstrap",
     ): (
         "Owner: installed server command. "
         "Reason: the command delegates construction to the process composition root."
@@ -49,14 +49,14 @@ IMPORT_EXCEPTIONS: dict[tuple[str, str], str] = {
 }
 
 FACADE_ONLY_BOUNDARIES = {
-    "free_claude_code.application.model_fallback",
-    "free_claude_code.core.openai_responses",
-    "free_claude_code.providers.attempt_loop",
-    "free_claude_code.providers.failure_classification",
-    "free_claude_code.providers.openai_chat",
-    "free_claude_code.providers.recovery_policy",
-    "free_claude_code.providers.request_correction",
-    "free_claude_code.providers.stream_failure_resolution",
+    "anyroute.application.model_fallback",
+    "anyroute.core.openai_responses",
+    "anyroute.providers.attempt_loop",
+    "anyroute.providers.failure_classification",
+    "anyroute.providers.openai_chat",
+    "anyroute.providers.recovery_policy",
+    "anyroute.providers.request_correction",
+    "anyroute.providers.stream_failure_resolution",
 }
 
 
@@ -143,14 +143,14 @@ class _ImportVisitor(ast.NodeVisitor):
 
 def test_api_configuration_access_goes_through_runtime() -> None:
     storage_modules = {
-        "free_claude_code.config.loader",
-        "free_claude_code.config.env_files",
-        "free_claude_code.config.env_migrations",
+        "anyroute.config.loader",
+        "anyroute.config.env_files",
+        "anyroute.config.env_migrations",
     }
     offenders = [
         record.describe()
         for record in _scan_imports(_PACKAGE_ROOT)
-        if record.importer.startswith("free_claude_code.api.")
+        if record.importer.startswith("anyroute.api.")
         and record.imported in storage_modules
     ]
     assert not offenders, (
@@ -487,16 +487,15 @@ def test_provider_backchannel_detector_reports_untyped_private_access(
 
 def test_legacy_first_party_import_detector_rejects_bare_owner_names() -> None:
     record = ImportRecord(
-        importer="free_claude_code.api.routes",
+        importer="anyroute.api.routes",
         imported="core.anthropic",
-        path="free_claude_code/api/routes.py",
+        path="anyroute/api/routes.py",
         line=7,
         inside_function=False,
     )
 
     assert _legacy_first_party_import_offenders([record], {"api", "core"}) == [
-        "free_claude_code/api/routes.py:7: "
-        "free_claude_code.api.routes -> core.anthropic"
+        "anyroute/api/routes.py:7: anyroute.api.routes -> core.anthropic"
     ]
 
 
@@ -734,8 +733,8 @@ def test_core_does_not_import_provider_transport_sdks() -> None:
         record.describe()
         for record in _scan_imports(_PACKAGE_ROOT)
         if (
-            record.importer == "free_claude_code.core"
-            or record.importer.startswith("free_claude_code.core.")
+            record.importer == "anyroute.core"
+            or record.importer.startswith("anyroute.core.")
         )
         and record.imported.split(".", 1)[0] in forbidden_roots
     ]
@@ -744,8 +743,8 @@ def test_core_does_not_import_provider_transport_sdks() -> None:
 
 
 def test_web_tool_workflow_has_no_http_adapter_owner() -> None:
-    former_owner = "free_claude_code.api.web_tools"
-    application_owner = "free_claude_code.application.web_tools"
+    former_owner = "anyroute.api.web_tools"
+    application_owner = "anyroute.application.web_tools"
     forbidden_clients = {"aiohttp", "httpx", "requests", "socket"}
     offenders = [
         record.describe()

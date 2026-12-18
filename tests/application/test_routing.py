@@ -2,21 +2,21 @@ from unittest.mock import patch
 
 import pytest
 
-from free_claude_code.application.errors import UnknownProviderError
-from free_claude_code.application.routing import ModelRouter
-from free_claude_code.config.loader import settings_from_env
-from free_claude_code.config.model_refs import ModelFallback
-from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
-from free_claude_code.config.reasoning import ReasoningPreference
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.anthropic.models import (
+from anyroute.application.errors import UnknownProviderError
+from anyroute.application.routing import ModelRouter
+from anyroute.config.loader import settings_from_env
+from anyroute.config.model_refs import ModelFallback
+from anyroute.config.provider_catalog import PROVIDER_CATALOG
+from anyroute.config.reasoning import ReasoningPreference
+from anyroute.config.settings import Settings
+from anyroute.core.anthropic.models import (
     Message,
     MessagesRequest,
     TokenCountRequest,
 )
-from free_claude_code.core.gateway_model_ids import desktop_model_id
-from free_claude_code.core.openai_responses import OpenAIResponsesRequest
-from free_claude_code.core.reasoning import ReasoningControl, ReasoningEffort
+from anyroute.core.gateway_model_ids import desktop_model_id
+from anyroute.core.openai_responses import OpenAIResponsesRequest
+from anyroute.core.reasoning import ReasoningControl, ReasoningEffort
 
 
 @pytest.mark.parametrize(
@@ -556,7 +556,7 @@ def test_direct_gateway_route_preserves_original_and_deduplicates_canonical_targ
 
 
 def test_model_router_logs_mapping(settings: Settings) -> None:
-    with patch("free_claude_code.application.routing.logger.debug") as mock_log:
+    with patch("anyroute.application.routing.logger.debug") as mock_log:
         ModelRouter(settings).resolve("claude-2.1")
 
     mock_log.assert_called()

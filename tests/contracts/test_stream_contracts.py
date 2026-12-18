@@ -5,13 +5,13 @@ integration tests.
 
 from collections.abc import Iterable
 
-from free_claude_code.core.anthropic import (
+from anyroute.core.anthropic import (
     ContentType,
     ThinkTagParser,
 )
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.anthropic.streaming import format_sse_event
-from free_claude_code.core.anthropic.thinking import ContentChunk
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.anthropic.streaming import format_sse_event
+from anyroute.core.anthropic.thinking import ContentChunk
 from tests.stream_contracts import (
     ScriptedLedger,
     assert_anthropic_stream_contract,

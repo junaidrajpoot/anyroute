@@ -9,25 +9,25 @@ from typing import cast
 import pytest
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from free_claude_code.api.dependencies import app_services
-from free_claude_code.api.request_lifetime import (
+from anyroute.api.dependencies import app_services
+from anyroute.api.request_lifetime import (
     ClientRequestLifetimeMiddleware,
 )
-from free_claude_code.application.model_metadata import ProviderModelInfo
-from free_claude_code.application.ports import (
+from anyroute.application.model_metadata import ProviderModelInfo
+from anyroute.application.ports import (
     ProviderCall,
     ProviderPort,
     RequestRuntimeLease,
     RequestRuntimePort,
 )
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.anthropic import MessagesRequest
-from free_claude_code.core.anthropic.streaming import format_sse_event
-from free_claude_code.core.gemini import GeminiRequest
-from free_claude_code.core.gemini.response import GeminiOutput
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.core.openai_responses import OpenAIResponsesRequest
-from free_claude_code.core.stream_output import StreamOutput
+from anyroute.config.settings import Settings
+from anyroute.core.anthropic import MessagesRequest
+from anyroute.core.anthropic.streaming import format_sse_event
+from anyroute.core.gemini import GeminiRequest
+from anyroute.core.gemini.response import GeminiOutput
+from anyroute.core.json_types import JsonObject
+from anyroute.core.openai_responses import OpenAIResponsesRequest
+from anyroute.core.stream_output import StreamOutput
 from tests.api.support import create_test_app
 
 

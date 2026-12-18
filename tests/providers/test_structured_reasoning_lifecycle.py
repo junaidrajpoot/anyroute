@@ -4,24 +4,24 @@ import json
 
 import pytest
 
-from free_claude_code.application.response_collection import WireProtocol
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.anthropic.sse import SSEEvent, parse_sse_text
-from free_claude_code.core.history_replay import (
+from anyroute.application.response_collection import WireProtocol
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.anthropic.sse import SSEEvent, parse_sse_text
+from anyroute.core.history_replay import (
     AssociatedReplayRecord,
     ReplayOrigin,
     encode_replay,
 )
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.providers.history_replay import (
+from anyroute.core.json_types import JsonObject
+from anyroute.providers.history_replay import (
     normalize_messages_history,
     replay_origin,
 )
-from free_claude_code.providers.openai_chat import CompletedToolCall
-from free_claude_code.providers.openai_chat.reasoning_details import (
+from anyroute.providers.openai_chat import CompletedToolCall
+from anyroute.providers.openai_chat.reasoning_details import (
     StructuredReasoningStream,
 )
-from free_claude_code.providers.openai_chat.stream_output import (
+from anyroute.providers.openai_chat.stream_output import (
     AnthropicChatStreamOutput,
     ChatStreamUsage,
 )

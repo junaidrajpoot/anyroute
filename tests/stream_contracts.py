@@ -1,12 +1,12 @@
 """Anthropic stream shape assertions shared by contract tests and live smoke."""
 
-from free_claude_code.core.anthropic.server_tool_types import (
+from anyroute.core.anthropic.server_tool_types import (
     SERVER_TOOL_USE,
     WEB_FETCH_TOOL_RESULT,
     WEB_SEARCH_TOOL_RESULT,
 )
-from free_claude_code.core.anthropic.sse import SSEEvent
-from free_claude_code.core.anthropic.streaming import AnthropicStreamLedger
+from anyroute.core.anthropic.sse import SSEEvent
+from anyroute.core.anthropic.streaming import AnthropicStreamLedger
 
 # Content blocks that only use content_block_start/stop (no deltas), including
 # Anthropic server tools and eager text emitted in a single start event.

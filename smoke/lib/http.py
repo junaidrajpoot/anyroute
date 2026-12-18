@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx
 
-from free_claude_code.core.anthropic.sse import SSEEvent, parse_sse_lines
+from anyroute.core.anthropic.sse import SSEEvent, parse_sse_lines
 
 from .config import SmokeConfig, auth_headers, redacted
 from .server import RunningServer

@@ -10,70 +10,70 @@ import pytest
 from aiohttp.abc import AbstractResolver
 from fastapi.responses import JSONResponse, StreamingResponse
 
-import free_claude_code.runtime.web_tools.constants as web_tool_constants
-from free_claude_code.api.handlers import MessagesHandler
-from free_claude_code.application.errors import InvalidRequestError
-from free_claude_code.application.execution import ProviderExecutor
-from free_claude_code.application.ports import ProviderCall
-from free_claude_code.application.routing import (
+import anyroute.runtime.web_tools.constants as web_tool_constants
+from anyroute.api.handlers import MessagesHandler
+from anyroute.application.errors import InvalidRequestError
+from anyroute.application.execution import ProviderExecutor
+from anyroute.application.ports import ProviderCall
+from anyroute.application.routing import (
     ModelRouter,
     ProviderModelTarget,
     ResolvedModelRoute,
     RoutedMessagesRequest,
 )
-from free_claude_code.application.web_tools.ports import (
+from anyroute.application.web_tools.ports import (
     WebFetchEgressPolicy,
     WebFetchEgressViolation,
 )
-from free_claude_code.application.web_tools.request import (
+from anyroute.application.web_tools.request import (
     HIDDEN_WEB_SEARCH_NAME,
     forced_server_tool_name,
     plan_automatic_web_search,
     unsupported_server_tool_error,
 )
-from free_claude_code.application.web_tools.service import WebToolService
-from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
-from free_claude_code.config.reasoning import ReasoningPreference
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.anthropic.conversion import AnthropicToOpenAIConverter
-from free_claude_code.core.anthropic.models import (
+from anyroute.application.web_tools.service import WebToolService
+from anyroute.config.provider_catalog import PROVIDER_CATALOG
+from anyroute.config.reasoning import ReasoningPreference
+from anyroute.config.settings import Settings
+from anyroute.core.anthropic.conversion import AnthropicToOpenAIConverter
+from anyroute.core.anthropic.models import (
     ContentBlockServerToolUse,
     Message,
     MessagesRequest,
     Tool,
 )
-from free_claude_code.core.anthropic.native import (
+from anyroute.core.anthropic.native import (
     NativeMessagesOptions,
     build_native_messages_request,
 )
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.anthropic.sse_aggregation import (
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.anthropic.sse_aggregation import (
     aggregate_anthropic_sse_to_message,
 )
-from free_claude_code.core.anthropic.streaming import format_sse_event
-from free_claude_code.core.failures import ExecutionFailure, FailureKind
-from free_claude_code.core.gemini.native_request import messages_to_gemini
-from free_claude_code.core.history_replay import ReplayOrigin, prepare_history
-from free_claude_code.core.json_types import JsonObject, load_json_value
-from free_claude_code.core.openai_responses import OpenAIResponsesRequest
-from free_claude_code.core.openai_responses.errors import ResponsesConversionError
-from free_claude_code.core.openai_responses.provider_input import (
+from anyroute.core.anthropic.streaming import format_sse_event
+from anyroute.core.failures import ExecutionFailure, FailureKind
+from anyroute.core.gemini.native_request import messages_to_gemini
+from anyroute.core.history_replay import ReplayOrigin, prepare_history
+from anyroute.core.json_types import JsonObject, load_json_value
+from anyroute.core.openai_responses import OpenAIResponsesRequest
+from anyroute.core.openai_responses.errors import ResponsesConversionError
+from anyroute.core.openai_responses.provider_input import (
     build_responses_provider_request,
 )
-from free_claude_code.core.reasoning import ReasoningPolicy
-from free_claude_code.core.stream_output import StreamOutput, call_references
-from free_claude_code.core.version import package_version
-from free_claude_code.core.web_tools import WebFetchResult, WebSearchResult
-from free_claude_code.providers.gemini.stream import GeminiStream
-from free_claude_code.providers.openai_chat.stream_output import (
+from anyroute.core.reasoning import ReasoningPolicy
+from anyroute.core.stream_output import StreamOutput, call_references
+from anyroute.core.version import package_version
+from anyroute.core.web_tools import WebFetchResult, WebSearchResult
+from anyroute.providers.gemini.stream import GeminiStream
+from anyroute.providers.openai_chat.stream_output import (
     AnthropicChatStreamOutput,
 )
-from free_claude_code.runtime.web_tools import egress as web_egress
-from free_claude_code.runtime.web_tools.client import (
+from anyroute.runtime.web_tools import egress as web_egress
+from anyroute.runtime.web_tools.client import (
     HTTPWebToolsClient,
     _read_response_body_capped,
 )
-from free_claude_code.runtime.web_tools.egress import (
+from anyroute.runtime.web_tools.egress import (
     get_validated_stream_addrinfos_for_egress,
 )
 from tests.mock_calls import positional_arguments
@@ -2072,11 +2072,11 @@ async def test_web_fetch_pins_validated_addresses_for_every_redirect(
 
     with (
         patch(
-            "free_claude_code.runtime.web_tools.client.ClientSession",
+            "anyroute.runtime.web_tools.client.ClientSession",
             return_value=client_cm,
         ),
         patch(
-            "free_claude_code.runtime.web_tools.client.TCPConnector",
+            "anyroute.runtime.web_tools.client.TCPConnector",
             side_effect=connector,
         ),
     ):
@@ -2103,7 +2103,7 @@ async def test_run_web_fetch_follows_redirect_when_each_hop_is_allowed() -> None
     res_ok = _aiohttp_response(200, url="http://8.8.8.8/final", body=b"hello world")
     client_cm, session = _aiohttp_client_session_patch(res_redirect, res_ok)
     with patch(
-        "free_claude_code.runtime.web_tools.client.ClientSession",
+        "anyroute.runtime.web_tools.client.ClientSession",
         return_value=client_cm,
     ):
         out = await HTTPWebToolsClient().fetch(
@@ -2123,7 +2123,7 @@ async def test_run_web_fetch_truncates_large_body_to_byte_cap(
     client_cm, _ = _aiohttp_client_session_patch(res_ok)
     monkeypatch.setattr(web_tool_constants, "MAX_WEB_FETCH_RESPONSE_BYTES", 100)
     with patch(
-        "free_claude_code.runtime.web_tools.client.ClientSession",
+        "anyroute.runtime.web_tools.client.ClientSession",
         return_value=client_cm,
     ):
         out = await HTTPWebToolsClient().fetch(
@@ -2145,7 +2145,7 @@ async def test_run_web_fetch_redirect_to_blocked_host_raises() -> None:
     client_cm, session = _aiohttp_client_session_patch(res_redirect)
     with (
         patch(
-            "free_claude_code.runtime.web_tools.client.ClientSession",
+            "anyroute.runtime.web_tools.client.ClientSession",
             return_value=client_cm,
         ),
         pytest.raises(WebFetchEgressViolation),
@@ -2161,7 +2161,7 @@ async def test_run_web_fetch_redirect_without_location_raises() -> None:
     client_cm, _ = _aiohttp_client_session_patch(res_bad)
     with (
         patch(
-            "free_claude_code.runtime.web_tools.client.ClientSession",
+            "anyroute.runtime.web_tools.client.ClientSession",
             return_value=client_cm,
         ),
         pytest.raises(WebFetchEgressViolation, match="missing Location"),
@@ -2175,11 +2175,9 @@ async def test_run_web_fetch_excess_redirects_raises() -> None:
     res2 = _aiohttp_response(302, url="http://8.8.8.8/b", location="/c", body=b"")
     client_cm, _ = _aiohttp_client_session_patch(res1, res2)
     with (
+        patch("anyroute.runtime.web_tools.constants.MAX_WEB_FETCH_REDIRECTS", 1),
         patch(
-            "free_claude_code.runtime.web_tools.constants.MAX_WEB_FETCH_REDIRECTS", 1
-        ),
-        patch(
-            "free_claude_code.runtime.web_tools.client.ClientSession",
+            "anyroute.runtime.web_tools.client.ClientSession",
             return_value=client_cm,
         ),
         pytest.raises(WebFetchEgressViolation, match="exceeded maximum redirects"),
@@ -2552,9 +2550,7 @@ async def test_streams_web_fetch_error_summary_generic_by_default(
         tool_choice={"type": "tool", "name": "web_fetch"},
     )
 
-    with patch(
-        "free_claude_code.application.web_tools.service.logger.warning"
-    ) as log_warn:
+    with patch("anyroute.application.web_tools.service.logger.warning") as log_warn:
         raw = "".join(
             [
                 event

@@ -11,21 +11,21 @@ import httpx
 import pytest
 from openai.types.chat import ChatCompletionChunk
 
-from free_claude_code.api.response_streams import bind_response_lifetime
-from free_claude_code.application.model_fallback import stream_model_candidates
-from free_claude_code.application.response_collection import WireProtocol
-from free_claude_code.application.routing import ProviderModelCandidate
-from free_claude_code.core.anthropic import aggregate_anthropic_sse_to_message
-from free_claude_code.core.anthropic.passthrough import NativeMessagesRequest
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.json_types import JsonObject, load_json_value
-from free_claude_code.core.stream_delivery import current_stream_delivery
-from free_claude_code.core.stream_output import StreamOutput
-from free_claude_code.providers.nvidia_nim import NvidiaNimProvider
-from free_claude_code.providers.nvidia_nim.client import NvidiaNimChatBehavior
-from free_claude_code.providers.openai_chat.presentation import ChatStreamPresenter
-from free_claude_code.providers.openai_stream import OpenAIStreamAdapter
-from free_claude_code.providers.recovery_errors import RetryableProviderProtocolError
+from anyroute.api.response_streams import bind_response_lifetime
+from anyroute.application.model_fallback import stream_model_candidates
+from anyroute.application.response_collection import WireProtocol
+from anyroute.application.routing import ProviderModelCandidate
+from anyroute.core.anthropic import aggregate_anthropic_sse_to_message
+from anyroute.core.anthropic.passthrough import NativeMessagesRequest
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.json_types import JsonObject, load_json_value
+from anyroute.core.stream_delivery import current_stream_delivery
+from anyroute.core.stream_output import StreamOutput
+from anyroute.providers.nvidia_nim import NvidiaNimProvider
+from anyroute.providers.nvidia_nim.client import NvidiaNimChatBehavior
+from anyroute.providers.openai_chat.presentation import ChatStreamPresenter
+from anyroute.providers.openai_stream import OpenAIStreamAdapter
+from anyroute.providers.recovery_errors import RetryableProviderProtocolError
 from tests.api.test_response_streams import _serve
 from tests.api.test_tool_call_buffer import _response
 from tests.api.test_tool_call_buffer_transports import _tools

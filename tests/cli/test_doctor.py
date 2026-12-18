@@ -8,15 +8,15 @@ from pathlib import Path
 import httpx
 import pytest
 
-from free_claude_code.cli import doctor
-from free_claude_code.config import paths
-from free_claude_code.config.loader import ManagedConfigStore, settings_from_env
-from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
-from free_claude_code.config.server_urls import local_proxy_root_url
-from free_claude_code.config.settings import ENV_KEY_BY_SETTING, Settings, env_setting
-from free_claude_code.core.json_types import JsonObject, JsonValue
-from free_claude_code.providers.openai_codex import auth as openai_auth
-from free_claude_code.runtime import diagnostics
+from anyroute.cli import doctor
+from anyroute.config import paths
+from anyroute.config.loader import ManagedConfigStore, settings_from_env
+from anyroute.config.provider_catalog import PROVIDER_CATALOG
+from anyroute.config.server_urls import local_proxy_root_url
+from anyroute.config.settings import ENV_KEY_BY_SETTING, Settings, env_setting
+from anyroute.core.json_types import JsonObject, JsonValue
+from anyroute.providers.openai_codex import auth as openai_auth
+from anyroute.runtime import diagnostics
 from tests.wire_payload import decode_object, object_payload
 
 
@@ -499,7 +499,7 @@ def test_probe_returns_only_version(
 def test_clipboard_adapter_maps_backend_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from free_claude_code.cli import clipboard
+    from anyroute.cli import clipboard
 
     def unavailable(text: object):
         raise clipboard.pyperclip.PyperclipException("no desktop")
@@ -512,7 +512,7 @@ def test_clipboard_adapter_maps_backend_failure(
 def test_doctor_version_does_not_collect_or_copy(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from free_claude_code.cli import entrypoints
+    from anyroute.cli import entrypoints
 
     def forbidden():
         pytest.fail("version must not collect or copy a report")
@@ -546,7 +546,7 @@ def test_fallback_model_efforts_are_json_serializable_in_doctor_report() -> None
 def test_disconnect_mode_does_not_collect_or_copy_diagnostics(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from free_claude_code.harnesses import integration_cleanup
+    from anyroute.harnesses import integration_cleanup
 
     calls = []
     monkeypatch.setattr(
@@ -571,7 +571,7 @@ def test_disconnect_mode_does_not_collect_or_copy_diagnostics(
 def test_disconnect_mode_reports_failure_and_nonzero_exit(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    from free_claude_code.harnesses import integration_cleanup
+    from anyroute.harnesses import integration_cleanup
 
     def fail():
         raise integration_cleanup.IntegrationCleanupError("Could not disconnect Codex.")

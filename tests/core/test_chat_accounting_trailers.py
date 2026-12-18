@@ -5,14 +5,14 @@ from copy import deepcopy
 
 import pytest
 
-from free_claude_code.core.chat_completions.tool_calls import (
+from anyroute.core.chat_completions.tool_calls import (
     ChatToolCallBuffer,
     CompletedChatBatch,
     CompletedChatCall,
 )
-from free_claude_code.core.failures import ExecutionFailure
-from free_claude_code.core.json_types import JsonObject, JsonValue
-from free_claude_code.core.tool_call_buffer import RetentionBudget, ToolBufferLimitError
+from anyroute.core.failures import ExecutionFailure
+from anyroute.core.json_types import JsonObject, JsonValue
+from anyroute.core.tool_call_buffer import RetentionBudget, ToolBufferLimitError
 from tests.core.test_chat_tool_buffer import call, event
 from tests.wire_payload import array_payload, object_array, object_payload
 

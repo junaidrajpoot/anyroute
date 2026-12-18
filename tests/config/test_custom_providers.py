@@ -3,13 +3,13 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from free_claude_code.application.errors import UnknownProviderError
-from free_claude_code.application.routing import ModelRouter
-from free_claude_code.config.custom_providers import (
+from anyroute.application.errors import UnknownProviderError
+from anyroute.application.routing import ModelRouter
+from anyroute.config.custom_providers import (
     CustomProviderDefinition,
     encode_custom_providers,
 )
-from free_claude_code.config.settings import Settings
+from anyroute.config.settings import Settings
 
 ID = "custom_" + "a" * 32
 

@@ -1,7 +1,7 @@
 import pytest
 
-from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
-from free_claude_code.providers.runtime.config import build_provider_config
+from anyroute.config.provider_catalog import PROVIDER_CATALOG
+from anyroute.providers.runtime.config import build_provider_config
 from smoke.lib.config import SmokeConfig
 from smoke.lib.e2e import ConversationDriver, SmokeServerDriver, assert_product_stream
 from smoke.lib.local_providers import first_local_provider_model_id

@@ -5,15 +5,15 @@ from copy import deepcopy
 
 import pytest
 
-from free_claude_code.application.response_collection import WireProtocol
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.history_replay import decode_replay
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.providers.kilo import KiloProvider
-from free_claude_code.providers.openai_chat.reasoning_details import (
+from anyroute.application.response_collection import WireProtocol
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.history_replay import decode_replay
+from anyroute.core.json_types import JsonObject
+from anyroute.providers.kilo import KiloProvider
+from anyroute.providers.openai_chat.reasoning_details import (
     StructuredReasoningStream,
 )
-from free_claude_code.providers.openai_chat.stream_output import (
+from anyroute.providers.openai_chat.stream_output import (
     AnthropicChatStreamOutput,
     ChatStreamUsage,
 )

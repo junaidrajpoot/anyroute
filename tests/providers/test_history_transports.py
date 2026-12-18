@@ -19,17 +19,17 @@ import httpx2
 import pytest
 from openai import AsyncOpenAI
 
-from free_claude_code.application.execution import ProviderExecutor
-from free_claude_code.application.ports import ProviderCall
-from free_claude_code.application.response_collection import (
+from anyroute.application.execution import ProviderExecutor
+from anyroute.application.ports import ProviderCall
+from anyroute.application.response_collection import (
     WireProtocol,
     collected_frames,
 )
-from free_claude_code.core.anthropic import aggregate_anthropic_sse_to_message
-from free_claude_code.core.anthropic.models import MessagesRequest
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.failures import ExecutionFailure, FailureKind
-from free_claude_code.core.history_replay import (
+from anyroute.core.anthropic import aggregate_anthropic_sse_to_message
+from anyroute.core.anthropic.models import MessagesRequest
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.failures import ExecutionFailure, FailureKind
+from anyroute.core.history_replay import (
     HistoryProtocol,
     ReplayRecord,
     decode_replay,
@@ -37,20 +37,20 @@ from free_claude_code.core.history_replay import (
     readable_reasoning,
     resolve_messages_replay,
 )
-from free_claude_code.core.json_types import JsonObject, JsonValue, load_json_value
-from free_claude_code.core.openai_responses import OpenAIResponsesRequest
-from free_claude_code.core.reasoning import ReasoningPolicy
-from free_claude_code.core.stream_output import StreamOutput
-from free_claude_code.core.stream_recovery import ContinuationSeed
-from free_claude_code.providers.admission import ProviderAdmission
-from free_claude_code.providers.anthropic_messages.transport import (
+from anyroute.core.json_types import JsonObject, JsonValue, load_json_value
+from anyroute.core.openai_responses import OpenAIResponsesRequest
+from anyroute.core.reasoning import ReasoningPolicy
+from anyroute.core.stream_output import StreamOutput
+from anyroute.core.stream_recovery import ContinuationSeed
+from anyroute.providers.admission import ProviderAdmission
+from anyroute.providers.anthropic_messages.transport import (
     AnthropicMessagesTransport,
 )
-from free_claude_code.providers.endpoint_types import EndpointContext
-from free_claude_code.providers.history_replay import replay_origin
-from free_claude_code.providers.open_router import OpenRouterProvider
-from free_claude_code.providers.openai_chat.provider import OpenAIChatProvider
-from free_claude_code.providers.openai_responses.transport import (
+from anyroute.providers.endpoint_types import EndpointContext
+from anyroute.providers.history_replay import replay_origin
+from anyroute.providers.open_router import OpenRouterProvider
+from anyroute.providers.openai_chat.provider import OpenAIChatProvider
+from anyroute.providers.openai_responses.transport import (
     OpenAIResponsesTransport,
 )
 from tests.application.test_execution import (
@@ -333,7 +333,7 @@ async def _harness(
             )
         else:
             with patch(
-                "free_claude_code.providers.openai_chat.client.AsyncOpenAI",
+                "anyroute.providers.openai_chat.client.AsyncOpenAI",
                 return_value=client,
             ):
                 provider = (
@@ -892,7 +892,7 @@ async def test_successful_fallback_preserves_raw_state_and_gets_unmodified_input
         )
 
     with patch(
-        "free_claude_code.providers.openai_chat.client.AsyncOpenAI",
+        "anyroute.providers.openai_chat.client.AsyncOpenAI",
         return_value=_client(reply),
     ):
         provider = OpenRouterProvider(

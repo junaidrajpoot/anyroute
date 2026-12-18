@@ -4,15 +4,15 @@ from copy import deepcopy
 
 import pytest
 
-from free_claude_code.api.response_streams import (
+from anyroute.api.response_streams import (
     ManagedStreamingResponse,
     chat_sse_streaming_response,
     gemini_sse_streaming_response,
 )
-from free_claude_code.core.anthropic.sse import parse_sse_text
-from free_claude_code.core.chat_completions.request import ChatRequest
-from free_claude_code.core.gemini import GeminiRequest
-from free_claude_code.core.reasoning import ReasoningPolicy
+from anyroute.core.anthropic.sse import parse_sse_text
+from anyroute.core.chat_completions.request import ChatRequest
+from anyroute.core.gemini import GeminiRequest
+from anyroute.core.reasoning import ReasoningPolicy
 from tests.api.test_tool_call_buffer import _response
 from tests.provider_calls import provider_call
 from tests.providers.test_chat_translated_transport import _tool_names

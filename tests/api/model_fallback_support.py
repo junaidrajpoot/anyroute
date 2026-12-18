@@ -7,17 +7,17 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from free_claude_code.application.errors import InvalidRequestError
-from free_claude_code.application.ports import ProviderCall
-from free_claude_code.config.model_refs import ModelFallback
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.anthropic import MessagesRequest
-from free_claude_code.core.anthropic.streaming import format_sse_event
-from free_claude_code.core.failures import ExecutionFailure, FailureKind
-from free_claude_code.core.json_types import JsonObject
-from free_claude_code.core.openai_responses import OpenAIResponsesRequest
-from free_claude_code.core.reasoning import ReasoningPolicy
-from free_claude_code.core.stream_output import StreamOutput
+from anyroute.application.errors import InvalidRequestError
+from anyroute.application.ports import ProviderCall
+from anyroute.config.model_refs import ModelFallback
+from anyroute.config.settings import Settings
+from anyroute.core.anthropic import MessagesRequest
+from anyroute.core.anthropic.streaming import format_sse_event
+from anyroute.core.failures import ExecutionFailure, FailureKind
+from anyroute.core.json_types import JsonObject
+from anyroute.core.openai_responses import OpenAIResponsesRequest
+from anyroute.core.reasoning import ReasoningPolicy
+from anyroute.core.stream_output import StreamOutput
 from tests.api.support import create_test_app
 
 
@@ -284,7 +284,7 @@ def fallback_client(
 
     with (
         patch(
-            "free_claude_code.api.routes.resolve_provider",
+            "anyroute.api.routes.resolve_provider",
             side_effect=resolve,
         ),
         TestClient(app) as client,

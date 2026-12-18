@@ -7,14 +7,14 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 
-from free_claude_code.config.constants import PROVIDER_MAX_ATTEMPTS_DEFAULT
-from free_claude_code.config.loader import settings_from_env
-from free_claude_code.config.settings import Settings
-from free_claude_code.providers.admission import ProviderOperationKind
-from free_claude_code.providers.admission_policy import ProviderAdmissionLimits
-from free_claude_code.providers.admission_registry import ProviderAdmissionRegistry
-from free_claude_code.providers.nvidia_nim import NvidiaNimProvider
-from free_claude_code.runtime.provider_manager import ProviderRuntimeManager
+from anyroute.config.constants import PROVIDER_MAX_ATTEMPTS_DEFAULT
+from anyroute.config.loader import settings_from_env
+from anyroute.config.settings import Settings
+from anyroute.providers.admission import ProviderOperationKind
+from anyroute.providers.admission_policy import ProviderAdmissionLimits
+from anyroute.providers.admission_registry import ProviderAdmissionRegistry
+from anyroute.providers.nvidia_nim import NvidiaNimProvider
+from anyroute.runtime.provider_manager import ProviderRuntimeManager
 from tests.providers.test_provider_admission import _open, _status_error
 from tests.runtime.test_provider_manager import RuntimeFactory
 
@@ -247,7 +247,7 @@ async def test_separate_provider_ids_and_managers_have_independent_capacity() ->
 async def test_custom_registry_entry_lives_until_retired_generation_cleanup_succeeds() -> (
     None
 ):
-    from free_claude_code.config.custom_providers import CustomProviderDefinition
+    from anyroute.config.custom_providers import CustomProviderDefinition
 
     custom_id = "custom_12345678123412341234123456789abc"
     settings = Settings(
@@ -293,8 +293,8 @@ async def test_custom_registry_entry_lives_until_retired_generation_cleanup_succ
 async def test_history_cache_survives_settings_and_key_replacement_but_clears_on_close() -> (
     None
 ):
-    from free_claude_code.core.history_replay import HistoryMode, ReplayOrigin
-    from free_claude_code.providers.history_negotiation import HistoryNegotiation
+    from anyroute.core.history_replay import HistoryMode, ReplayOrigin
+    from anyroute.providers.history_negotiation import HistoryNegotiation
 
     settings = settings_from_env(
         {"NVIDIA_NIM_API_KEY": "first-key", "PROVIDER_RATE_LIMIT": 1000000}
@@ -353,7 +353,7 @@ async def test_history_cache_survives_settings_and_key_replacement_but_clears_on
 async def test_exceptional_factories_retain_history_cache_across_replacement(
     kind: str,
 ) -> None:
-    from free_claude_code.core.history_replay import HistoryMode
+    from anyroute.core.history_replay import HistoryMode
     from tests.config.test_custom_providers import definition
 
     custom = definition(

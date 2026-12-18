@@ -3,14 +3,14 @@
 import httpx
 import pytest
 
-from free_claude_code.config.loader import settings_from_env
-from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
-from free_claude_code.config.settings import Settings
-from free_claude_code.providers.admission_registry import ProviderAdmissionRegistry
-from free_claude_code.providers.anthropic import AnthropicProvider
-from free_claude_code.providers.runtime import ProviderRuntime
-from free_claude_code.providers.runtime.config import build_provider_config
-from free_claude_code.runtime.provider_manager import ProviderRuntimeManager
+from anyroute.config.loader import settings_from_env
+from anyroute.config.provider_catalog import PROVIDER_CATALOG
+from anyroute.config.settings import Settings
+from anyroute.providers.admission_registry import ProviderAdmissionRegistry
+from anyroute.providers.anthropic import AnthropicProvider
+from anyroute.providers.runtime import ProviderRuntime
+from anyroute.providers.runtime.config import build_provider_config
+from anyroute.runtime.provider_manager import ProviderRuntimeManager
 from tests.providers.support import immediate_admission
 from tests.providers.test_anthropic_discovery import metadata
 

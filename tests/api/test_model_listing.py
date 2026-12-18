@@ -2,13 +2,13 @@ import pytest
 from fastapi.applications import FastAPI
 from fastapi.testclient import TestClient
 
-from free_claude_code.application.model_metadata import ProviderModelInfo
-from free_claude_code.application.routing import ModelRouter
-from free_claude_code.config.custom_providers import CustomProviderDefinition
-from free_claude_code.config.loader import settings_from_env
-from free_claude_code.config.model_refs import ModelFallback
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.model_capabilities import ModelInputModality
+from anyroute.application.model_metadata import ProviderModelInfo
+from anyroute.application.routing import ModelRouter
+from anyroute.config.custom_providers import CustomProviderDefinition
+from anyroute.config.loader import settings_from_env
+from anyroute.config.model_refs import ModelFallback
+from anyroute.config.settings import Settings
+from anyroute.core.model_capabilities import ModelInputModality
 from tests.api.support import create_test_app, provider_manager_for_app
 from tests.wire_payload import (
     array_payload,

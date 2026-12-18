@@ -1,26 +1,26 @@
 import re
 from pathlib import Path
 
-from free_claude_code.config.provider_catalog import PROVIDER_CATALOG
-from free_claude_code.providers.base import BaseProvider
-from free_claude_code.providers.cloudflare import CloudflareProvider
-from free_claude_code.providers.deepseek import DeepSeekProvider
-from free_claude_code.providers.gemini import GeminiProvider
-from free_claude_code.providers.github_copilot.provider import GitHubCopilotProvider
-from free_claude_code.providers.groq import GroqProvider
-from free_claude_code.providers.kilo import KiloProvider
-from free_claude_code.providers.lmstudio import LMStudioProvider
-from free_claude_code.providers.mistral import MistralProvider
-from free_claude_code.providers.nvidia_nim import NvidiaNimProvider
-from free_claude_code.providers.open_router import OpenRouterProvider
-from free_claude_code.providers.openai_api import OpenAIAPIProvider
-from free_claude_code.providers.openai_chat import (
+from anyroute.config.provider_catalog import PROVIDER_CATALOG
+from anyroute.providers.base import BaseProvider
+from anyroute.providers.cloudflare import CloudflareProvider
+from anyroute.providers.deepseek import DeepSeekProvider
+from anyroute.providers.gemini import GeminiProvider
+from anyroute.providers.github_copilot.provider import GitHubCopilotProvider
+from anyroute.providers.groq import GroqProvider
+from anyroute.providers.kilo import KiloProvider
+from anyroute.providers.lmstudio import LMStudioProvider
+from anyroute.providers.mistral import MistralProvider
+from anyroute.providers.nvidia_nim import NvidiaNimProvider
+from anyroute.providers.open_router import OpenRouterProvider
+from anyroute.providers.openai_api import OpenAIAPIProvider
+from anyroute.providers.openai_chat import (
     OPENAI_CHAT_PROFILES,
     OpenAIChatProvider,
 )
-from free_claude_code.providers.openai_codex.provider import OpenAICodexProvider
-from free_claude_code.providers.opencode import OpenCodeProvider
-from free_claude_code.providers.vertex import VertexProvider
+from anyroute.providers.openai_codex.provider import OpenAICodexProvider
+from anyroute.providers.opencode import OpenCodeProvider
+from anyroute.providers.vertex import VertexProvider
 from smoke.features import FEATURE_INVENTORY
 
 
@@ -64,8 +64,8 @@ def test_product_coverage_is_not_satisfied_by_prereq_probes() -> None:
 
 
 def test_provider_registry_includes_builtins() -> None:
-    from free_claude_code.providers.alibaba_cloud import AlibabaCloudProvider
-    from free_claude_code.providers.anthropic import AnthropicProvider
+    from anyroute.providers.alibaba_cloud import AlibabaCloudProvider
+    from anyroute.providers.anthropic import AnthropicProvider
 
     specialized_provider_classes = {
         "alibaba_cloud": AlibabaCloudProvider,

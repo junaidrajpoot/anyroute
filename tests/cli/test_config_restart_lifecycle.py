@@ -11,20 +11,20 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from free_claude_code.api.app import create_app
-from free_claude_code.api.ports import ApiServices
-from free_claude_code.cli import commands, desktop
-from free_claude_code.cli.desktop import DesktopController
-from free_claude_code.cli.launchers import common
-from free_claude_code.config import paths
-from free_claude_code.config.loader import ManagedConfigSnapshot, ManagedConfigStore
-from free_claude_code.config.settings import Settings
-from free_claude_code.core.interprocess_lock import InterprocessFileLock
-from free_claude_code.providers.runtime import ProviderRuntime
-from free_claude_code.runtime.application import ApplicationRuntime, RestartCallback
-from free_claude_code.runtime.asgi import RuntimeASGIApp
-from free_claude_code.runtime.configuration import ConfigurationService
-from free_claude_code.runtime.provider_manager import ProviderRuntimeManager
+from anyroute.api.app import create_app
+from anyroute.api.ports import ApiServices
+from anyroute.cli import commands, desktop
+from anyroute.cli.desktop import DesktopController
+from anyroute.cli.launchers import common
+from anyroute.config import paths
+from anyroute.config.loader import ManagedConfigSnapshot, ManagedConfigStore
+from anyroute.config.settings import Settings
+from anyroute.core.interprocess_lock import InterprocessFileLock
+from anyroute.providers.runtime import ProviderRuntime
+from anyroute.runtime.application import ApplicationRuntime, RestartCallback
+from anyroute.runtime.asgi import RuntimeASGIApp
+from anyroute.runtime.configuration import ConfigurationService
+from anyroute.runtime.provider_manager import ProviderRuntimeManager
 from tests.web_tools_support import StubWebToolsClient
 from tests.wire_payload import object_payload, response_object
 
@@ -81,7 +81,7 @@ def test_harness_waits_through_owner_apply_restart(
             runtime,
         )
 
-    monkeypatch.setattr("free_claude_code.runtime.bootstrap.build_asgi_app", build)
+    monkeypatch.setattr("anyroute.runtime.bootstrap.build_asgi_app", build)
     monkeypatch.setattr(commands, "kill_all_best_effort", lambda: None)
     monkeypatch.setattr(desktop, "config_dir_path", paths.config_dir_path)
     # Exercise both installed owner paths on every host without native tray code.
@@ -255,7 +255,7 @@ def test_supervised_http_apply_finishes_and_reconnects(
             runtime,
         )
 
-    monkeypatch.setattr("free_claude_code.runtime.bootstrap.build_asgi_app", build)
+    monkeypatch.setattr("anyroute.runtime.bootstrap.build_asgi_app", build)
     monkeypatch.setattr(commands, "kill_all_best_effort", lambda: None)
     supervisor = commands.ServerSupervisor(console_logging=False)
     errors = []
