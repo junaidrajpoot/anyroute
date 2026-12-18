@@ -112,7 +112,7 @@ def test_lifecycle_preserves_other_agents_and_refreshes_owned_settings(
     assert jb.configure(config, "http://localhost:8082", "token", True)["connected"]
     assert registry.read_bytes() == original
     saved = decode_object(config.read_text())
-    entry = object_payload(saved["agent_servers"])["Claude Code (FCC)"]
+    entry = object_payload(saved["agent_servers"])["Claude Code (AnyRoute)"]
     assert object_payload(entry)["command"] == str(node)
     assert object_payload(entry)["args"] == [str(script), "--hide-claude-auth"]
     assert (
@@ -134,7 +134,7 @@ def test_lifecycle_preserves_other_agents_and_refreshes_owned_settings(
     _, updated = install(registry, systems, version="0.80.0")
     assert jb.refresh_connected(config, "http://localhost:9090", "rotated")
     refreshed = object_payload(decode_object(config.read_text())["agent_servers"])[
-        "Claude Code (FCC)"
+        "Claude Code (AnyRoute)"
     ]
     assert array_payload(object_payload(refreshed)["args"])[0] == str(updated)
     assert (
@@ -146,7 +146,7 @@ def test_lifecycle_preserves_other_agents_and_refreshes_owned_settings(
         object_payload(object_payload(refreshed)["env"])["CLAUDE_CODE_AUTO_MODE_SERVER"]
         == "1"
     )
-    # Older FCC wrote it; Claude then drops credentials from background agents.
+    # Older AnyRoute wrote it; Claude then drops credentials from background agents.
     assert "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST" not in object_payload(
         object_payload(refreshed)["env"]
     )
@@ -206,7 +206,7 @@ def test_missing_installation_never_creates_config(
         "{",
         "[]",
         '{"agent_servers":[]}',
-        '{"agent_servers":{"Claude Code (FCC)":{"command":"other"}}}',
+        '{"agent_servers":{"Claude Code (AnyRoute)":{"command":"other"}}}',
         '{"agent_servers":{},"agent_servers":{}}',
     ],
 )
@@ -299,7 +299,7 @@ def test_platform_layout_and_launch(
     node, script = install(registry, systems)
     jb.configure(config, "http://localhost:8082", "token", True)
     entry = object_payload(decode_object(config.read_text())["agent_servers"])[
-        "Claude Code (FCC)"
+        "Claude Code (AnyRoute)"
     ]
     assert object_payload(entry)["command"] == str(node)
     assert array_payload(object_payload(entry)["args"])[0] == str(script)
@@ -323,7 +323,7 @@ def test_previous_ide_is_preferred_and_system_node_is_fallback(
     monkeypatch.setattr(jb.shutil, "which", replace_which)
     jb.refresh_connected(config, "http://localhost:8082", "token")
     entry = object_payload(decode_object(config.read_text())["agent_servers"])[
-        "Claude Code (FCC)"
+        "Claude Code (AnyRoute)"
     ]
     assert object_payload(entry)["command"] == str(system.resolve())
     assert array_payload(object_payload(entry)["args"])[0] == str(script)

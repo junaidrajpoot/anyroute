@@ -8,8 +8,8 @@ from pathlib import Path
 from dotenv import dotenv_values
 from dotenv.parser import parse_stream
 
-FCC_ENV_FILE_ENV = "FCC_ENV_FILE"
-FCC_CONFIG_SCHEMA_ENV = "FCC_CONFIG_SCHEMA"
+AR_ENV_FILE_ENV = "AR_ENV_FILE"
+AR_CONFIG_SCHEMA_ENV = "AR_CONFIG_SCHEMA"
 ANTHROPIC_AUTH_TOKEN_ENV = "ANTHROPIC_AUTH_TOKEN"
 PROXY_AUTH_ENABLED_ENV = "PROXY_AUTH_ENABLED"
 
@@ -20,7 +20,7 @@ def legacy_explicit_env_path(
     """Return the pre-schema explicit dotenv import path, when configured."""
 
     source = env if env is not None else os.environ
-    value = source.get(FCC_ENV_FILE_ENV, "").strip()
+    value = source.get(AR_ENV_FILE_ENV, "").strip()
     return Path(value).expanduser() if value else None
 
 

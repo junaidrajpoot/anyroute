@@ -72,7 +72,7 @@ def test_bug_forms_require_description_and_post_install_diagnostics() -> None:
     )
     assert all(field["type"] == "textarea" for field in post_fields)
     assert object_payload(post_fields[1]["attributes"])["render"] == "json"
-    assert "fcc-doctor" in string_payload(
+    assert "ar-doctor" in string_payload(
         object_payload(post_fields[1]["attributes"])["description"]
     )
     assert len(pre_fields) == 1
@@ -83,42 +83,50 @@ def test_bug_forms_require_description_and_post_install_diagnostics() -> None:
 @pytest.mark.parametrize(
     "body, valid, version",
     [
-        ('### FCC doctor output\n\n```json\n{"version":"1.2.3"}\n```', True, "1.2.3"),
         (
-            '### FCC doctor output\n\n<details>\n<summary>FCC doctor output</summary>\n\n```json\n{"version":"1.2.3"}\n```\n\n</details>',
+            '### AnyRoute doctor output\n\n```json\n{"version":"1.2.3"}\n```',
             True,
             "1.2.3",
         ),
         (
-            '### FCC doctor output\r\n\r\n<details>\r\n<summary>Diagnostics</summary>\r\n\r\n```json\r\n{"version":"1.2.3"}\r\n```\r\n\r\n</details>',
+            '### AnyRoute doctor output\n\n<details>\n<summary>AnyRoute doctor output</summary>\n\n```json\n{"version":"1.2.3"}\n```\n\n</details>',
             True,
             "1.2.3",
         ),
         (
-            "### FCC doctor output\n\n<details>\n<summary>Diagnostics</summary>\n\n```json\n{invalid}\n```\n\n</details>",
+            '### AnyRoute doctor output\r\n\r\n<details>\r\n<summary>Diagnostics</summary>\r\n\r\n```json\r\n{"version":"1.2.3"}\r\n```\r\n\r\n</details>',
+            True,
+            "1.2.3",
+        ),
+        (
+            "### AnyRoute doctor output\n\n<details>\n<summary>Diagnostics</summary>\n\n```json\n{invalid}\n```\n\n</details>",
             False,
             None,
         ),
         (
-            '### FCC doctor output\r\n\r\n```json\r\n{"version":"1.2.3"}\r\n```',
+            '### AnyRoute doctor output\r\n\r\n```json\r\n{"version":"1.2.3"}\r\n```',
             True,
             "1.2.3",
         ),
-        ('### FCC doctor output\n\n{"version":"0+unknown"}', True, None),
+        ('### AnyRoute doctor output\n\n{"version":"0+unknown"}', True, None),
         (
-            '### FCC doctor output\n\n{"version":"6.2.67.dev1+g123"}',
+            '### AnyRoute doctor output\n\n{"version":"6.2.67.dev1+g123"}',
             True,
             "6.2.67.dev1+g123",
         ),
         (
-            '### Describe the issue\n\nversion 9.9.9\n\n### FCC doctor output\n\n{"version":"1.2.3"}',
+            '### Describe the issue\n\nversion 9.9.9\n\n### AnyRoute doctor output\n\n{"version":"1.2.3"}',
             True,
             "1.2.3",
         ),
-        ("### FCC doctor output\n\n{invalid}", False, None),
-        ('### FCC doctor output\n\n{"version":123}', False, None),
-        ('### FCC doctor output\n\n{"version":"hello 1.2.3"}', False, None),
-        ("### FCC doctor output\n\n{}\n\n### FCC version\n\n1.2.3", False, None),
+        ("### AnyRoute doctor output\n\n{invalid}", False, None),
+        ('### AnyRoute doctor output\n\n{"version":123}', False, None),
+        ('### AnyRoute doctor output\n\n{"version":"hello 1.2.3"}', False, None),
+        (
+            "### AnyRoute doctor output\n\n{}\n\n### AnyRoute version\n\n1.2.3",
+            False,
+            None,
+        ),
         ("### Installation issue\n\nCannot install", True, None),
         ("unstructured issue 1.2.3", False, None),
     ],
@@ -155,9 +163,9 @@ def test_plain_doctor_report_can_be_collapsed_without_changing_its_data(
     doctor.main([])
     assert load_json_value(capsys.readouterr().out) == report
     assert load_json_value(copied[0]) == report
-    body = "### FCC doctor output\n\n" + copied[0]
+    body = "### AnyRoute doctor output\n\n" + copied[0]
     collapsed = _collapse_report(body)
-    assert collapsed.startswith("### FCC doctor output\n\n<details>\n")
+    assert collapsed.startswith("### AnyRoute doctor output\n\n<details>\n")
     assert (
         load_json_value(collapsed.split("```json\n", 1)[1].rsplit("```", 1)[0])
         == report
@@ -188,7 +196,7 @@ def test_collapsing_only_changes_doctor_section_and_is_idempotent(
 ) -> None:
     report = '{"version":"1.2.3","model":"$&```</details>"}'
     content = f"```json\n{report}\n```" if fenced else report
-    before = "### Describe the issue\n\nMy description and ![image](https://example.com/image.png)\n\n### FCC doctor output\n\n"
+    before = "### Describe the issue\n\nMy description and ![image](https://example.com/image.png)\n\n### AnyRoute doctor output\n\n"
     after = "\n\n### Other details\n\nKeep this text exactly.\n"
     body = (before + content + after).replace("\n", newline)
     collapsed = _collapse_report(body)
@@ -203,9 +211,9 @@ def test_collapsing_only_changes_doctor_section_and_is_idempotent(
     "body",
     [
         "### Installation issue\n\nCannot install",
-        "### FCC version\n\n1.2.3",
-        "### FCC doctor output\n\n{invalid}",
-        '### FCC doctor output\n\n{"version":"1.2.3"}\n\n### FCC doctor output\n\n{"version":"1.2.3"}',
+        "### AnyRoute version\n\n1.2.3",
+        "### AnyRoute doctor output\n\n{invalid}",
+        '### AnyRoute doctor output\n\n{"version":"1.2.3"}\n\n### AnyRoute doctor output\n\n{"version":"1.2.3"}',
     ],
 )
 def test_collapsing_leaves_other_or_invalid_reports_untouched(body: str) -> None:
@@ -281,13 +289,13 @@ def test_numeric_version_comparison_uses_all_three_components() -> None:
 
 
 def test_field_pattern_extracts_the_issue_form_value() -> None:
-    body = """### FCC version
+    body = """### AnyRoute version
 
 4.6.1
 
 ### CLI
 
-Claude Code (fcc-claude)
+Claude Code (ar-claude)
 """
 
     match = re.search(_workflow_pattern("fieldPattern"), body, flags=re.MULTILINE)
@@ -301,8 +309,8 @@ def test_workflow_owns_one_idempotent_triage_state() -> None:
 
     assert "types: [opened, edited]" in workflow
     assert "issues: write" in workflow
-    assert "needs-fcc-version" in workflow
-    assert "<!-- fcc-version-validator -->" in workflow
+    assert "needs-ar-version" in workflow
+    assert "<!-- ar-version-validator -->" in workflow
     assert "github.rest.issues.createLabel" in workflow
     assert "github.rest.issues.addLabels" in workflow
     assert "github.rest.issues.removeLabel" in workflow
@@ -411,9 +419,9 @@ await run(github, context);
 comments.push({
   id: 102,
   user: { login: "github-actions[bot]" },
-  body: "<!-- fcc-version-outdated -->\nstale",
+  body: "<!-- ar-version-outdated -->\nstale",
 });
-liveIssue.labels = [{ name: "needs-fcc-version" }];
+liveIssue.labels = [{ name: "needs-ar-version" }];
 liveIssue.body = bodyFor("None");
 await run(github, context);
 
@@ -425,9 +433,9 @@ process.stdout.write(JSON.stringify({ calls, comments }));
         .replace(
             "__BODY_FOR__",
             (
-                "(value) => `### FCC version\\n\\n${value}\\n\\n### CLI\\n\\nClaude Code`"
+                "(value) => `### AnyRoute version\\n\\n${value}\\n\\n### CLI\\n\\nClaude Code`"
                 if form == "legacy"
-                else '(value) => value === "None" ? "### Installation issue\\n\\nCannot install" : `### FCC doctor output\\n\\n${JSON.stringify({version: value})}`'
+                else '(value) => value === "None" ? "### Installation issue\\n\\nCannot install" : `### AnyRoute doctor output\\n\\n${JSON.stringify({version: value})}`'
             ),
         )
     )
@@ -449,7 +457,7 @@ process.stdout.write(JSON.stringify({ calls, comments }));
         string_payload(object_payload(call["args"])["body"])
         for call in calls
         if call["name"] == "createComment"
-        and "fcc-version-outdated"
+        and "ar-version-outdated"
         in string_payload(object_payload(call["args"])["body"])
     )
     assert "`17.23.455`" in next(
@@ -481,10 +489,10 @@ def test_release_lookup_distinguishes_no_release_from_failure(
 const run = new Function("github", "context", __SOURCE__);
 const deleted = [];
 const github = {
-  paginate: async () => [{id: 42, user: {login: "github-actions[bot]"}, body: "<!-- fcc-version-outdated -->"}],
+  paginate: async () => [{id: 42, user: {login: "github-actions[bot]"}, body: "<!-- ar-version-outdated -->"}],
   rest: {
     issues: {
-      get: async () => ({data: {labels: [], body: "### FCC version\\n\\n1.2.3"}}),
+      get: async () => ({data: {labels: [], body: "### AnyRoute version\\n\\n1.2.3"}}),
       deleteComment: async ({comment_id}) => deleted.push(comment_id),
     },
     repos: {getLatestRelease: async () => {throw {status: __STATUS__};}},
@@ -524,12 +532,12 @@ const run = new Function("github", "context", __SOURCE__);
 const calls = [];
 const github = {
   paginate: async () => [
-    {id: 1, user: {login: "github-actions[bot]"}, body: "<!-- fcc-version-validator -->"},
-    {id: 2, user: {login: "github-actions[bot]"}, body: "<!-- fcc-version-outdated -->"},
+    {id: 1, user: {login: "github-actions[bot]"}, body: "<!-- ar-version-validator -->"},
+    {id: 2, user: {login: "github-actions[bot]"}, body: "<!-- ar-version-outdated -->"},
   ],
   rest: {
     issues: {
-      get: async () => ({data: {labels: [{name: "needs-fcc-version"}], body: "### FCC version\\n\\nanyroute " + __VERSION__}}),
+      get: async () => ({data: {labels: [{name: "needs-ar-version"}], body: "### AnyRoute version\\n\\nanyroute " + __VERSION__}}),
       removeLabel: async () => calls.push("removeLabel"),
       deleteComment: async ({comment_id}) => calls.push(comment_id),
     },

@@ -6,23 +6,12 @@ from pathlib import Path
 
 import pytest
 
-FCC_COMMANDS = (
-    "fcc-desktop",
-    "fcc-server",
-    "fcc-claude",
-    "fcc-codex",
-    "fcc-pi",
-    "fcc-opencode",
-    "fcc-cline",
-    "fcc-hermes",
-    "fcc-dsh",
-    "fcc-grok",
-    "fcc-muse",
-    "fcc-aider",
-    "fcc-agy",
-    "fcc-doctor",
-    "fcc-update",
-    "fcc-init",
+AR_COMMANDS = (
+    "ar-desktop",
+    "ar-server",
+    "ar-claude",
+    "ar-doctor",
+    "ar-update",
     "anyroute",
 )
 
@@ -50,8 +39,8 @@ def _create_windows_shortcut(
 ) -> None:
     shortcut_path.parent.mkdir(parents=True, exist_ok=True)
     env = os.environ | {
-        "FCC_TEST_SHORTCUT": str(shortcut_path),
-        "FCC_TEST_TARGET": str(target_path),
+        "AR_TEST_SHORTCUT": str(shortcut_path),
+        "AR_TEST_TARGET": str(target_path),
         "PSMODULEPATH": module_path,
     }
     subprocess.run(
@@ -61,8 +50,8 @@ def _create_windows_shortcut(
             "-Command",
             (
                 "$shell = New-Object -ComObject WScript.Shell; "
-                "$shortcut = $shell.CreateShortcut($env:FCC_TEST_SHORTCUT); "
-                "$shortcut.TargetPath = $env:FCC_TEST_TARGET; "
+                "$shortcut = $shell.CreateShortcut($env:AR_TEST_SHORTCUT); "
+                "$shortcut.TargetPath = $env:AR_TEST_TARGET; "
                 "$shortcut.Save()"
             ),
         ],
@@ -78,7 +67,7 @@ class PosixUninstallHarness:
     home: Path
     bin_dir: Path
     tool_bin: Path
-    fcc_home: Path
+    ar_home: Path
     log: Path
     env: dict[str, str]
 
@@ -93,7 +82,7 @@ class PosixUninstallHarness:
         if not include_uv and uv.exists():
             uv.unlink()
         if not include_doctor:
-            (self.tool_bin / "fcc-doctor").unlink(missing_ok=True)
+            (self.tool_bin / "ar-doctor").unlink(missing_ok=True)
         return subprocess.run(
             ["/bin/sh", str(_repo_root() / "scripts" / "uninstall.sh"), *args],
             check=False,
@@ -108,7 +97,7 @@ class PosixUninstallHarness:
         return self.log.read_text(encoding="utf-8").splitlines()
 
     def remove_entry_points(self) -> None:
-        for name in FCC_COMMANDS:
+        for name in AR_COMMANDS:
             (self.tool_bin / name).unlink(missing_ok=True)
 
     def use_process_list_fallback(self, process_line: str) -> None:
@@ -117,7 +106,7 @@ class PosixUninstallHarness:
         _write_executable(
             fallback_bin / "ps",
             """#!/bin/sh
-printf '%s\n' "$FCC_PS_OUTPUT"
+printf '%s\n' "$AR_PS_OUTPUT"
 """,
         )
         awk = shutil.which("awk", path=self.env["PATH"])
@@ -125,10 +114,10 @@ printf '%s\n' "$FCC_PS_OUTPUT"
             pytest.skip("awk is required for the POSIX process fallback scenario")
         _write_executable(
             fallback_bin / "awk",
-            '#!/bin/sh\nexec "$FCC_TEST_AWK" "$@"\n',
+            '#!/bin/sh\nexec "$AR_TEST_AWK" "$@"\n',
         )
-        self.env["FCC_TEST_AWK"] = awk
-        self.env["FCC_PS_OUTPUT"] = process_line
+        self.env["AR_TEST_AWK"] = awk
+        self.env["AR_PS_OUTPUT"] = process_line
         self.env["PATH"] = str(fallback_bin)
 
 
@@ -140,15 +129,15 @@ def posix_uninstall_harness(tmp_path: Path) -> PosixUninstallHarness:
     home = tmp_path / "home"
     bin_dir = home / ".local" / "bin"
     tool_bin = tmp_path / "tool-bin"
-    fcc_home = home / ".fcc"
+    ar_home = home / ".anyroute"
     log = tmp_path / "calls.log"
-    for path in (bin_dir, tool_bin, fcc_home):
+    for path in (bin_dir, tool_bin, ar_home):
         path.mkdir(parents=True)
-    (fcc_home / "config.json").write_text("{}", encoding="utf-8")
-    for name in FCC_COMMANDS:
+    (ar_home / "config.json").write_text("{}", encoding="utf-8")
+    for name in AR_COMMANDS:
         _write_executable(tool_bin / name, "#!/bin/sh\nexit 0\n")
     _write_executable(
-        tool_bin / "fcc-doctor",
+        tool_bin / "ar-doctor",
         """#!/bin/sh
 echo "doctor:$*" >> "$CALL_LOG"
 [ "$*" = "--disconnect-integrations" ] || exit 45
@@ -160,7 +149,7 @@ if [ "$FAIL_STEP" = "legacy-helper" ]; then
     echo "unrecognized arguments: --disconnect-integrations" >&2
     exit 2
 fi
-echo "Disconnected recognized FCC editor/app integrations."
+echo "Disconnected recognized AnyRoute editor/app integrations."
 """,
     )
 
@@ -171,9 +160,9 @@ echo "Disconnected recognized FCC editor/app integrations."
     _write_executable(
         bin_dir / "pgrep",
         """#!/bin/sh
-[ -n "${FCC_RUNNING_COMMAND:-}" ] || exit 1
+[ -n "${AR_RUNNING_COMMAND:-}" ] || exit 1
 case "$*" in
-    *"$FCC_RUNNING_COMMAND"*) printf '4242\n'; exit 0 ;;
+    *"$AR_RUNNING_COMMAND"*) printf '4242\n'; exit 0 ;;
     *) exit 1 ;;
 esac
 """,
@@ -199,7 +188,7 @@ if [ "${1:-}" = "tool" ] && [ "${2:-}" = "uninstall" ]; then
         echo 'Tool `anyroute` is not installed' >&2
         exit 2
     fi
-    for name in fcc-desktop fcc-server fcc-claude fcc-codex fcc-pi fcc-opencode fcc-cline fcc-hermes fcc-dsh fcc-grok fcc-muse fcc-aider fcc-agy fcc-doctor fcc-update fcc-init anyroute; do
+    for name in ar-desktop ar-server ar-claude ar-doctor ar-update anyroute; do
         /bin/rm -f "$FAKE_TOOL_BIN/$name"
     done
     echo "Uninstalled anyroute"
@@ -212,7 +201,7 @@ exit 43
         bin_dir / "rm",
         """#!/bin/sh
 echo "rm:$*" >> "$CALL_LOG"
-if [ "$FAIL_STEP" = "purge" ] && [ "$*" = "-rf $HOME/.fcc" ]; then
+if [ "$FAIL_STEP" = "purge" ] && [ "$*" = "-rf $HOME/.anyroute" ]; then
     echo "simulated purge failure" >&2
     exit 44
 fi
@@ -245,12 +234,12 @@ printf '%s\n' "$FAKE_UNAME"
             "CALL_LOG": str(log),
             "FAKE_TOOL_BIN": str(tool_bin),
             "FAKE_UNAME": "Darwin",
-            "FCC_RUNNING_COMMAND": "",
+            "AR_RUNNING_COMMAND": "",
             "FAIL_STEP": "",
         }
     )
     env.pop("XDG_BIN_HOME", None)
-    return PosixUninstallHarness(home, bin_dir, tool_bin, fcc_home, log, env)
+    return PosixUninstallHarness(home, bin_dir, tool_bin, ar_home, log, env)
 
 
 @pytest.mark.parametrize("marker_directory", ["Contents", "Contents/Resources"])
@@ -267,9 +256,9 @@ def test_uninstall_sh_removes_and_verifies_only_fcc(
 
     assert result.returncode == 0, result.stderr
     assert "AnyRoute CC has been removed and verified." in result.stdout
-    assert not posix_uninstall_harness.fcc_home.exists()
+    assert not posix_uninstall_harness.ar_home.exists()
     assert all(
-        not (posix_uninstall_harness.tool_bin / name).exists() for name in FCC_COMMANDS
+        not (posix_uninstall_harness.tool_bin / name).exists() for name in AR_COMMANDS
     )
     assert (posix_uninstall_harness.bin_dir / "uv").exists()
     assert (posix_uninstall_harness.bin_dir / "claude").exists()
@@ -282,7 +271,7 @@ def test_uninstall_sh_removes_and_verifies_only_fcc(
         "uv:tool uninstall anyroute",
         f"rm:-f {posix_uninstall_harness.home / 'Desktop' / 'AnyRoute CC.app'}",
         f"rm:-rf {posix_uninstall_harness.home / 'Applications' / 'AnyRoute CC.app'}",
-        f"rm:-rf {posix_uninstall_harness.fcc_home}",
+        f"rm:-rf {posix_uninstall_harness.ar_home}",
     ]
 
 
@@ -294,7 +283,7 @@ def test_uninstall_sh_is_idempotent_when_tool_is_already_absent(
     result = posix_uninstall_harness.run("--keep-integrations", fail_step="missing")
 
     assert result.returncode == 0, result.stderr
-    assert not posix_uninstall_harness.fcc_home.exists()
+    assert not posix_uninstall_harness.ar_home.exists()
     assert "already absent" in result.stdout
     assert not any(
         call.startswith("doctor:") for call in posix_uninstall_harness.calls()
@@ -306,7 +295,7 @@ def test_uninstall_sh_preserves_tool_and_config_when_cleanup_is_unconfirmed(
     posix_uninstall_harness: PosixUninstallHarness,
     failure: str,
 ) -> None:
-    before = (posix_uninstall_harness.fcc_home / "config.json").read_bytes()
+    before = (posix_uninstall_harness.ar_home / "config.json").read_bytes()
 
     result = posix_uninstall_harness.run(
         fail_step=failure, include_doctor=failure != "missing-helper"
@@ -314,11 +303,11 @@ def test_uninstall_sh_preserves_tool_and_config_when_cleanup_is_unconfirmed(
 
     assert result.returncode != 0
     assert "--keep-integrations" in result.stderr
-    assert (posix_uninstall_harness.fcc_home / "config.json").read_bytes() == before
+    assert (posix_uninstall_harness.ar_home / "config.json").read_bytes() == before
     assert all(
         (posix_uninstall_harness.tool_bin / name).exists()
-        for name in FCC_COMMANDS
-        if name != "fcc-doctor" or failure != "missing-helper"
+        for name in AR_COMMANDS
+        if name != "ar-doctor" or failure != "missing-helper"
     )
     assert posix_uninstall_harness.calls() == ["uv:tool dir --bin"] + (
         [] if failure == "missing-helper" else ["doctor:--disconnect-integrations"]
@@ -332,9 +321,9 @@ def test_uninstall_sh_can_explicitly_keep_integrations_without_cleanup_helper(
     result = posix_uninstall_harness.run("--keep-integrations", include_doctor=False)
 
     assert result.returncode == 0, result.stderr
-    assert not posix_uninstall_harness.fcc_home.exists()
+    assert not posix_uninstall_harness.ar_home.exists()
     assert all(
-        not (posix_uninstall_harness.tool_bin / name).exists() for name in FCC_COMMANDS
+        not (posix_uninstall_harness.tool_bin / name).exists() for name in AR_COMMANDS
     )
     assert posix_uninstall_harness.calls()[:2] == [
         "uv:tool dir --bin",
@@ -353,7 +342,7 @@ def test_uninstall_sh_does_not_purge_when_tool_and_cleanup_helper_are_absent(
     result = posix_uninstall_harness.run(fail_step="missing")
 
     assert result.returncode != 0
-    assert posix_uninstall_harness.fcc_home.exists()
+    assert posix_uninstall_harness.ar_home.exists()
     assert "--keep-integrations" in result.stderr
     assert posix_uninstall_harness.calls() == ["uv:tool dir --bin"]
 
@@ -370,7 +359,7 @@ def test_uninstall_sh_preserves_unrelated_macos_desktop_link(
     result = posix_uninstall_harness.run()
 
     assert result.returncode == 0, result.stderr
-    assert "non-FCC link" in result.stdout
+    assert "non-AnyRoute link" in result.stdout
     assert desktop_link.readlink() == unrelated
 
 
@@ -414,7 +403,7 @@ def test_uninstall_sh_preserves_config_when_tool_removal_is_unconfirmed(
     result = posix_uninstall_harness.run(fail_step=failure)
 
     assert result.returncode != 0
-    assert posix_uninstall_harness.fcc_home.exists()
+    assert posix_uninstall_harness.ar_home.exists()
     assert "AnyRoute CC has been removed and verified." not in result.stdout
     assert not any(call.startswith("rm:") for call in posix_uninstall_harness.calls())
 
@@ -425,7 +414,7 @@ def test_uninstall_sh_requires_uv_before_deleting_config(
     result = posix_uninstall_harness.run(include_uv=False)
 
     assert result.returncode != 0
-    assert posix_uninstall_harness.fcc_home.exists()
+    assert posix_uninstall_harness.ar_home.exists()
     assert "uv is required" in result.stderr
     assert posix_uninstall_harness.calls() == []
 
@@ -436,9 +425,9 @@ def test_uninstall_sh_reports_purge_failure_after_verified_tool_removal(
     result = posix_uninstall_harness.run(fail_step="purge")
 
     assert result.returncode != 0
-    assert posix_uninstall_harness.fcc_home.exists()
+    assert posix_uninstall_harness.ar_home.exists()
     assert all(
-        not (posix_uninstall_harness.tool_bin / name).exists() for name in FCC_COMMANDS
+        not (posix_uninstall_harness.tool_bin / name).exists() for name in AR_COMMANDS
     )
     assert "AnyRoute CC has been removed and verified." not in result.stdout
 
@@ -451,14 +440,14 @@ def test_uninstall_sh_dry_run_is_non_mutating(
     result = posix_uninstall_harness.run("--dry-run", include_doctor=include_doctor)
 
     assert result.returncode == 0, result.stderr
-    assert posix_uninstall_harness.fcc_home.exists()
+    assert posix_uninstall_harness.ar_home.exists()
     assert all(
         (posix_uninstall_harness.tool_bin / name).exists()
-        for name in FCC_COMMANDS
-        if name != "fcc-doctor" or include_doctor
+        for name in AR_COMMANDS
+        if name != "ar-doctor" or include_doctor
     )
     assert posix_uninstall_harness.calls() == []
-    assert "fcc-doctor --disconnect-integrations" in result.stdout
+    assert "ar-doctor --disconnect-integrations" in result.stdout
     assert "Dry run complete. No changes were made." in result.stdout
 
 
@@ -468,24 +457,24 @@ def test_uninstall_sh_rejects_invalid_options_before_mutation(
     result = posix_uninstall_harness.run("--unknown")
 
     assert result.returncode != 0
-    assert posix_uninstall_harness.fcc_home.exists()
+    assert posix_uninstall_harness.ar_home.exists()
     assert posix_uninstall_harness.calls() == []
 
 
-@pytest.mark.parametrize("command_name", FCC_COMMANDS)
-def test_uninstall_sh_rejects_running_fcc_before_mutation(
+@pytest.mark.parametrize("command_name", AR_COMMANDS)
+def test_uninstall_sh_rejects_running_ar_before_mutation(
     posix_uninstall_harness: PosixUninstallHarness,
     command_name: str,
 ) -> None:
-    posix_uninstall_harness.env["FCC_RUNNING_COMMAND"] = command_name
+    posix_uninstall_harness.env["AR_RUNNING_COMMAND"] = command_name
 
     result = posix_uninstall_harness.run()
 
     assert result.returncode != 0
     assert command_name in result.stderr
-    assert posix_uninstall_harness.fcc_home.exists()
+    assert posix_uninstall_harness.ar_home.exists()
     assert all(
-        (posix_uninstall_harness.tool_bin / name).exists() for name in FCC_COMMANDS
+        (posix_uninstall_harness.tool_bin / name).exists() for name in AR_COMMANDS
     )
     assert posix_uninstall_harness.calls() == []
 
@@ -494,7 +483,7 @@ def test_uninstall_sh_rejects_running_fcc_before_mutation(
     ("command_name", "process_args"),
     (
         ("anyroute", "/home/user/.local/bin/anyroute"),
-        ("fcc-server", "/usr/bin/python3 /home/user/.local/bin/fcc-server"),
+        ("ar-server", "/usr/bin/python3 /home/user/.local/bin/ar-server"),
     ),
 )
 def test_uninstall_sh_process_fallback_reads_full_command_line(
@@ -507,7 +496,7 @@ def test_uninstall_sh_process_fallback_reads_full_command_line(
     result = posix_uninstall_harness.run()
 
     assert result.returncode != 0
-    assert posix_uninstall_harness.fcc_home.exists()
+    assert posix_uninstall_harness.ar_home.exists()
     assert posix_uninstall_harness.calls() == []
     assert command_name in result.stderr
 
@@ -517,7 +506,7 @@ class PowerShellUninstallHarness:
     home: Path
     bin_dir: Path
     tool_bin: Path
-    fcc_home: Path
+    ar_home: Path
     log: Path
     env: dict[str, str]
     powershell: str
@@ -536,7 +525,7 @@ class PowerShellUninstallHarness:
         if not include_uv and uv.exists():
             uv.unlink()
         if not include_doctor:
-            (self.tool_bin / "fcc-doctor.cmd").unlink(missing_ok=True)
+            (self.tool_bin / "ar-doctor.cmd").unlink(missing_ok=True)
         return subprocess.run(
             [
                 self.powershell,
@@ -563,7 +552,7 @@ class PowerShellUninstallHarness:
         return self.log.read_text(encoding="utf-8").splitlines()
 
     def remove_entry_points(self) -> None:
-        for name in FCC_COMMANDS:
+        for name in AR_COMMANDS:
             (self.tool_bin / f"{name}.cmd").unlink(missing_ok=True)
 
 
@@ -586,18 +575,18 @@ def powershell_uninstall_harness(
     home = tmp_path / "home"
     bin_dir = home / ".local" / "bin"
     tool_bin = tmp_path / "tool-bin"
-    fcc_home = home / ".fcc"
+    ar_home = home / ".anyroute"
     app_data = tmp_path / "app-data"
     local_app_data = tmp_path / "local-app-data"
     log = tmp_path / "calls.log"
-    for path in (bin_dir, tool_bin, fcc_home, app_data, local_app_data):
+    for path in (bin_dir, tool_bin, ar_home, app_data, local_app_data):
         path.mkdir(parents=True)
-    (fcc_home / "config.json").write_text("{}", encoding="utf-8")
-    for name in FCC_COMMANDS:
+    (ar_home / "config.json").write_text("{}", encoding="utf-8")
+    for name in AR_COMMANDS:
         (tool_bin / f"{name}.cmd").write_text(
             "@echo off\nexit /b 0\n", encoding="utf-8"
         )
-    (tool_bin / "fcc-doctor.cmd").write_text(
+    (tool_bin / "ar-doctor.cmd").write_text(
         r"""@echo off
 echo doctor:%*>>"%CALL_LOG%"
 if not "%*"=="--disconnect-integrations" exit /b 55
@@ -609,7 +598,7 @@ if "%FAIL_STEP%"=="legacy-helper" (
     echo unrecognized arguments: --disconnect-integrations 1>&2
     exit /b 2
 )
-echo Disconnected recognized FCC editor/app integrations.
+echo Disconnected recognized AnyRoute editor/app integrations.
 exit /b 0
 """,
         encoding="utf-8",
@@ -619,7 +608,7 @@ exit /b 0
     claude_state.parent.mkdir(parents=True)
     claude_state.write_text('{"native": true}\n', encoding="utf-8")
 
-    uv_commands = " ".join(FCC_COMMANDS)
+    uv_commands = " ".join(AR_COMMANDS)
     (bin_dir / "uv.cmd").write_text(
         rf"""@echo off
 echo uv:%*>>"%CALL_LOG%"
@@ -667,7 +656,7 @@ function Remove-Item {
     Add-Content -LiteralPath $env:CALL_LOG -Value "remove:$LiteralPath"
     if (
         $env:FAIL_STEP -eq "purge" -and
-        $LiteralPath -eq (Join-Path $env:USERPROFILE ".fcc")
+        $LiteralPath -eq (Join-Path $env:USERPROFILE ".anyroute")
     ) {
         throw "simulated purge failure"
     }
@@ -677,16 +666,16 @@ function Get-Process {
     [CmdletBinding()]
     param([string[]] $Name)
 
-    if ([string]::IsNullOrWhiteSpace($env:FCC_RUNNING_COMMAND)) {
+    if ([string]::IsNullOrWhiteSpace($env:AR_RUNNING_COMMAND)) {
         return
     }
     foreach ($requestedName in $Name) {
-        if ($requestedName -eq $env:FCC_RUNNING_COMMAND) {
+        if ($requestedName -eq $env:AR_RUNNING_COMMAND) {
             [pscustomobject] @{ Id = 4242; ProcessName = $requestedName }
         }
     }
 }
-$installer = [scriptblock]::Create([IO.File]::ReadAllText($env:FCC_UNINSTALLER))
+$installer = [scriptblock]::Create([IO.File]::ReadAllText($env:AR_UNINSTALLER))
 $uninstallOptions = @{}
 if ($env:UNINSTALL_DRY_RUN -eq "1") {
     $uninstallOptions.DryRun = $true
@@ -712,7 +701,7 @@ if ($env:UNINSTALL_KEEP_INTEGRATIONS -eq "1") {
         _create_windows_shortcut(
             powershell,
             shortcut,
-            tool_bin / "fcc-desktop.cmd",
+            tool_bin / "ar-desktop.cmd",
             powershell_module_paths[powershell],
         )
 
@@ -731,15 +720,15 @@ if ($env:UNINSTALL_KEEP_INTEGRATIONS -eq "1") {
             "LOCALAPPDATA": str(local_app_data),
             "CALL_LOG": str(log),
             "FAKE_TOOL_BIN": str(tool_bin),
-            "FCC_UNINSTALLER": str(_repo_root() / "scripts" / "uninstall.ps1"),
-            "FCC_RUNNING_COMMAND": "",
+            "AR_UNINSTALLER": str(_repo_root() / "scripts" / "uninstall.ps1"),
+            "AR_RUNNING_COMMAND": "",
             "FAIL_STEP": "",
             "UNINSTALL_DRY_RUN": "0",
             "UNINSTALL_KEEP_INTEGRATIONS": "0",
         }
     )
     return PowerShellUninstallHarness(
-        home, bin_dir, tool_bin, fcc_home, log, env, powershell, wrapper
+        home, bin_dir, tool_bin, ar_home, log, env, powershell, wrapper
     )
 
 
@@ -750,10 +739,10 @@ def test_uninstall_ps1_removes_and_verifies_only_fcc(
 
     assert result.returncode == 0, result.stderr
     assert "AnyRoute CC has been removed and verified." in result.stdout
-    assert not powershell_uninstall_harness.fcc_home.exists()
+    assert not powershell_uninstall_harness.ar_home.exists()
     assert all(
         not (powershell_uninstall_harness.tool_bin / f"{name}.cmd").exists()
-        for name in FCC_COMMANDS
+        for name in AR_COMMANDS
     )
     assert (powershell_uninstall_harness.bin_dir / "uv.cmd").exists()
     assert (powershell_uninstall_harness.bin_dir / "claude.cmd").exists()
@@ -766,7 +755,7 @@ def test_uninstall_ps1_removes_and_verifies_only_fcc(
         "uv:tool uninstall anyroute",
         f"remove:{Path(powershell_uninstall_harness.env['USERPROFILE']) / 'Desktop' / 'AnyRoute CC.lnk'}",
         f"remove:{Path(powershell_uninstall_harness.env['APPDATA']) / 'Microsoft' / 'Windows' / 'Start Menu' / 'Programs' / 'AnyRoute CC.lnk'}",
-        f"remove:{powershell_uninstall_harness.fcc_home}",
+        f"remove:{powershell_uninstall_harness.ar_home}",
     ]
 
 
@@ -805,7 +794,7 @@ def test_uninstall_ps1_is_idempotent_when_tool_is_already_absent(
     )
 
     assert result.returncode == 0, result.stderr
-    assert not powershell_uninstall_harness.fcc_home.exists()
+    assert not powershell_uninstall_harness.ar_home.exists()
     assert "already absent" in result.stdout
     assert not any(
         call.startswith("doctor:") for call in powershell_uninstall_harness.calls()
@@ -817,7 +806,7 @@ def test_uninstall_ps1_preserves_tool_and_config_when_cleanup_is_unconfirmed(
     powershell_uninstall_harness: PowerShellUninstallHarness,
     failure: str,
 ) -> None:
-    before = (powershell_uninstall_harness.fcc_home / "config.json").read_bytes()
+    before = (powershell_uninstall_harness.ar_home / "config.json").read_bytes()
 
     result = powershell_uninstall_harness.run(
         fail_step=failure, include_doctor=failure != "missing-helper"
@@ -825,13 +814,11 @@ def test_uninstall_ps1_preserves_tool_and_config_when_cleanup_is_unconfirmed(
 
     assert result.returncode != 0
     assert "-KeepIntegrations" in result.stderr
-    assert (
-        powershell_uninstall_harness.fcc_home / "config.json"
-    ).read_bytes() == before
+    assert (powershell_uninstall_harness.ar_home / "config.json").read_bytes() == before
     assert all(
         (powershell_uninstall_harness.tool_bin / f"{name}.cmd").exists()
-        for name in FCC_COMMANDS
-        if name != "fcc-doctor" or failure != "missing-helper"
+        for name in AR_COMMANDS
+        if name != "ar-doctor" or failure != "missing-helper"
     )
     assert powershell_uninstall_harness.calls() == ["uv:tool dir --bin"] + (
         [] if failure == "missing-helper" else ["doctor:--disconnect-integrations"]
@@ -847,10 +834,10 @@ def test_uninstall_ps1_can_explicitly_keep_integrations_without_cleanup_helper(
     )
 
     assert result.returncode == 0, result.stderr
-    assert not powershell_uninstall_harness.fcc_home.exists()
+    assert not powershell_uninstall_harness.ar_home.exists()
     assert all(
         not (powershell_uninstall_harness.tool_bin / f"{name}.cmd").exists()
-        for name in FCC_COMMANDS
+        for name in AR_COMMANDS
     )
     assert powershell_uninstall_harness.calls()[:2] == [
         "uv:tool dir --bin",
@@ -869,7 +856,7 @@ def test_uninstall_ps1_does_not_purge_when_tool_and_cleanup_helper_are_absent(
     result = powershell_uninstall_harness.run(fail_step="missing")
 
     assert result.returncode != 0
-    assert powershell_uninstall_harness.fcc_home.exists()
+    assert powershell_uninstall_harness.ar_home.exists()
     assert "-KeepIntegrations" in result.stderr
     assert powershell_uninstall_harness.calls() == ["uv:tool dir --bin"]
 
@@ -882,7 +869,7 @@ def test_uninstall_ps1_preserves_config_when_tool_removal_is_unconfirmed(
     result = powershell_uninstall_harness.run(fail_step=failure)
 
     assert result.returncode != 0
-    assert powershell_uninstall_harness.fcc_home.exists()
+    assert powershell_uninstall_harness.ar_home.exists()
     assert "AnyRoute CC has been removed and verified." not in result.stdout
     assert not any(
         call.startswith("remove:") for call in powershell_uninstall_harness.calls()
@@ -895,7 +882,7 @@ def test_uninstall_ps1_requires_uv_before_deleting_config(
     result = powershell_uninstall_harness.run(include_uv=False)
 
     assert result.returncode != 0
-    assert powershell_uninstall_harness.fcc_home.exists()
+    assert powershell_uninstall_harness.ar_home.exists()
     assert "uv is required" in result.stderr
     assert powershell_uninstall_harness.calls() == []
 
@@ -906,10 +893,10 @@ def test_uninstall_ps1_reports_purge_failure_after_verified_tool_removal(
     result = powershell_uninstall_harness.run(fail_step="purge")
 
     assert result.returncode != 0
-    assert powershell_uninstall_harness.fcc_home.exists()
+    assert powershell_uninstall_harness.ar_home.exists()
     assert all(
         not (powershell_uninstall_harness.tool_bin / f"{name}.cmd").exists()
-        for name in FCC_COMMANDS
+        for name in AR_COMMANDS
     )
     assert "AnyRoute CC has been removed and verified." not in result.stdout
 
@@ -924,32 +911,32 @@ def test_uninstall_ps1_dry_run_is_non_mutating(
     )
 
     assert result.returncode == 0, result.stderr
-    assert powershell_uninstall_harness.fcc_home.exists()
+    assert powershell_uninstall_harness.ar_home.exists()
     assert all(
         (powershell_uninstall_harness.tool_bin / f"{name}.cmd").exists()
-        for name in FCC_COMMANDS
-        if name != "fcc-doctor" or include_doctor
+        for name in AR_COMMANDS
+        if name != "ar-doctor" or include_doctor
     )
     assert powershell_uninstall_harness.calls() == []
-    assert "fcc-doctor --disconnect-integrations" in result.stdout
+    assert "ar-doctor --disconnect-integrations" in result.stdout
     assert "Dry run complete. No changes were made." in result.stdout
 
 
-@pytest.mark.parametrize("command_name", FCC_COMMANDS)
-def test_uninstall_ps1_rejects_running_fcc_before_mutation(
+@pytest.mark.parametrize("command_name", AR_COMMANDS)
+def test_uninstall_ps1_rejects_running_ar_before_mutation(
     powershell_uninstall_harness: PowerShellUninstallHarness,
     command_name: str,
 ) -> None:
-    powershell_uninstall_harness.env["FCC_RUNNING_COMMAND"] = command_name
+    powershell_uninstall_harness.env["AR_RUNNING_COMMAND"] = command_name
 
     result = powershell_uninstall_harness.run()
 
     assert result.returncode != 0
     assert command_name in result.stderr
-    assert powershell_uninstall_harness.fcc_home.exists()
+    assert powershell_uninstall_harness.ar_home.exists()
     assert all(
         (powershell_uninstall_harness.tool_bin / f"{name}.cmd").exists()
-        for name in FCC_COMMANDS
+        for name in AR_COMMANDS
     )
     assert powershell_uninstall_harness.calls() == []
 
@@ -963,7 +950,7 @@ def test_uninstallers_guard_running_commands_and_preserve_shared_owners() -> Non
     assert "pgrep" in shell
     assert "Get-Process" in powershell
     for text in (shell, powershell):
-        for command in FCC_COMMANDS:
+        for command in AR_COMMANDS:
             assert command in text
         assert "npm uninstall" not in text
         assert "uv self uninstall" not in text

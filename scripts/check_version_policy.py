@@ -95,7 +95,9 @@ def check_packaging(head: str) -> None:
         or "version" in project
         or "version" not in project.get("dynamic", [])
     ):
-        raise ValueError("FCC must declare a dynamic version without project.version")
+        raise ValueError(
+            "AnyRoute must declare a dynamic version without project.version"
+        )
     packages: list[_LockedPackage] = tomllib.loads(git("show", f"{head}:uv.lock"))[
         "package"
     ]
@@ -105,7 +107,9 @@ def check_packaging(head: str) -> None:
         if p["name"] == "anyroute" and p.get("source") == {"editable": "."}
     ]
     if len(roots) != 1 or "version" in roots[0]:
-        raise ValueError("uv.lock must have one editable FCC package without a version")
+        raise ValueError(
+            "uv.lock must have one editable AnyRoute package without a version"
+        )
 
 
 def check(base: str, head: str, title: str) -> None:

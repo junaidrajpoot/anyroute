@@ -154,7 +154,7 @@ class IntegrationService:
     def _check_integration_available(self) -> None:
         if self._is_draining() or self._has_pending_restart():
             raise ApplicationUnavailableError(
-                "Wait for FCC to restart before changing the integration."
+                "Wait for AnyRoute to restart before changing the integration."
             )
 
     async def _read_status(
@@ -189,7 +189,7 @@ class IntegrationService:
                 result["update"] = update.snapshot()
                 return result
         raise ApplicationUnavailableError(
-            "FCC configuration changed during the check. Retry shortly."
+            "AnyRoute configuration changed during the check. Retry shortly."
         )
 
     async def _run_integration(
@@ -236,7 +236,7 @@ class IntegrationService:
                         "Integration update failed: exc_type={}", type(exc).__name__
                     )
 
-            update.task = asyncio.create_task(run(), name="fcc-integration-update")
+            update.task = asyncio.create_task(run(), name="ar-integration-update")
         return {"update": update.snapshot()}
 
     async def refresh_claude_vscode(self) -> JsonObject:
@@ -350,7 +350,7 @@ class IntegrationService:
             )
         except claude_desktop_integration.ManagedDesktopError:
             raise InvalidRequestError(
-                "Claude Desktop is managed by an organization, or its policy could not be read. FCC can configure only unmanaged Desktop installations."
+                "Claude Desktop is managed by an organization, or its policy could not be read. AnyRoute can configure only unmanaged Desktop installations."
             ) from None
         except claude_desktop_integration.PendingDisconnectError:
             raise InvalidRequestError(
@@ -362,11 +362,11 @@ class IntegrationService:
             ) from None
         except ValueError:
             raise InvalidRequestError(
-                "Could not configure Claude Desktop. Check its configuration JSON and FCC disconnect record, and ensure FCC uses a localhost address and a nonempty managed token."
+                "Could not configure Claude Desktop. Check its configuration JSON and AnyRoute disconnect record, and ensure AnyRoute uses a localhost address and a nonempty managed token."
             ) from None
         except OSError:
             raise ApplicationUnavailableError(
-                "Could not access Claude Desktop settings or the FCC disconnect record. Fully quit Claude Desktop, check file permissions, and retry."
+                "Could not access Claude Desktop settings or the AnyRoute disconnect record. Fully quit Claude Desktop, check file permissions, and retry."
             ) from None
 
     async def _claude_vscode(self, action: IntegrationAction) -> JsonObject:

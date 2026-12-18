@@ -11,7 +11,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
-# Windows PowerShell started from a PowerShell 7 terminal (as fcc-update.cmd is) inherits
+# Windows PowerShell started from a PowerShell 7 terminal (as ar-update.cmd is) inherits
 # pwsh's module paths, then fails to autoload its own built-in modules here and in every
 # vendor installer we start. Drop the pwsh paths, as pwsh does when it starts powershell.exe.
 if ($PSVersionTable.PSEdition -ne "Core" -and $env:PSModulePath) {
@@ -38,8 +38,8 @@ $RtkWindowsAssetSha256 = "3a1e114edce9080f8a10663e9c87488363a82f14a5ca8aab2ad416
 $UvInstallUrl = "https://astral.sh/uv/install.ps1"
 $script:InstallClaudeCode = $true
 $script:EnableRtkHeadroom = $RtkHeadroom.IsPresent
-$FccInstallVersion = [Environment]::GetEnvironmentVariable("FCC_INSTALL_VERSION")
-$FccReleasePattern = '\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z'
+$ArInstallVersion = [Environment]::GetEnvironmentVariable("AR_INSTALL_VERSION")
+$ArReleasePattern = '\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z'
 $script:InstallLog = ""
 $script:InstallLogWarning = $false
 $script:InstallSteps = [ordered] @{}
@@ -48,27 +48,16 @@ $script:InstallStepOutcome = "Completed"
 $script:InstallerPath = $PSCommandPath
 $script:InstallStageNumber = 0
 $script:InstallStageCount = 0
-$script:FccVerified = $false
+$script:ArVerified = $false
 $script:DesktopReady = $false
 $script:HeadroomPath = ""
-$FccCommands = @(
-    # Include retired entry points so updates reject older FCC processes before replacement.
-    "fcc-desktop",
-    "fcc-server",
-    "fcc-claude",
-    "fcc-codex",
-    "fcc-pi",
-    "fcc-opencode",
-    "fcc-cline",
-    "fcc-hermes",
-    "fcc-dsh",
-    "fcc-grok",
-    "fcc-muse",
-    "fcc-aider",
-    "fcc-agy",
-    "fcc-doctor",
-    "fcc-update",
-    "fcc-init",
+$ArCommands = @(
+    # Every entry point, so updates stop running AnyRoute processes before replacement.
+    "ar-desktop",
+    "ar-server",
+    "ar-claude",
+    "ar-doctor",
+    "ar-update",
     "anyroute"
 )
 
@@ -80,7 +69,7 @@ Installs or updates AnyRoute CC and installs or verifies Claude Code.
 
 Options:
   -RtkHeadroom           Install and configure RTK + Headroom token optimization.
-  -Update                Skip when FCC is already this release or newer.
+  -Update                Skip when AnyRoute is already this release or newer.
   -DryRun                Print commands without running them.
   -Help                  Show this help text.
 "@
@@ -112,7 +101,7 @@ function Write-InstallLog {
 function Initialize-InstallLog {
     if ($DryRun) { return }
     try {
-        $directory = Join-Path $env:USERPROFILE ".fcc\logs"
+        $directory = Join-Path $env:USERPROFILE ".anyroute\logs"
         [void] [IO.Directory]::CreateDirectory($directory)
         $script:InstallLog = Join-Path $directory ("install-$(Get-Date -Format yyyyMMdd-HHmmss)-$([guid]::NewGuid().ToString('N')).log")
         Write-InstallLog "Starting AnyRoute CC installer"
@@ -152,9 +141,9 @@ function Get-InstallerRetryCommand {
     $options = @()
     $prefix = ""
     $installerRef = "main"
-    if ($FccInstallVersion) {
-        $prefix = "`$env:FCC_INSTALL_VERSION = '$FccInstallVersion'; "
-        $installerRef = "v$FccInstallVersion"
+    if ($ArInstallVersion) {
+        $prefix = "`$env:AR_INSTALL_VERSION = '$ArInstallVersion'; "
+        $installerRef = "v$ArInstallVersion"
     }
     if ($script:EnableRtkHeadroom) { $options += "-RtkHeadroom" }
     if ($script:InstallerPath -and (Test-Path -LiteralPath $script:InstallerPath -PathType Leaf)) {
@@ -240,10 +229,10 @@ function Select-InstallerOptions {
     }
     else {
         $script:InstallClaudeCode = Read-YesNo `
-            -Prompt "Install Claude Code for fcc-claude?" `
+            -Prompt "Install Claude Code for ar-claude?" `
             -DefaultYes $true
         if (-not $script:InstallClaudeCode) {
-            Write-Host "Skipping Claude Code. Install it later to use fcc-claude; Claude Desktop and IDE extensions can still use AnyRoute CC."
+            Write-Host "Skipping Claude Code. Install it later to use ar-claude; Claude Desktop and IDE extensions can still use AnyRoute CC."
         }
     }
 
@@ -412,9 +401,9 @@ function Add-KnownBinDirectories {
     }
 }
 
-function Assert-NoFccProcessesRunning {
+function Assert-NoArProcessesRunning {
     $running = @()
-    foreach ($commandName in $FccCommands) {
+    foreach ($commandName in $ArCommands) {
         $processes = @(Get-Process -Name $commandName -ErrorAction SilentlyContinue)
         foreach ($process in $processes) {
             $running += "$commandName (PID $($process.Id))"
@@ -439,10 +428,10 @@ function Invoke-DownloadedPowerShellInstaller {
     # file and no execution-policy bypass unless the vendor script refuses to run
     # under a Restricted policy. The child keeps a vendor `exit` from ending ours.
     # Stop before running anything if the download failed, was empty or isn't PowerShell.
-    $command = "try { `$fccInstallerText = irm $(Format-Argument $Url) -ErrorAction Stop; " +
-        "if ([string]::IsNullOrWhiteSpace(`$fccInstallerText)) { throw 'The downloaded $Name installer was empty.' }; " +
-        "`$fccInstaller = [scriptblock]::Create(`$fccInstallerText) } " +
-        "catch { [Console]::Error.WriteLine(`$_); exit 1 }; & `$fccInstaller"
+    $command = "try { `$arInstallerText = irm $(Format-Argument $Url) -ErrorAction Stop; " +
+        "if ([string]::IsNullOrWhiteSpace(`$arInstallerText)) { throw 'The downloaded $Name installer was empty.' }; " +
+        "`$arInstaller = [scriptblock]::Create(`$arInstallerText) } " +
+        "catch { [Console]::Error.WriteLine(`$_); exit 1 }; & `$arInstaller"
     if ($ScriptArguments.Count -gt 0) {
         $command += " " + (($ScriptArguments | ForEach-Object { Format-Argument $_ }) -join " ")
     }
@@ -490,7 +479,7 @@ function Install-Rtk {
         return
     }
 
-    $temporaryRoot = Join-Path ([IO.Path]::GetTempPath()) ("fcc-rtk-" + [guid]::NewGuid().ToString("N"))
+    $temporaryRoot = Join-Path ([IO.Path]::GetTempPath()) ("ar-rtk-" + [guid]::NewGuid().ToString("N"))
     $archivePath = Join-Path $temporaryRoot $RtkWindowsAssetName
     $extractPath = Join-Path $temporaryRoot "extracted"
     try {
@@ -834,13 +823,13 @@ function Get-PackageSpec {
     # This fork is not on PyPI: install the release tag straight from GitHub.
     $spec = "anyroute"
     # The wheel attached to the GitHub release includes the macOS launcher.
-    $version = if ($FccInstallVersion) { $FccInstallVersion } else { "<selected-release>" }
+    $version = if ($ArInstallVersion) { $ArInstallVersion } else { "<selected-release>" }
     $spec += " @ https://github.com/junaidrajpoot/anyroute/releases/download/v$version/anyroute-$version-py3-none-any.whl"
     return $spec
 }
 
 function Install-FreeClaudeCode {
-    Assert-NoFccProcessesRunning
+    Assert-NoArProcessesRunning
     $packageSpec = Get-PackageSpec
     $arguments = @(
         "tool",
@@ -863,7 +852,7 @@ function Install-FreeClaudeCode {
     Invoke-NativeCommand -FilePath $uvPath -Arguments $arguments
 }
 
-function Export-FccDesktopIcon {
+function Export-ArDesktopIcon {
     param(
         [string] $DesktopCommand,
         [string] $IconPath
@@ -899,17 +888,17 @@ function Export-FccDesktopIcon {
 
 function Configure-AndConfirmFreeClaudeCode {
     Start-InstallStep "PATH configuration"
-    $iconPath = Join-Path $env:USERPROFILE ".fcc\app-icon.ico"
+    $iconPath = Join-Path $env:USERPROFILE ".anyroute\app-icon.ico"
     if ($DryRun) {
         Write-Host "+ uv tool update-shell"
         Write-Host "+ uv tool dir --bin"
-        Write-Host "+ verify fcc-desktop, fcc-server, fcc-claude, fcc-doctor, and fcc-update in the uv tool bin directory"
-        Write-Host "+ fcc-server --version"
-        Export-FccDesktopIcon `
-            -DesktopCommand "<uv-tool-bin>\fcc-desktop.exe" `
+        Write-Host "+ verify ar-desktop, ar-server, ar-claude, ar-doctor, and ar-update in the uv tool bin directory"
+        Write-Host "+ ar-server --version"
+        Export-ArDesktopIcon `
+            -DesktopCommand "<uv-tool-bin>\ar-desktop.exe" `
             -IconPath $iconPath
-        Install-FccDesktopShortcuts `
-            -DesktopCommand "<uv-tool-bin>\fcc-desktop.exe" `
+        Install-ArDesktopShortcuts `
+            -DesktopCommand "<uv-tool-bin>\ar-desktop.exe" `
             -IconPath $iconPath
         return
     }
@@ -920,13 +909,13 @@ function Configure-AndConfirmFreeClaudeCode {
     }
     Invoke-NativeCommand -FilePath $uvCommand.Source -Arguments @("tool", "update-shell")
     $toolBin = Add-UvToolBinDirectory -UvPath $uvCommand.Source
-    Start-InstallStep "FCC verification"
+    Start-InstallStep "AnyRoute verification"
     $toolBinPath = ([IO.Path]::GetFullPath($toolBin)).TrimEnd(
         [IO.Path]::DirectorySeparatorChar,
         [IO.Path]::AltDirectorySeparatorChar
     )
     $installedCommands = @{}
-    foreach ($commandName in @("fcc-desktop", "fcc-server", "fcc-claude", "fcc-doctor", "fcc-update.cmd")) {
+    foreach ($commandName in @("ar-desktop", "ar-server", "ar-claude", "ar-doctor", "ar-update.cmd")) {
         $command = Get-ApplicationCommand $commandName
         if (-not $command) {
             throw "AnyRoute CC installation did not create '$commandName'."
@@ -941,14 +930,14 @@ function Configure-AndConfirmFreeClaudeCode {
         $installedCommands[$commandName] = $command.Source
     }
 
-    Write-Host (Invoke-Utf8NativeCapture -FilePath $installedCommands["fcc-server"] -Arguments @("--version"))
-    $script:FccVerified = $true
+    Write-Host (Invoke-Utf8NativeCapture -FilePath $installedCommands["ar-server"] -Arguments @("--version"))
+    $script:ArVerified = $true
     Start-InstallStep "Desktop integration"
-    Export-FccDesktopIcon `
-        -DesktopCommand $installedCommands["fcc-desktop"] `
+    Export-ArDesktopIcon `
+        -DesktopCommand $installedCommands["ar-desktop"] `
         -IconPath $iconPath
-    Install-FccDesktopShortcuts `
-        -DesktopCommand $installedCommands["fcc-desktop"] `
+    Install-ArDesktopShortcuts `
+        -DesktopCommand $installedCommands["ar-desktop"] `
         -IconPath $iconPath
 }
 
@@ -973,7 +962,7 @@ function Test-EquivalentPath {
     }
 }
 
-function Install-FccDesktopShortcuts {
+function Install-ArDesktopShortcuts {
     param(
         [string] $DesktopCommand,
         [string] $IconPath
@@ -995,12 +984,12 @@ function Install-FccDesktopShortcuts {
         if (Test-Path -LiteralPath $shortcutPath) {
             try {
                 $existingShortcut = $shell.CreateShortcut($shortcutPath)
-                $isFccShortcut = Test-EquivalentPath -Left $existingShortcut.TargetPath -Right $DesktopCommand
+                $isArShortcut = Test-EquivalentPath -Left $existingShortcut.TargetPath -Right $DesktopCommand
             }
             catch {
-                $isFccShortcut = $false
+                $isArShortcut = $false
             }
-            if (-not $isFccShortcut) {
+            if (-not $isArShortcut) {
                 Write-Host "A shortcut not managed by AnyRoute CC already exists at $shortcutPath; leaving it unchanged."
                 continue
             }
@@ -1022,14 +1011,14 @@ function Show-InstallerNextSteps {
     if ($script:DesktopReady) {
         Write-Host "Open the AnyRoute CC desktop shortcut to run it in the background."
     }
-    Write-Host "For terminal use, start the proxy with: fcc-server"
+    Write-Host "For terminal use, start the proxy with: ar-server"
     if ($script:InstallClaudeCode) {
-        Write-Host "Run Claude Code with: fcc-claude"
+        Write-Host "Run Claude Code with: ar-claude"
     }
     Write-Host "Connect Claude Desktop, VS Code, or JetBrains from the AnyRoute CC Admin UI."
 }
 
-function Get-InstalledFccVersion {
+function Get-InstalledArVersion {
     # Look where uv usually lives without changing the PATH the installer preserves.
     $originalPath = $env:Path
     $originalErrorPreference = $ErrorActionPreference
@@ -1053,7 +1042,7 @@ function Get-InstalledFccVersion {
     }
 }
 
-function Compare-FccVersions {
+function Compare-ArVersions {
     # Returns older, current, or newer for an installed version against a release.
     param([string] $Installed, [string] $Release)
 
@@ -1073,20 +1062,20 @@ function Compare-FccVersions {
     return "older"
 }
 
-function Test-FccUpdateNeeded {
-    $installed = Get-InstalledFccVersion
+function Test-ArUpdateNeeded {
+    $installed = Get-InstalledArVersion
     if (-not $installed) { return $true }
-    $comparison = Compare-FccVersions -Installed $installed -Release $FccInstallVersion
+    $comparison = Compare-ArVersions -Installed $installed -Release $ArInstallVersion
     if ($comparison -eq "current") {
-        Write-Host "FCC $installed is already up to date."
+        Write-Host "AnyRoute $installed is already up to date."
         return $false
     }
     if ($comparison -eq "newer") {
-        Write-Host "FCC $installed is newer than the published version $FccInstallVersion. No update needed."
+        Write-Host "AnyRoute $installed is newer than the published version $ArInstallVersion. No update needed."
         return $false
     }
     if ($comparison -eq "older") {
-        Write-Host "FCC update available: $installed -> $FccInstallVersion."
+        Write-Host "AnyRoute update available: $installed -> $ArInstallVersion."
     }
     return $true
 }
@@ -1095,31 +1084,31 @@ function Invoke-SelectedReleaseInstaller {
     param([hashtable] $InstallerArguments)
 
     try {
-        if (-not $FccInstallVersion) {
+        if (-not $ArInstallVersion) {
             $releaseBase = "https://github.com/junaidrajpoot/anyroute/releases"
             $response = Invoke-WebRequest -Uri "$releaseBase/latest" -UseBasicParsing -TimeoutSec 10 -MaximumRedirection 5
             $selectedUrl = if ($response.BaseResponse.PSObject.Properties['ResponseUri']) {
                 $response.BaseResponse.ResponseUri.AbsoluteUri
             } else { $response.BaseResponse.RequestMessage.RequestUri.AbsoluteUri }
             $prefix = "$releaseBase/tag/v"
-            if (-not $selectedUrl.StartsWith($prefix, [StringComparison]::Ordinal)) { throw "GitHub returned an unexpected FCC release URL." }
-            $FccInstallVersion = $selectedUrl.Substring($prefix.Length)
-            if ($FccInstallVersion -cnotmatch $FccReleasePattern) { throw "GitHub did not return a canonical FCC release version." }
+            if (-not $selectedUrl.StartsWith($prefix, [StringComparison]::Ordinal)) { throw "GitHub returned an unexpected AnyRoute release URL." }
+            $ArInstallVersion = $selectedUrl.Substring($prefix.Length)
+            if ($ArInstallVersion -cnotmatch $ArReleasePattern) { throw "GitHub did not return a canonical AnyRoute release version." }
         }
-        $text = Invoke-RestMethod -Uri "https://raw.githubusercontent.com/junaidrajpoot/anyroute/v$FccInstallVersion/scripts/install.ps1" -TimeoutSec 10 -MaximumRedirection 5
-        if ($text -isnot [string] -or [string]::IsNullOrWhiteSpace($text)) { throw "The installer for FCC $FccInstallVersion was empty or invalid." }
+        $text = Invoke-RestMethod -Uri "https://raw.githubusercontent.com/junaidrajpoot/anyroute/v$ArInstallVersion/scripts/install.ps1" -TimeoutSec 10 -MaximumRedirection 5
+        if ($text -isnot [string] -or [string]::IsNullOrWhiteSpace($text)) { throw "The installer for AnyRoute $ArInstallVersion was empty or invalid." }
         $installer = [scriptblock]::Create($text)
     } catch {
         Write-Host "Retry: $(Get-InstallerRetryCommand)"
         throw
     }
     $previousContext = @{}
-    foreach ($name in @('FCC_INSTALL_VERSION', '_FCC_INSTALLER_RELEASE')) {
+    foreach ($name in @('AR_INSTALL_VERSION', '_AR_INSTALLER_RELEASE')) {
         $previousContext[$name] = Get-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
     }
     try {
-        $env:FCC_INSTALL_VERSION = $FccInstallVersion
-        $env:_FCC_INSTALLER_RELEASE = $FccInstallVersion
+        $env:AR_INSTALL_VERSION = $ArInstallVersion
+        $env:_AR_INSTALLER_RELEASE = $ArInstallVersion
         & $installer @InstallerArguments
     } finally {
         foreach ($name in $previousContext.Keys) {
@@ -1167,9 +1156,9 @@ function Read-ToolchainRequirements {
 }
 
 function Get-ReleaseToolchain {
-    $metadataUrl = "https://raw.githubusercontent.com/junaidrajpoot/anyroute/v$FccInstallVersion/pyproject.toml"
+    $metadataUrl = "https://raw.githubusercontent.com/junaidrajpoot/anyroute/v$ArInstallVersion/pyproject.toml"
     $text = Invoke-RestMethod -Uri $metadataUrl -TimeoutSec 10 -MaximumRedirection 5 -ErrorAction Stop
-    if ($text -isnot [string]) { throw "Invalid pyproject.toml response for FCC $FccInstallVersion." }
+    if ($text -isnot [string]) { throw "Invalid pyproject.toml response for AnyRoute $ArInstallVersion." }
     return Read-ToolchainRequirements -Text $text
 }
 
@@ -1183,28 +1172,28 @@ if ($RemainingArgs.Count -gt 0) {
     throw "Unknown option: $($RemainingArgs -join ' ')"
 }
 
-if ($FccInstallVersion -and $FccInstallVersion -cnotmatch $FccReleasePattern) {
-    throw "FCC_INSTALL_VERSION must be a canonical major.minor.patch release."
+if ($ArInstallVersion -and $ArInstallVersion -cnotmatch $ArReleasePattern) {
+    throw "AR_INSTALL_VERSION must be a canonical major.minor.patch release."
 }
 
 if (-not $DryRun) {
     # A public pin requests a release; only the consumed marker skips dispatch.
-    $installerRelease = [Environment]::GetEnvironmentVariable("_FCC_INSTALLER_RELEASE")
-    if ($installerRelease -and $installerRelease -cne $FccInstallVersion) { throw "Invalid FCC release handoff." }
-    Remove-Item Env:_FCC_INSTALLER_RELEASE -ErrorAction SilentlyContinue
+    $installerRelease = [Environment]::GetEnvironmentVariable("_AR_INSTALLER_RELEASE")
+    if ($installerRelease -and $installerRelease -cne $ArInstallVersion) { throw "Invalid AnyRoute release handoff." }
+    Remove-Item Env:_AR_INSTALLER_RELEASE -ErrorAction SilentlyContinue
     if (-not $installerRelease) {
         $installerParameters = @{} + $PSBoundParameters
         Invoke-SelectedReleaseInstaller -InstallerArguments $installerParameters
         return
     }
-    if ($Update -and -not (Test-FccUpdateNeeded)) {
+    if ($Update -and -not (Test-ArUpdateNeeded)) {
         return
     }
     try {
         $requirements = Get-ReleaseToolchain
     } catch {
-        if ($FccInstallVersion) {
-            Write-Host "Could not load toolchain requirements for FCC $FccInstallVersion."
+        if ($ArInstallVersion) {
+            Write-Host "Could not load toolchain requirements for AnyRoute $ArInstallVersion."
             Write-Host "Retry: $(Get-InstallerRetryCommand)"
         }
         throw
@@ -1221,7 +1210,7 @@ try {
     Start-InstallStep "Preflight"
     Add-KnownBinDirectories
     Write-Step "Checking for running AnyRoute CC processes"
-    Assert-NoFccProcessesRunning
+    Assert-NoArProcessesRunning
 
     if (Test-InteractiveInstaller) {
         Write-Step "Choosing installer options"
@@ -1230,7 +1219,7 @@ try {
 
     $script:InstallSteps["uv"] = "Not attempted"
     if ($script:InstallClaudeCode) { $script:InstallSteps["Claude Code"] = "Not attempted" }
-    foreach ($name in @("FCC package", "PATH configuration", "FCC verification", "Desktop integration")) {
+    foreach ($name in @("AnyRoute package", "PATH configuration", "AnyRoute verification", "Desktop integration")) {
         $script:InstallSteps[$name] = "Not attempted"
     }
     if ($script:EnableRtkHeadroom) {
@@ -1254,7 +1243,7 @@ try {
         Ensure-ClaudeCode
     }
 
-    Start-InstallStep "FCC package" "Installing or updating AnyRoute CC"
+    Start-InstallStep "AnyRoute package" "Installing or updating AnyRoute CC"
     Install-FreeClaudeCode
 
     Configure-AndConfirmFreeClaudeCode
@@ -1280,7 +1269,7 @@ finally {
     if ($cancelled) { Complete-InstallStep "Cancelled" }
     elseif (-not $installSucceeded) { Complete-InstallStep "Failed" }
     Show-InstallReport -Succeeded $installSucceeded -Cancelled $cancelled
-    if ($script:FccVerified) { Show-InstallerNextSteps }
+    if ($script:ArVerified) { Show-InstallerNextSteps }
 }
 
 if ($DryRun) { Write-Host "Dry run complete. No changes were made." }

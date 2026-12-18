@@ -362,7 +362,7 @@ async def test_exceptional_factories_retain_history_cache_across_replacement(
     settings = settings_from_env(
         {
             "ANTHROPIC_API_KEY": "first",
-            "FCC_CUSTOM_PROVIDERS": () if kind == "anthropic" else (custom,),
+            "AR_CUSTOM_PROVIDERS": () if kind == "anthropic" else (custom,),
         }
     )
     provider_id = "anthropic" if kind == "anthropic" else custom.provider_id
@@ -377,7 +377,7 @@ async def test_exceptional_factories_retain_history_cache_across_replacement(
         replacement = settings_from_env(
             {
                 "ANTHROPIC_API_KEY": "second",
-                "FCC_CUSTOM_PROVIDERS": ()
+                "AR_CUSTOM_PROVIDERS": ()
                 if kind == "anthropic"
                 else (definition(api_format=kind, api_key="second"),),
             }

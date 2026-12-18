@@ -2,11 +2,11 @@
 set -eu
 
 PACKAGE_NAME="anyroute"
-FCC_HOME_DIRNAME=".fcc"
-FCC_MACOS_BUNDLE_ID="io.github.junaidrajpoot.anyroute"
-FCC_MACOS_OWNER_FILE=".anyroute-owner"
+AR_HOME_DIRNAME=".anyroute"
+AR_MACOS_BUNDLE_ID="io.github.junaidrajpoot.anyroute"
+AR_MACOS_OWNER_FILE=".anyroute-owner"
 # Include retired entry points so older installations are fully stopped and removed.
-FCC_COMMANDS="fcc-desktop fcc-server fcc-claude fcc-codex fcc-pi fcc-opencode fcc-cline fcc-hermes fcc-dsh fcc-grok fcc-muse fcc-aider fcc-agy fcc-doctor fcc-update fcc-init anyroute"
+AR_COMMANDS="ar-desktop ar-server ar-claude ar-doctor ar-update anyroute"
 
 dry_run=0
 keep_integrations=0
@@ -16,7 +16,7 @@ show_usage() {
     cat <<'USAGE'
 Usage: uninstall.sh [options]
 
-Removes the AnyRoute CC uv tool and deletes ~/.fcc/ after removal is verified.
+Removes the AnyRoute CC uv tool and deletes ~/.anyroute/ after removal is verified.
 Does not remove uv, Claude Code, RTK, Headroom, the uv-managed Python runtime, or shared PATH entries.
 
 Options:
@@ -96,7 +96,7 @@ add_known_uv_paths() {
     hash -r 2>/dev/null || true
 }
 
-fcc_process_ids() {
+ar_process_ids() {
     command_name=$1
 
     if command -v pgrep >/dev/null 2>&1; then
@@ -122,14 +122,14 @@ fcc_process_ids() {
         ' || true
 }
 
-is_fcc_command_running() {
-    [ -n "$(fcc_process_ids "$1")" ]
+is_ar_command_running() {
+    [ -n "$(ar_process_ids "$1")" ]
 }
 
-assert_no_fcc_processes_running() {
+assert_no_ar_processes_running() {
     running=""
-    for command_name in $FCC_COMMANDS; do
-        if is_fcc_command_running "$command_name"; then
+    for command_name in $AR_COMMANDS; do
+        if is_ar_command_running "$command_name"; then
             running="${running} ${command_name}"
         fi
     done
@@ -148,7 +148,7 @@ initialize_uv_context() {
     fi
 
     if ! command -v uv >/dev/null 2>&1; then
-        fail "uv is required to remove the AnyRoute CC tool. Install uv, then rerun this uninstaller; ~/.fcc was not deleted."
+        fail "uv is required to remove the AnyRoute CC tool. Install uv, then rerun this uninstaller; ~/.anyroute was not deleted."
     fi
 
     print_command uv tool dir --bin
@@ -156,9 +156,9 @@ initialize_uv_context() {
         :
     else
         status=$?
-        fail "Could not determine the uv tool bin directory (exit code $status); ~/.fcc was not deleted."
+        fail "Could not determine the uv tool bin directory (exit code $status); ~/.anyroute was not deleted."
     fi
-    [ -n "$uv_tool_bin" ] || fail "uv returned an empty tool bin directory; ~/.fcc was not deleted."
+    [ -n "$uv_tool_bin" ] || fail "uv returned an empty tool bin directory; ~/.anyroute was not deleted."
 }
 
 uninstall_anyroute() {
@@ -183,49 +183,49 @@ uninstall_anyroute() {
     if [ -n "$output" ]; then
         printf '%s\n' "$output" >&2
     fi
-    fail "uv tool uninstall $PACKAGE_NAME failed with exit code $status; ~/.fcc was not deleted."
+    fail "uv tool uninstall $PACKAGE_NAME failed with exit code $status; ~/.anyroute was not deleted."
 }
 
 disconnect_integrations() {
     [ "$keep_integrations" -eq 0 ] || return 0
     if [ "$dry_run" -eq 1 ]; then
-        print_command fcc-doctor --disconnect-integrations
+        print_command ar-doctor --disconnect-integrations
         return 0
     fi
-    doctor="$uv_tool_bin/fcc-doctor"
+    doctor="$uv_tool_bin/ar-doctor"
     if [ ! -x "$doctor" ]; then
-        fail "FCC's integration cleanup command is unavailable. Update FCC first, or disconnect editor/app integrations manually and rerun with --keep-integrations. FCC data was not deleted."
+        fail "AnyRoute's integration cleanup command is unavailable. Update AnyRoute first, or disconnect editor/app integrations manually and rerun with --keep-integrations. AnyRoute data was not deleted."
     fi
     print_command "$doctor" --disconnect-integrations
     if "$doctor" --disconnect-integrations; then
         return 0
     fi
-    fail "Editor/app integration cleanup failed. Correct the reported problem and retry. For older FCC versions, update first or disconnect manually and rerun with --keep-integrations. FCC and its data were not deleted."
+    fail "Editor/app integration cleanup failed. Correct the reported problem and retry. For older AnyRoute versions, update first or disconnect manually and rerun with --keep-integrations. AnyRoute and its data were not deleted."
 }
 
-verify_fcc_commands_removed() {
+verify_ar_commands_removed() {
     if [ "$dry_run" -eq 1 ]; then
         printf '+ verify all AnyRoute CC entry points are absent from the uv tool bin directory\n'
         return 0
     fi
 
     remaining=""
-    for command_name in $FCC_COMMANDS fcc-update.cmd; do
+    for command_name in $AR_COMMANDS ar-update.cmd; do
         command_path="$uv_tool_bin/$command_name"
         if [ -e "$command_path" ] || [ -L "$command_path" ]; then
             remaining="${remaining} ${command_path}"
         fi
     done
     if [ -n "$remaining" ]; then
-        fail "AnyRoute CC entry points remain after uv uninstall:${remaining}; ~/.fcc was not deleted."
+        fail "AnyRoute CC entry points remain after uv uninstall:${remaining}; ~/.anyroute was not deleted."
     fi
 }
 
-macos_app_is_fcc_owned() {
+macos_app_is_ar_owned() {
     app_dir=$1
     [ -d "$app_dir" ] && [ ! -L "$app_dir" ] || return 1
-    for owner_file in "$app_dir/Contents/Resources/$FCC_MACOS_OWNER_FILE" "$app_dir/Contents/$FCC_MACOS_OWNER_FILE"; do
-        if [ -f "$owner_file" ] && [ "$(cat "$owner_file")" = "$FCC_MACOS_BUNDLE_ID" ]; then
+    for owner_file in "$app_dir/Contents/Resources/$AR_MACOS_OWNER_FILE" "$app_dir/Contents/$AR_MACOS_OWNER_FILE"; do
+        if [ -f "$owner_file" ] && [ "$(cat "$owner_file")" = "$AR_MACOS_BUNDLE_ID" ]; then
             return 0
         fi
     done
@@ -238,7 +238,7 @@ remove_macos_desktop_app() {
     app_dir="$HOME/Applications/AnyRoute CC.app"
     desktop_link="$HOME/Desktop/AnyRoute CC.app"
 
-    if ! macos_app_is_fcc_owned "$app_dir"; then
+    if ! macos_app_is_ar_owned "$app_dir"; then
         if [ -e "$app_dir" ] || [ -L "$app_dir" ]; then
             printf 'An app not managed by AnyRoute CC exists at %s; leaving it unchanged.\n' "$app_dir"
         fi
@@ -252,26 +252,26 @@ remove_macos_desktop_app() {
         if [ "$(readlink "$desktop_link")" = "$app_dir" ]; then
             run rm -f "$desktop_link"
         else
-            printf 'A non-FCC link exists at %s; leaving it unchanged.\n' "$desktop_link"
+            printf 'A non-AnyRoute link exists at %s; leaving it unchanged.\n' "$desktop_link"
         fi
     elif [ -e "$desktop_link" ]; then
-        printf 'A non-FCC item exists at %s; leaving it unchanged.\n' "$desktop_link"
+        printf 'A non-AnyRoute item exists at %s; leaving it unchanged.\n' "$desktop_link"
     fi
     if [ -e "$app_dir" ]; then
         run rm -rf "$app_dir"
     fi
 }
 
-purge_fcc_home() {
-    fcc_home="$HOME/$FCC_HOME_DIRNAME"
-    if [ ! -e "$fcc_home" ]; then
-        printf 'No FCC config directory at %s; skipping purge.\n' "$fcc_home"
+purge_ar_home() {
+    ar_home="$HOME/$AR_HOME_DIRNAME"
+    if [ ! -e "$ar_home" ]; then
+        printf 'No AnyRoute config directory at %s; skipping purge.\n' "$ar_home"
         return 0
     fi
 
-    run rm -rf "$fcc_home"
-    if [ "$dry_run" -eq 0 ] && [ -e "$fcc_home" ]; then
-        fail "FCC config directory still exists after deletion: $fcc_home"
+    run rm -rf "$ar_home"
+    if [ "$dry_run" -eq 0 ] && [ -e "$ar_home" ]; then
+        fail "AnyRoute config directory still exists after deletion: $ar_home"
     fi
 }
 
@@ -301,25 +301,25 @@ parse_args "$@"
 [ -n "${HOME:-}" ] || fail "HOME is not set; cannot locate AnyRoute CC data."
 
 step "Checking for running AnyRoute CC processes"
-assert_no_fcc_processes_running
+assert_no_ar_processes_running
 
 step "Locating the uv-managed AnyRoute CC installation"
 initialize_uv_context
 
-step "Disconnecting FCC editor/app integrations"
+step "Disconnecting AnyRoute editor/app integrations"
 disconnect_integrations
 
 step "Removing the AnyRoute CC uv tool"
 uninstall_anyroute
 
 step "Verifying AnyRoute CC entry points were removed"
-verify_fcc_commands_removed
+verify_ar_commands_removed
 
 step "Removing the AnyRoute CC desktop launcher"
 remove_macos_desktop_app
 
-step "Purging FCC config and data from ~/.fcc"
-purge_fcc_home
+step "Purging AnyRoute config and data from ~/.anyroute"
+purge_ar_home
 
 if [ "$dry_run" -eq 1 ]; then
     printf '\nDry run complete. No changes were made.\n'

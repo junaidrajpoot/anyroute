@@ -15,12 +15,12 @@ from .openai_chat import ChatToolResultImages
 from .recovery_limits import RECOVERY_RETENTION_BYTES
 
 type HistoryProtocol = Literal["responses", "messages", "chat", "gemini"]
-_PREFIX = "fcc:history:v1:"
+_PREFIX = "ar:history:v1:"
 # Google's documented placeholder for a functionCall that has no real signature
 # (for example one another provider produced). Native JSON carries bytes as base64.
 GEMINI_SKIP_SIGNATURE = base64.b64encode(b"skip_thought_signature_validator").decode()
-_ASSOCIATED_PREFIX = "fcc:history:v2:"
-_LEGACY_PREFIX = "fcc:anthropic-reasoning:v1:"
+_ASSOCIATED_PREFIX = "ar:history:v2:"
+_LEGACY_PREFIX = "ar:anthropic-reasoning:v1:"
 
 
 class HistoryReplayError(ValueError):
@@ -106,7 +106,7 @@ def _json_copy(value: object) -> JsonObject:
 
 def is_replay(value: object) -> TypeGuard[str]:
     return isinstance(value, str) and value.startswith(
-        ("fcc:history:", "fcc:anthropic-reasoning:")
+        ("ar:history:", "ar:anthropic-reasoning:")
     )
 
 
@@ -148,14 +148,14 @@ def encode_gemini_replay(record: ReplayRecord) -> str:
 
 
 def decode_gemini_replay(signature: str) -> ReplayRecord | None:
-    """Recognize an FCC record while leaving ordinary native signatures alone."""
+    """Recognize an AnyRoute record while leaving ordinary native signatures alone."""
     try:
         raw = base64.b64decode(
             signature + "=" * (-len(signature) % 4), altchars=b"-_", validate=True
         )
     except ValueError:
         return None
-    if not raw.startswith((b"fcc:history:", b"fcc:anthropic-reasoning:")):
+    if not raw.startswith((b"ar:history:", b"ar:anthropic-reasoning:")):
         return None
     _check_continuation_size(signature)
     try:
@@ -1167,7 +1167,7 @@ def _restore_gemini_parts(
                     decoded = base64.b64decode(signature, validate=True)
                 except ValueError:
                     decoded = b""
-                if decoded.startswith(b"fcc:gemini-replay:"):
+                if decoded.startswith(b"ar:gemini-replay:"):
                     # Bound to the old compatibility connection: keep the
                     # visible content and let Gemini re-sign from here.
                     part = {

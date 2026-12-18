@@ -1,4 +1,4 @@
-"""Disconnect native integrations before removing FCC's installed commands."""
+"""Disconnect native integrations before removing AnyRoute's installed commands."""
 
 import os
 from collections.abc import Callable
@@ -77,7 +77,7 @@ def disconnect_integrations(paths: IntegrationPaths | None = None) -> None:
         settings = _connection_settings(paths.env)
     except OSError, ValueError:
         raise IntegrationCleanupError(
-            "Could not read FCC's connection settings. Correct the managed config "
+            "Could not read AnyRoute's connection settings. Correct the managed config "
             "or disconnect the integrations manually before uninstalling."
         ) from None
     url = local_proxy_root_url(settings) if settings is not None else None
@@ -117,5 +117,5 @@ def disconnect_integrations(paths: IntegrationPaths | None = None) -> None:
             raise IntegrationCleanupError(
                 f"Could not disconnect {name}. Check its local settings and permissions, "
                 "close the app, then retry. If its connection details changed, disconnect "
-                "it manually first. FCC and its recovery data were not removed."
+                "it manually first. AnyRoute and its recovery data were not removed."
             ) from None

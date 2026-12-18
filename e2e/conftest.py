@@ -152,7 +152,7 @@ def admin_base_url(
 ) -> Iterator[str]:
     """Serve one fully isolated Admin application on an OS-assigned port."""
 
-    config_dir = tmp_path / ".fcc"
+    config_dir = tmp_path / ".anyroute"
     monkeypatch.setattr(
         jetbrains_acp_integration,
         "config_path",
@@ -187,12 +187,12 @@ def admin_base_url(
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     for key in recognized_env_keys():
         monkeypatch.delenv(key, raising=False)
-    monkeypatch.delenv("FCC_ENV_FILE", raising=False)
+    monkeypatch.delenv("AR_ENV_FILE", raising=False)
     monkeypatch.setenv("MODEL", "open_router/e2e-default")
     monkeypatch.setenv("OPENROUTER_API_KEY", "e2e-openrouter-key")
     monkeypatch.setenv("GROQ_API_KEY", "e2e-groq-key")
     monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "e2e-cloudflare-token")
-    monkeypatch.setenv("FCC_OPEN_BROWSER", "false")
+    monkeypatch.setenv("AR_OPEN_BROWSER", "false")
     monkeypatch.setenv("PROXY_AUTH_ENABLED", "false")
     overrides: dict[str, str] = getattr(request, "param", {})
     for key, value in overrides.items():
@@ -351,7 +351,7 @@ def admin_base_url(
 
     thread = threading.Thread(
         target=run_server,
-        name="fcc-admin-playwright",
+        name="ar-admin-playwright",
         daemon=True,
     )
     thread.start()

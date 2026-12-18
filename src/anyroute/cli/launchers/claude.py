@@ -1,4 +1,4 @@
-"""Installed Claude launcher: native command handling with an FCC connection."""
+"""Installed Claude launcher: native command handling with an AnyRoute connection."""
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -10,7 +10,7 @@ from anyroute.harnesses.resources import LaunchResources
 
 from .runner import HarnessSpec, LaunchContext, LaunchError, launch_harness
 
-# Claude applies settings-file env over FCC's, so these send requests elsewhere.
+# Claude applies settings-file env over AnyRoute's, so these send requests elsewhere.
 _PROVIDER_SWITCHES = {
     f"CLAUDE_CODE_USE_{name}"
     for name in (
@@ -59,7 +59,7 @@ def _configure(
     if found := _bypassing_settings(ctx.base_env):
         raise LaunchError(
             "Claude Code settings would send requests past AnyRoute CC. "
-            'Remove these keys from the "env" block, then run fcc-claude again:\n  '
+            'Remove these keys from the "env" block, then run ar-claude again:\n  '
             + "\n  ".join(found)
         )
     return PreparedLaunch(

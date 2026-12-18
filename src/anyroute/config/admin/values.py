@@ -162,13 +162,13 @@ def load_config_response(
                 "api_keys": credential_projection(
                     "custom:" + item.provider_id,
                     item.api_keys,
-                    snapshot.sources["FCC_CUSTOM_PROVIDERS"].value,
+                    snapshot.sources["AR_CUSTOM_PROVIDERS"].value,
                     revision_key,
                 )
             }
             for item in snapshot.settings.custom_providers
         ],
-        "custom_providers_locked": snapshot.sources["FCC_CUSTOM_PROVIDERS"]
+        "custom_providers_locked": snapshot.sources["AR_CUSTOM_PROVIDERS"]
         == ConfigSource.PROCESS,
         "custom_reasoning_formats": {
             key: list(values) for key, values in REASONING_FORMATS.items()

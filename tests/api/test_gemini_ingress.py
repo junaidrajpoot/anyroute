@@ -61,7 +61,7 @@ def fixture_provider():
                         "data: "
                         + json.dumps(
                             {
-                                "responseId": "fcc_test",
+                                "responseId": "ar_test",
                                 "modelVersion": call.response_model,
                                 "candidates": [
                                     {
@@ -81,7 +81,7 @@ def fixture_provider():
                     "data: "
                     + json.dumps(
                         {
-                            "responseId": "fcc_test",
+                            "responseId": "ar_test",
                             "modelVersion": call.response_model,
                             "candidates": [{"index": 0, "finishReason": "STOP"}],
                             "usageMetadata": {
@@ -142,18 +142,18 @@ def test_gemini_credentials_authenticate_the_proxy_not_the_upstream(
         Settings(
             MODEL="groq/backend",
             PROXY_AUTH_ENABLED=True,
-            proxy_auth_token="fcc-test-token",
+            proxy_auth_token="ar-test-token",
         ),
         providers={"groq": provider},
     )
     headers = (
-        {"x-goog-api-key": "fcc-test-token"}
+        {"x-goog-api-key": "ar-test-token"}
         if credential == "header"
-        else {"authorization": "Bearer fcc-test-token"}
+        else {"authorization": "Bearer ar-test-token"}
         if credential == "bearer"
         else {}
     )
-    query = "?key=fcc-test-token" if credential == "query" else ""
+    query = "?key=ar-test-token" if credential == "query" else ""
     with TestClient(app) as client:
         response = client.post(
             f"{prefix}/model:generateContent" + query, headers=headers, json=body()
@@ -168,9 +168,9 @@ def test_gemini_credentials_authenticate_the_proxy_not_the_upstream(
     "headers,query",
     [
         ({}, ""),
-        ({"x-goog-api-key": "wrong"}, "?key=fcc-test-token"),
-        ({"authorization": "Bearer wrong", "x-goog-api-key": "fcc-test-token"}, ""),
-        ({}, "?key=fcc-test-token&key=other"),
+        ({"x-goog-api-key": "wrong"}, "?key=ar-test-token"),
+        ({"authorization": "Bearer wrong", "x-goog-api-key": "ar-test-token"}, ""),
+        ({}, "?key=ar-test-token&key=other"),
     ],
 )
 @pytest.mark.parametrize("prefix", PREFIXES)
@@ -182,7 +182,7 @@ def test_invalid_auth_is_a_google_error_before_inference(
         Settings(
             MODEL="groq/backend",
             PROXY_AUTH_ENABLED=True,
-            proxy_auth_token="fcc-test-token",
+            proxy_auth_token="ar-test-token",
         ),
         providers={"groq": provider},
     )

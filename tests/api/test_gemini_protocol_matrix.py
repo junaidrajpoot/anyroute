@@ -1,4 +1,4 @@
-"""Real FCC HTTP requests dispatch directly through each custom transport."""
+"""Real AnyRoute HTTP requests dispatch directly through each custom transport."""
 
 import base64
 import json
@@ -81,7 +81,7 @@ def test_caller_native_signature_is_rejected_before_inference(
     "wire", ["openai_chat", "openai_responses", "anthropic_messages"]
 )
 def test_skip_validator_signature_on_a_tool_call_reaches_inference(wire: str) -> None:
-    # Antigravity CLI 1.5.20 signs calls FCC left unsigned with Google's placeholder.
+    # Antigravity CLI 1.5.20 signs calls AnyRoute left unsigned with Google's placeholder.
     placeholder = base64.b64encode(b"skip_thought_signature_validator").decode()
     sent = []
 

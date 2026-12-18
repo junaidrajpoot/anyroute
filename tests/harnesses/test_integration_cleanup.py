@@ -23,11 +23,11 @@ TOKEN = "cleanup-test-token"
 
 def paths_at(root: Path) -> IntegrationPaths:
     return IntegrationPaths(
-        root / "fcc/.env",
+        root / "ar/.env",
         root / "vscode/settings.json",
         root / "jetbrains/acp.json",
         root / "desktop",
-        root / "fcc/desktop-disconnect.json",
+        root / "ar/desktop-disconnect.json",
     )
 
 
@@ -53,7 +53,7 @@ def test_cleanup_disconnects_native_connections_and_preserves_unrelated_settings
         json.dumps(
             {
                 "agent_servers": {
-                    "Claude Code (FCC)": {"env": {"FCC_JETBRAINS_ACP": "1"}},
+                    "Claude Code (AnyRoute)": {"env": {"AR_JETBRAINS_ACP": "1"}},
                     "Other": {"command": "keep"},
                 }
             }
@@ -73,7 +73,7 @@ def test_cleanup_disconnects_native_connections_and_preserves_unrelated_settings
     }
     assert json.loads(mode.read_text()) == {"deploymentMode": "1p", "keep": True}
     assert not (
-        paths.desktop / f"configLibrary/{claude_desktop_integration.FCC_ID}.json"
+        paths.desktop / f"configLibrary/{claude_desktop_integration.AR_ID}.json"
     ).exists()
     assert not paths.desktop_disconnect.exists()
     assert paths.env.exists()

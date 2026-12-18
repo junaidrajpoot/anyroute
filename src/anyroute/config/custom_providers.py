@@ -17,7 +17,7 @@ from anyroute.core.json_types import JsonObject
 
 from .api_keys import ApiKeyList, api_key_values, first_api_key
 
-CUSTOM_PROVIDERS_ENV = "FCC_CUSTOM_PROVIDERS"
+CUSTOM_PROVIDERS_ENV = "AR_CUSTOM_PROVIDERS"
 REASONING_FORMATS = {
     "openai_chat": (
         "provider_default",

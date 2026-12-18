@@ -10,25 +10,14 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 $PackageName = "anyroute"
-$FccHomeDirname = ".fcc"
-$FccCommands = @(
-    # Include retired entry points so older installations are fully stopped and removed.
-    "fcc-desktop",
-    "fcc-server",
-    "fcc-claude",
-    "fcc-codex",
-    "fcc-pi",
-    "fcc-opencode",
-    "fcc-cline",
-    "fcc-hermes",
-    "fcc-dsh",
-    "fcc-grok",
-    "fcc-muse",
-    "fcc-aider",
-    "fcc-agy",
-    "fcc-doctor",
-    "fcc-update",
-    "fcc-init",
+$ArHomeDirname = ".anyroute"
+$ArCommands = @(
+    # Every entry point, so installations are fully stopped and removed.
+    "ar-desktop",
+    "ar-server",
+    "ar-claude",
+    "ar-doctor",
+    "ar-update",
     "anyroute"
 )
 $script:UvPath = ""
@@ -38,7 +27,7 @@ function Show-Usage {
     @"
 Usage: uninstall.ps1 [options]
 
-Removes the AnyRoute CC uv tool and deletes ~/.fcc/ after removal is verified.
+Removes the AnyRoute CC uv tool and deletes ~/.anyroute/ after removal is verified.
 Does not remove uv, Claude Code, RTK, Headroom, the uv-managed Python runtime, or shared PATH entries.
 
 Options:
@@ -133,9 +122,9 @@ function Add-KnownUvPaths {
     Add-PathEntry (Join-Path $env:USERPROFILE ".cargo\bin")
 }
 
-function Assert-NoFccProcessesRunning {
+function Assert-NoArProcessesRunning {
     $running = @()
-    foreach ($commandName in $FccCommands) {
+    foreach ($commandName in $ArCommands) {
         $processes = @(Get-Process -Name $commandName -ErrorAction SilentlyContinue)
         if ($processes.Count -gt 0) {
             $running += $commandName
@@ -156,7 +145,7 @@ function Initialize-UvContext {
 
     $uvCommand = Get-ApplicationCommand "uv"
     if (-not $uvCommand) {
-        throw "uv is required to remove the AnyRoute CC tool. Install uv, then rerun this uninstaller; ~/.fcc was not deleted."
+        throw "uv is required to remove the AnyRoute CC tool. Install uv, then rerun this uninstaller; ~/.anyroute was not deleted."
     }
     $script:UvPath = $uvCommand.Source
 
@@ -167,11 +156,11 @@ function Initialize-UvContext {
         if (-not [string]::IsNullOrWhiteSpace($result.Output)) {
             [Console]::Error.WriteLine($result.Output)
         }
-        throw "Could not determine the uv tool bin directory (exit code $($result.ExitCode)); ~/.fcc was not deleted."
+        throw "Could not determine the uv tool bin directory (exit code $($result.ExitCode)); ~/.anyroute was not deleted."
     }
     $script:UvToolBin = $result.Output.Trim()
     if ([string]::IsNullOrWhiteSpace($script:UvToolBin)) {
-        throw "uv returned an empty tool bin directory; ~/.fcc was not deleted."
+        throw "uv returned an empty tool bin directory; ~/.anyroute was not deleted."
     }
 }
 
@@ -199,27 +188,27 @@ function Uninstall-FreeClaudeCode {
     if (-not [string]::IsNullOrWhiteSpace($result.Output)) {
         [Console]::Error.WriteLine($result.Output)
     }
-    throw "uv tool uninstall $PackageName failed with exit code $($result.ExitCode); ~/.fcc was not deleted."
+    throw "uv tool uninstall $PackageName failed with exit code $($result.ExitCode); ~/.anyroute was not deleted."
 }
 
-function Disconnect-FccIntegrations {
+function Disconnect-ArIntegrations {
     if ($KeepIntegrations) {
         return
     }
     if ($DryRun) {
-        Write-Host "+ fcc-doctor --disconnect-integrations"
+        Write-Host "+ ar-doctor --disconnect-integrations"
         return
     }
     $doctorPath = $null
     foreach ($extension in @(".exe", ".cmd", ".bat", "")) {
-        $candidate = Join-Path $script:UvToolBin "fcc-doctor$extension"
+        $candidate = Join-Path $script:UvToolBin "ar-doctor$extension"
         if (Test-Path -LiteralPath $candidate -PathType Leaf) {
             $doctorPath = $candidate
             break
         }
     }
     if (-not $doctorPath) {
-        throw "FCC's integration cleanup command is unavailable. Update FCC first, or disconnect editor/app integrations manually and rerun with -KeepIntegrations. FCC data was not deleted."
+        throw "AnyRoute's integration cleanup command is unavailable. Update AnyRoute first, or disconnect editor/app integrations manually and rerun with -KeepIntegrations. AnyRoute data was not deleted."
     }
     Write-Host "+ $(Format-Command -FilePath $doctorPath -Arguments @('--disconnect-integrations'))"
     $result = Invoke-NativeResult -FilePath $doctorPath -Arguments @("--disconnect-integrations")
@@ -227,11 +216,11 @@ function Disconnect-FccIntegrations {
         Write-Host $result.Output
     }
     if ($result.ExitCode -ne 0) {
-        throw "Editor/app integration cleanup failed. Correct the reported problem and retry. For older FCC versions, update first or disconnect manually and rerun with -KeepIntegrations. FCC and its data were not deleted."
+        throw "Editor/app integration cleanup failed. Correct the reported problem and retry. For older AnyRoute versions, update first or disconnect manually and rerun with -KeepIntegrations. AnyRoute and its data were not deleted."
     }
 }
 
-function Confirm-FccCommandsRemoved {
+function Confirm-ArCommandsRemoved {
     if ($DryRun) {
         Write-Host "+ verify all AnyRoute CC entry points are absent from the uv tool bin directory"
         return
@@ -239,7 +228,7 @@ function Confirm-FccCommandsRemoved {
 
     $remaining = @()
     $extensions = @("", ".exe", ".cmd", ".bat", ".ps1")
-    foreach ($commandName in $FccCommands) {
+    foreach ($commandName in $ArCommands) {
         foreach ($extension in $extensions) {
             $commandPath = Join-Path $script:UvToolBin "$commandName$extension"
             if (Test-Path -LiteralPath $commandPath) {
@@ -248,7 +237,7 @@ function Confirm-FccCommandsRemoved {
         }
     }
     if ($remaining.Count -gt 0) {
-        throw "AnyRoute CC entry points remain after uv uninstall: $($remaining -join ', '); ~/.fcc was not deleted."
+        throw "AnyRoute CC entry points remain after uv uninstall: $($remaining -join ', '); ~/.anyroute was not deleted."
     }
 }
 
@@ -273,11 +262,11 @@ function Test-EquivalentPath {
     }
 }
 
-function Test-FccDesktopShortcutTarget {
+function Test-ArDesktopShortcutTarget {
     param([string] $TargetPath)
 
     foreach ($extension in @("", ".exe", ".cmd", ".bat", ".ps1")) {
-        $expectedTarget = Join-Path $script:UvToolBin "fcc-desktop$extension"
+        $expectedTarget = Join-Path $script:UvToolBin "ar-desktop$extension"
         if (Test-EquivalentPath -Left $TargetPath -Right $expectedTarget) {
             return $true
         }
@@ -285,7 +274,7 @@ function Test-FccDesktopShortcutTarget {
     return $false
 }
 
-function Remove-FccDesktopShortcuts {
+function Remove-ArDesktopShortcuts {
     $shortcutPaths = @(
         (Join-Path $env:USERPROFILE "Desktop\AnyRoute CC.lnk"),
         (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\AnyRoute CC.lnk")
@@ -297,12 +286,12 @@ function Remove-FccDesktopShortcuts {
         }
         try {
             $shortcut = $shell.CreateShortcut($shortcutPath)
-            $isFccShortcut = Test-FccDesktopShortcutTarget -TargetPath $shortcut.TargetPath
+            $isArShortcut = Test-ArDesktopShortcutTarget -TargetPath $shortcut.TargetPath
         }
         catch {
-            $isFccShortcut = $false
+            $isArShortcut = $false
         }
-        if (-not $isFccShortcut) {
+        if (-not $isArShortcut) {
             Write-Host "A shortcut not managed by AnyRoute CC exists at $shortcutPath; leaving it unchanged."
             continue
         }
@@ -313,17 +302,17 @@ function Remove-FccDesktopShortcuts {
     }
 }
 
-function Purge-FccHome {
-    $fccHome = Join-Path $env:USERPROFILE $FccHomeDirname
-    if (-not (Test-Path -LiteralPath $fccHome)) {
-        Write-Host "No FCC config directory at $fccHome; skipping purge."
+function Purge-ArHome {
+    $arHome = Join-Path $env:USERPROFILE $ArHomeDirname
+    if (-not (Test-Path -LiteralPath $arHome)) {
+        Write-Host "No AnyRoute config directory at $arHome; skipping purge."
         return
     }
 
     $commandText = @(
         "Remove-Item",
         "-LiteralPath",
-        (Format-Argument $fccHome),
+        (Format-Argument $arHome),
         "-Recurse",
         "-Force"
     ) -join " "
@@ -332,9 +321,9 @@ function Purge-FccHome {
         return
     }
 
-    Remove-Item -LiteralPath $fccHome -Recurse -Force
-    if (Test-Path -LiteralPath $fccHome) {
-        throw "FCC config directory still exists after deletion: $fccHome"
+    Remove-Item -LiteralPath $arHome -Recurse -Force
+    if (Test-Path -LiteralPath $arHome) {
+        throw "AnyRoute config directory still exists after deletion: $arHome"
     }
 }
 
@@ -351,25 +340,25 @@ if ([string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
 }
 
 Write-Step "Checking for running AnyRoute CC processes"
-Assert-NoFccProcessesRunning
+Assert-NoArProcessesRunning
 
 Write-Step "Locating the uv-managed AnyRoute CC installation"
 Initialize-UvContext
 
-Write-Step "Disconnecting FCC editor/app integrations"
-Disconnect-FccIntegrations
+Write-Step "Disconnecting AnyRoute editor/app integrations"
+Disconnect-ArIntegrations
 
 Write-Step "Removing the AnyRoute CC uv tool"
 Uninstall-FreeClaudeCode
 
 Write-Step "Verifying AnyRoute CC entry points were removed"
-Confirm-FccCommandsRemoved
+Confirm-ArCommandsRemoved
 
 Write-Step "Removing AnyRoute CC desktop shortcuts"
-Remove-FccDesktopShortcuts
+Remove-ArDesktopShortcuts
 
-Write-Step "Purging FCC config and data from ~/.fcc"
-Purge-FccHome
+Write-Step "Purging AnyRoute config and data from ~/.anyroute"
+Purge-ArHome
 
 Write-Host ""
 if ($DryRun) {

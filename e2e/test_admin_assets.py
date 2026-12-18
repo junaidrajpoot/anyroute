@@ -137,19 +137,19 @@ def test_admin_removes_chat_drafts_and_preserves_other_storage(
 ):
     page.add_init_script("""(() => {
       for (let index = 0; index < 16; index++) {
-        sessionStorage.setItem(`fcc.chat.draft.${index}`, `old draft ${index}`);
+        sessionStorage.setItem(`ar.chat.draft.${index}`, `old draft ${index}`);
       }
       for (let index = 0; index < 16; index++) {
-        sessionStorage.setItem(`fcc.code.${index}`, `keep code draft ${index}`);
+        sessionStorage.setItem(`ar.code.${index}`, `keep code draft ${index}`);
       }
-      sessionStorage.setItem('fcc.chat.draftWithoutDot', 'keep unrelated key');
+      sessionStorage.setItem('ar.chat.draftWithoutDot', 'keep unrelated key');
       sessionStorage.setItem('other-admin-state', 'keep admin state');
     })();""")
     page.goto(f"{admin_base_url}/admin")
     expect(page.locator('[data-provider="nvidia_nim"]')).to_be_visible()
     assert page.evaluate("Object.fromEntries(Object.entries(sessionStorage))") == {
-        **{f"fcc.code.{index}": f"keep code draft {index}" for index in range(16)},
-        "fcc.chat.draftWithoutDot": "keep unrelated key",
+        **{f"ar.code.{index}": f"keep code draft {index}" for index in range(16)},
+        "ar.chat.draftWithoutDot": "keep unrelated key",
         "other-admin-state": "keep admin state",
     }
     expect(page.locator('.nav-link[data-view="providers"]')).to_have_attribute(

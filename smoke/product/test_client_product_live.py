@@ -114,7 +114,7 @@ def test_claude_cli_adaptive_thinking_e2e(
             server=server,
             config=smoke_config,
             cwd=tmp_path,
-            prompt="think hard, then reply with exactly FCC_SMOKE_CLI",
+            prompt="think hard, then reply with exactly AR_SMOKE_CLI",
         )
         server_log = server.log_path.read_text(encoding="utf-8", errors="replace")
 
@@ -123,13 +123,13 @@ def test_claude_cli_adaptive_thinking_e2e(
     assert " 422 " not in server_log
     assert 'HTTP/1.1" 422' not in server_log
     assert "400 Bad Request" not in result.stdout
-    assert "FCC_SMOKE_CLI" in result.stdout
+    assert "AR_SMOKE_CLI" in result.stdout
 
 
 @pytest.mark.smoke_target("cli")
 def test_claude_cli_web_search_e2e(smoke_config: SmokeConfig, tmp_path: Path) -> None:
-    if os.environ.get("FCC_SMOKE_RUN_WEB_TOOLS") != "1":
-        pytest.skip("missing_env: set FCC_SMOKE_RUN_WEB_TOOLS=1")
+    if os.environ.get("AR_SMOKE_RUN_WEB_TOOLS") != "1":
+        pytest.skip("missing_env: set AR_SMOKE_RUN_WEB_TOOLS=1")
     claude_bin = shutil.which(smoke_config.claude_bin)
     if not claude_bin:
         pytest.skip(f"missing_env: Claude CLI not found: {smoke_config.claude_bin}")
@@ -174,7 +174,7 @@ def test_claude_cli_web_search_e2e(smoke_config: SmokeConfig, tmp_path: Path) ->
             bare=False,
             prompt=(
                 "Use WebSearch exactly once to find the AnyRoute CC GitHub "
-                "repository. Then reply with FCC_SMOKE_WEB_SEARCH and one source URL."
+                "repository. Then reply with AR_SMOKE_WEB_SEARCH and one source URL."
             ),
             tools="WebSearch",
         )
@@ -182,7 +182,7 @@ def test_claude_cli_web_search_e2e(smoke_config: SmokeConfig, tmp_path: Path) ->
 
     assert run.timed_out is False, run.combined_output
     assert run.returncode == 0, run.combined_output
-    assert "FCC_SMOKE_WEB_SEARCH" in run.combined_output
+    assert "AR_SMOKE_WEB_SEARCH" in run.combined_output
     assert "http" in run.combined_output
     automatic_payload = json.dumps(
         [event.data for event in automatic_turn.events], sort_keys=True
@@ -233,11 +233,11 @@ def test_claude_auto_mode_openai_connected_e2e(
     )
     if provider_model is None:
         pytest.skip(
-            "missing_env: set FCC_SMOKE_MODEL_OPENAI to run the connected-account "
+            "missing_env: set AR_SMOKE_MODEL_OPENAI to run the connected-account "
             "Auto-mode smoke"
         )
 
-    marker = f"FCC_SMOKE_AUTO_MODE_{uuid.uuid4().hex}"
+    marker = f"AR_SMOKE_AUTO_MODE_{uuid.uuid4().hex}"
     marker_path = tmp_path / "auto-mode-marker.txt"
     marker_path.write_text(marker, encoding="utf-8")
     workspace = tmp_path / "workspace"
@@ -316,7 +316,7 @@ def test_claude_cli_provider_error_e2e(
     claude_bin = shutil.which(smoke_config.claude_bin)
     if not claude_bin:
         pytest.skip(f"missing_env: Claude CLI not found: {smoke_config.claude_bin}")
-    broken_model = "lmstudio/fcc-smoke-failing-model"
+    broken_model = "lmstudio/ar-smoke-failing-model"
 
     with (
         _deliberately_failing_openai_provider() as (
@@ -341,7 +341,7 @@ def test_claude_cli_provider_error_e2e(
             server=server,
             config=smoke_config,
             cwd=tmp_path,
-            prompt="Reply with exactly FCC_SMOKE_UNREACHABLE.",
+            prompt="Reply with exactly AR_SMOKE_UNREACHABLE.",
             model="claude-sonnet-4-5-20250929",
         )
         server_log = server.log_path.read_text(encoding="utf-8", errors="replace")
@@ -357,7 +357,7 @@ def test_claude_cli_provider_error_e2e(
     assert "empty or malformed" not in lower
     assert "proxy or gateway intercepting" not in lower
     assert "api error" in lower or "selected model" in lower
-    assert "fcc smoke provider rejected the request deliberately" in lower
+    assert "ar smoke provider rejected the request deliberately" in lower
     assert failed_downstream_requests == 1, server_log
     assert provider_requests == ["/v1/chat/completions"]
 
@@ -375,7 +375,7 @@ def _deliberately_failing_openai_provider() -> Generator[tuple[str, list[str]]]:
                         "object": "list",
                         "data": [
                             {
-                                "id": "fcc-smoke-failing-model",
+                                "id": "ar-smoke-failing-model",
                                 "object": "model",
                             }
                         ],
@@ -396,8 +396,8 @@ def _deliberately_failing_openai_provider() -> Generator[tuple[str, list[str]]]:
                 {
                     "error": {
                         "type": "invalid_request_error",
-                        "code": "fcc_smoke_failure",
-                        "message": "FCC smoke provider rejected the request deliberately.",
+                        "code": "ar_smoke_failure",
+                        "message": "AnyRoute smoke provider rejected the request deliberately.",
                     }
                 },
             )

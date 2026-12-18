@@ -37,25 +37,25 @@ dependencies = [
 ]
 
 [project.scripts]
-fcc-server = "anyroute.cli.entrypoints:serve"
-fcc-doctor = "anyroute.cli.entrypoints:doctor"
-fcc-claude = "anyroute.cli.launchers.claude:launch"
+ar-server = "anyroute.cli.entrypoints:serve"
+ar-doctor = "anyroute.cli.entrypoints:doctor"
+ar-claude = "anyroute.cli.launchers.claude:launch"
 
 [project.gui-scripts]
-fcc-desktop = "anyroute.cli.desktop_entrypoint:launch"
+ar-desktop = "anyroute.cli.desktop_entrypoint:launch"
 
 [tool.hatch.version]
 source = "vcs"
 
 [tool.hatch.build]
-artifacts = ["src/anyroute/assets/macos/fcc-desktop-*"]
+artifacts = ["src/anyroute/assets/macos/ar-desktop-*"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/anyroute"]
 
 [tool.hatch.build.targets.wheel.shared-scripts]
-"scripts/update/fcc-update" = "fcc-update"
-"scripts/update/fcc-update.cmd" = "fcc-update.cmd"
+"scripts/update/ar-update" = "ar-update"
+"scripts/update/ar-update.cmd" = "ar-update.cmd"
 
 [tool.uv]
 required-version = ">=0.13.7"
@@ -131,7 +131,7 @@ markers = [
     "cli: CLI integration checks",
     "clients: client compatibility checks",
     "contract: deterministic feature contract checks",
-    "smoke_target(name): route a smoke test behind FCC_SMOKE_TARGETS",
+    "smoke_target(name): route a smoke test behind AR_SMOKE_TARGETS",
     "xdist_group(name): group smoke provider items under pytest-xdist --dist=loadgroup",
 ]
 

@@ -40,7 +40,7 @@ router = APIRouter()
 
 STATIC_DIR = Path(__file__).resolve().parent / "admin_static"
 PACKAGE_ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
-_ADMIN_ASSET_VERSION_PLACEHOLDER = "__FCC_VERSION__"
+_ADMIN_ASSET_VERSION_PLACEHOLDER = "__AR_VERSION__"
 _ADMIN_ASSET_MEDIA_TYPES = {
     ".js": "text/javascript",
     ".css": "text/css",

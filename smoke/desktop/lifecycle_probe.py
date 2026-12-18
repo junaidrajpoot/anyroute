@@ -1,4 +1,4 @@
-"""Test-only instrumentation installed in a disposable FCC environment."""
+"""Test-only instrumentation installed in a disposable AnyRoute environment."""
 
 import multiprocessing
 import os
@@ -53,11 +53,11 @@ def subprocess_checks() -> JsonObject:
 
 def install():
     global _installed
-    case = os.environ.get("FCC_NATIVE_CASE")
+    case = os.environ.get("AR_NATIVE_CASE")
     if not case or _installed:
         return
     _installed = True
-    identity = import_module("fcc_identity_probe")
+    identity = import_module("ar_identity_probe")
     if case == "identity":
         from anyroute.cli import desktop_entrypoint
 
@@ -85,7 +85,7 @@ def install():
     original_run = PystrayDesktopTray.run
 
     def observed_run(self: PystrayDesktopTray, setup: Callable[[], None]):
-        output = Path(os.environ["FCC_MACOS_PROBE_OUTPUT"])
+        output = Path(os.environ["AR_MACOS_PROBE_OUTPUT"])
         control = output.with_suffix(".command")
         process_report: Callable[[], JsonObject] | None = getattr(
             identity, "process_report", None

@@ -314,7 +314,7 @@ CAPABILITY_CONTRACTS: tuple[CapabilityContract, ...] = (
         "removed_env_migration",
         "removed_env_migration",
         "anyroute.config.env_migrations.consolidate_managed_config",
-        "retired ENABLE_MODEL_THINKING or tier override in an FCC-owned dotenv",
+        "retired ENABLE_MODEL_THINKING or tier override in an AnyRoute-owned dotenv",
         "owned dotenv is migrated to the typed reasoning policy",
         "legacy source remains untouched after one managed import",
         ("tests/config/test_env_migrations.py", "tests/config/test_config.py"),
@@ -406,7 +406,7 @@ CAPABILITY_CONTRACTS: tuple[CapabilityContract, ...] = (
         "process cleanup in finally",
         ("tests/cli/test_entrypoints.py", "tests/core/test_version.py"),
         (
-            "test_fcc_server_entrypoint_starts_server",
+            "test_ar_server_entrypoint_starts_server",
             "test_entrypoint_version_e2e",
         ),
     ),

@@ -1,4 +1,4 @@
-"""Shared Claude Code environment policy for FCC client surfaces."""
+"""Shared Claude Code environment policy for AnyRoute client surfaces."""
 
 from collections.abc import Mapping
 
@@ -10,7 +10,7 @@ from anyroute.harnesses.environment import client_environment
 # few requests. Both values now follow CLAUDE_CONTEXT_WINDOW (default 1M).
 DEFAULT_CLAUDE_CONTEXT_WINDOW = 1_000_000
 CLAUDE_BINARY_NAME = "claude"
-# Claude drops host-managed credentials from background agents; FCC wrote it before.
+# Claude drops host-managed credentials from background agents; AnyRoute wrote it before.
 HOST_MANAGED = "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"
 
 
@@ -36,7 +36,7 @@ def claude_proxy_values(
         "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY": "1",
         "CLAUDE_CODE_DISABLE_ADVISOR_TOOL": "1",
         **claude_context_values(context_window),
-        # Keep Claude waiting while FCC handles provider recovery.
+        # Keep Claude waiting while AnyRoute handles provider recovery.
         "CLAUDE_ENABLE_STREAM_WATCHDOG": "0",
         "CLAUDE_ENABLE_BYTE_WATCHDOG": "0",
         "API_FORCE_IDLE_TIMEOUT": "0",
@@ -52,7 +52,7 @@ def claude_ide_values(
     auth_token: str,
     context_window: int = DEFAULT_CLAUDE_CONTEXT_WINDOW,
 ) -> dict[str, str]:
-    """Replace the server review opt-out older FCC versions saved in IDE settings."""
+    """Replace the server review opt-out older AnyRoute versions saved in IDE settings."""
     return {
         **claude_proxy_values(proxy_root_url, auth_token, context_window),
         "CLAUDE_CODE_AUTO_MODE_SERVER": "1",
