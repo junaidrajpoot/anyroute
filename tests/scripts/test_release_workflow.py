@@ -119,8 +119,10 @@ def test_all_project_setup_jobs_have_history_and_fetch_canonical_tags() -> None:
 
 def test_ci_checks_out_the_event_merge_commit_from_the_base_repository() -> None:
     config = load("tests.yml")
+    # Pull requests, plus manual runs of the full matrix from the Actions tab.
     assert set(read_workflow_triggers(ROOT / ".github/workflows/tests.yml")) == {
-        "pull_request"
+        "pull_request",
+        "workflow_dispatch",
     }
     checkouts = [
         step["with"]
