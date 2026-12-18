@@ -8,7 +8,7 @@ from anyroute.config.provider_catalog import PROVIDER_CATALOG
 from anyroute.config.settings import settings_env_keys
 from anyroute.providers.runtime import build_provider_config
 from smoke.lib.child_process import (
-    cmd_fcc_server,
+    cmd_ar_server,
     cmd_python_c,
     run_captured_text,
 )
@@ -22,16 +22,16 @@ def _isolated_config_env(home: Path) -> dict[str, str]:
     env = os.environ.copy()
     for key in settings_env_keys():
         env.pop(key, None)
-    env.pop("FCC_ENV_FILE", None)
+    env.pop("AR_ENV_FILE", None)
     env["HOME"] = str(home)
     env["USERPROFILE"] = str(home)
     return env
 
 
 def _write_managed_config(home: Path, text: str) -> None:
-    path = home / ".fcc" / ".env"
+    path = home / ".anyroute" / ".env"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"FCC_CONFIG_SCHEMA=1\n{text}", encoding="utf-8")
+    path.write_text(f"AR_CONFIG_SCHEMA=1\n{text}", encoding="utf-8")
 
 
 @pytest.mark.smoke_target("config")
@@ -68,7 +68,7 @@ def test_removed_env_migration_e2e(smoke_config: SmokeConfig, tmp_path: Path) ->
     original = 'MODEL="deepseek/imported-once"\n'
     env_file.write_text(original, encoding="utf-8")
     env = _isolated_config_env(home)
-    env["FCC_ENV_FILE"] = str(env_file)
+    env["AR_ENV_FILE"] = str(env_file)
     script = (
         "from anyroute.config.loader import get_settings; print(get_settings().model)"
     )
@@ -82,7 +82,7 @@ def test_removed_env_migration_e2e(smoke_config: SmokeConfig, tmp_path: Path) ->
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "deepseek/imported-once"
     assert env_file.read_text(encoding="utf-8") == original
-    managed = home / ".fcc" / ".env"
+    managed = home / ".anyroute" / ".env"
     first = managed.read_bytes()
 
     env_file.write_text('MODEL="groq/changed-later"\n', encoding="utf-8")
@@ -204,7 +204,7 @@ def test_entrypoint_server_e2e(smoke_config: SmokeConfig) -> None:
     with SmokeServerDriver(
         smoke_config,
         name="product-entrypoint",
-        command=cmd_fcc_server(),
+        command=cmd_ar_server(),
         env_overrides={},
     ).run() as server:
         assert server.process.poll() is None

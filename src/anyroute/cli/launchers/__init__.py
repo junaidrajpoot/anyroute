@@ -1,1 +1,1 @@
-"""Installed FCC client CLI launchers."""
+"""Installed AnyRoute client CLI launchers."""

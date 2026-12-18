@@ -67,7 +67,7 @@ def _response_delivery_context(request: pytest.FixtureRequest):
 def _isolate_managed_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     """Keep every test away from real home, checkout, and running-server config."""
 
-    config_dir = tmp_path / ".fcc"
+    config_dir = tmp_path / ".anyroute"
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / ".claude"))
     monkeypatch.setattr(
         jetbrains_acp_integration,

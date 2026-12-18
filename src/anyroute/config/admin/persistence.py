@@ -6,7 +6,7 @@ from pathlib import Path
 
 from anyroute.config.api_keys import ApiKeyList, api_key_values, first_api_key
 from anyroute.config.env_files import (
-    FCC_CONFIG_SCHEMA_ENV,
+    AR_CONFIG_SCHEMA_ENV,
 )
 from anyroute.config.env_migrations import (
     CONFIG_SCHEMA_VERSION,
@@ -100,7 +100,7 @@ def target_values_with_updates(
     values = dict(snapshot.managed)
     known = recognized_env_keys()
     for key in tuple(values):
-        if key in known and key != FCC_CONFIG_SCHEMA_ENV and not values[key].strip():
+        if key in known and key != AR_CONFIG_SCHEMA_ENV and not values[key].strip():
             values.pop(key)
 
     for key, submitted in updates.items():
@@ -118,7 +118,7 @@ def target_values_with_updates(
         else:
             values[key] = value
 
-    values[FCC_CONFIG_SCHEMA_ENV] = CONFIG_SCHEMA_VERSION
+    values[AR_CONFIG_SCHEMA_ENV] = CONFIG_SCHEMA_VERSION
     return normalize_retired_model_settings(values, preserve_empty_overrides=False)
 
 
@@ -192,7 +192,7 @@ def prepare_admin_update(
             custom_keys = resolve_credential_edit(
                 "custom:" + (custom_provider.provider_id or "new"),
                 definition.api_keys if definition else (),
-                snapshot.sources["FCC_CUSTOM_PROVIDERS"].value,
+                snapshot.sources["AR_CUSTOM_PROVIDERS"].value,
                 submitted,
                 revision_key,
                 key="api_keys",

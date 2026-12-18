@@ -2,11 +2,11 @@
 
 from pathlib import Path
 
-FCC_CONFIG_DIRNAME = ".fcc"
-FCC_ENV_FILENAME = ".env"
+AR_CONFIG_DIRNAME = ".anyroute"
+AR_ENV_FILENAME = ".env"
 LEGACY_REPO_DIRNAME = "anyroute"
 LEGACY_XDG_CONFIG_DIRNAME = ".config"
-FCC_LOGS_DIRNAME = "logs"
+AR_LOGS_DIRNAME = "logs"
 SERVER_LOG_FILENAME = "server.log"
 SERVER_STARTUP_LOG_FILENAME = "startup.log"
 AUTH_DIRNAME = "auth"
@@ -15,20 +15,20 @@ OPENAI_AUTH_LOCK_FILENAME = "openai.lock"
 CONFIG_LOCK_FILENAME = "config.lock"
 SERVER_STARTUP_LOCK_FILENAME = "server.startup.lock"
 SERVER_OWNER_LOCK_FILENAME = "server.owner.lock"
-FCC_TEMP_DIRNAME = "tmp"
+AR_TEMP_DIRNAME = "tmp"
 LAUNCHER_TEMP_DIRNAME = "launchers"
 
 
 def config_dir_path() -> Path:
     """Return the default user config directory."""
 
-    return Path.home() / FCC_CONFIG_DIRNAME
+    return Path.home() / AR_CONFIG_DIRNAME
 
 
 def managed_env_path() -> Path:
     """Return the default user-managed env file path."""
 
-    return config_dir_path() / FCC_ENV_FILENAME
+    return config_dir_path() / AR_ENV_FILENAME
 
 
 def config_lock_path() -> Path:
@@ -38,7 +38,7 @@ def config_lock_path() -> Path:
 
 
 def server_startup_lock_path() -> Path:
-    """Return the lock launchers hold while starting one shared fcc-server."""
+    """Return the lock launchers hold while starting one shared ar-server."""
 
     return config_dir_path() / SERVER_STARTUP_LOCK_FILENAME
 
@@ -52,29 +52,29 @@ def server_owner_lock_path() -> Path:
 def launcher_temp_dir_path() -> Path:
     """Return the base directory for private native launcher configuration."""
 
-    return config_dir_path() / FCC_TEMP_DIRNAME / LAUNCHER_TEMP_DIRNAME
+    return config_dir_path() / AR_TEMP_DIRNAME / LAUNCHER_TEMP_DIRNAME
 
 
 def legacy_env_paths() -> tuple[Path, ...]:
-    """Return legacy user env paths that can be migrated to ~/.fcc/.env."""
+    """Return legacy user env paths that can be migrated to ~/.anyroute/.env."""
 
     home = Path.home()
     return (
-        home / LEGACY_REPO_DIRNAME / FCC_ENV_FILENAME,
-        home / LEGACY_XDG_CONFIG_DIRNAME / LEGACY_REPO_DIRNAME / FCC_ENV_FILENAME,
+        home / LEGACY_REPO_DIRNAME / AR_ENV_FILENAME,
+        home / LEGACY_XDG_CONFIG_DIRNAME / LEGACY_REPO_DIRNAME / AR_ENV_FILENAME,
     )
 
 
 def server_log_path() -> Path:
     """Return the canonical server log path."""
 
-    return config_dir_path() / FCC_LOGS_DIRNAME / SERVER_LOG_FILENAME
+    return config_dir_path() / AR_LOGS_DIRNAME / SERVER_LOG_FILENAME
 
 
 def server_startup_log_path() -> Path:
     """Return the latest automatic owner's output before runtime logging starts."""
 
-    return config_dir_path() / FCC_LOGS_DIRNAME / SERVER_STARTUP_LOG_FILENAME
+    return config_dir_path() / AR_LOGS_DIRNAME / SERVER_STARTUP_LOG_FILENAME
 
 
 def claude_desktop_disconnect_path() -> Path:
@@ -82,7 +82,7 @@ def claude_desktop_disconnect_path() -> Path:
 
 
 def openai_auth_path() -> Path:
-    """Return FCC's private ChatGPT credential file path."""
+    """Return AnyRoute's private ChatGPT credential file path."""
 
     return config_dir_path() / AUTH_DIRNAME / OPENAI_AUTH_FILENAME
 
@@ -94,5 +94,5 @@ def openai_auth_lock_path() -> Path:
 
 
 def github_copilot_auth_path() -> Path:
-    """Return FCC connection state; native Copilot retains credentials."""
+    """Return AnyRoute connection state; native Copilot retains credentials."""
     return config_dir_path() / AUTH_DIRNAME / "github_copilot.json"

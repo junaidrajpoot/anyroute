@@ -23,8 +23,8 @@ def release(tmp_path: Path):
         "pyproject.toml": '[project]\nname="anyroute"\ndynamic=["version"]\n[project.scripts]\nfcc-server="anyroute.cli:serve"\n[project.gui-scripts]\nfcc-desktop="anyroute.desktop:launch"\n',
         "README.md": "readme",
         "LICENSE": "license",
-        "scripts/update/fcc-update": "#!/bin/sh\n",
-        "scripts/update/fcc-update.cmd": "@echo off\n",
+        "scripts/update/ar-update": "#!/bin/sh\n",
+        "scripts/update/ar-update.cmd": "@echo off\n",
         "scripts/build_macos_launcher.py": "# native build\n",
         "scripts/macos/launcher.m": "// launcher\n",
         "src/anyroute/__init__.py": "",
@@ -38,14 +38,14 @@ def release(tmp_path: Path):
     git(repo, "add", ".")
     # Generated templates are deliberately absent from git ls-files.
     for architecture in ("arm64", "x86_64"):
-        files[f"src/anyroute/assets/macos/fcc-desktop-{architecture}"] = architecture
+        files[f"src/anyroute/assets/macos/ar-desktop-{architecture}"] = architecture
     metadata = "Name: anyroute\nVersion: 1.2.3\n"
     wheel = {
         name.removeprefix("src/"): content
         for name, content in files.items()
         if name.startswith("src/")
     }
-    for name in ("fcc-update", "fcc-update.cmd"):
+    for name in ("ar-update", "ar-update.cmd"):
         wheel[f"anyroute-1.2.3.data/scripts/{name}"] = files[f"scripts/update/{name}"]
     wheel["anyroute-1.2.3.dist-info/METADATA"] = metadata
     wheel["anyroute-1.2.3.dist-info/entry_points.txt"] = (
@@ -92,11 +92,11 @@ def test_complete_release_passes(
     "suffix",
     [
         "assets/icon.png",
-        "scripts/fcc-update.cmd",
+        "scripts/ar-update.cmd",
         "entry_points.txt",
         "METADATA",
-        "assets/macos/fcc-desktop-arm64",
-        "assets/macos/fcc-desktop-x86_64",
+        "assets/macos/ar-desktop-arm64",
+        "assets/macos/ar-desktop-x86_64",
     ],
 )
 def test_missing_wheel_or_sdist_content_fails(
@@ -107,7 +107,7 @@ def test_missing_wheel_or_sdist_content_fails(
 ) -> None:
     if archive == 2:
         suffix = {
-            "scripts/fcc-update.cmd": "scripts/update/fcc-update.cmd",
+            "scripts/ar-update.cmd": "scripts/update/ar-update.cmd",
             "entry_points.txt": "pyproject.toml",
             "METADATA": "PKG-INFO",
         }.get(suffix, suffix)
@@ -142,7 +142,7 @@ def test_mismatched_metadata_fails(
 def test_mismatched_native_templates_fail(
     release: tuple[Path, dict[str, str], dict[str, str]], tmp_path: Path
 ) -> None:
-    release[1]["anyroute/assets/macos/fcc-desktop-arm64"] = "different"
+    release[1]["anyroute/assets/macos/ar-desktop-arm64"] = "different"
     result = validate(release, tmp_path)
     assert result.returncode != 0
     assert "template" in result.stdout.lower()

@@ -19,7 +19,7 @@ from anyroute.config.settings import Settings
 def _launcher_settings(
     *,
     port: int = 8082,
-    token: str = "freecc",
+    token: str = "anyroute",
     open_admin_browser: bool = True,
 ) -> Settings:
     return Settings(
@@ -40,12 +40,12 @@ def test_cli_scripts_are_registered() -> None:
     )
 
     assert pyproject["project"]["scripts"] == {
-        "fcc-server": "anyroute.cli.entrypoints:serve",
-        "fcc-doctor": "anyroute.cli.entrypoints:doctor",
-        "fcc-claude": "anyroute.cli.launchers.claude:launch",
+        "ar-server": "anyroute.cli.entrypoints:serve",
+        "ar-doctor": "anyroute.cli.entrypoints:doctor",
+        "ar-claude": "anyroute.cli.launchers.claude:launch",
     }
     assert pyproject["project"]["gui-scripts"] == {
-        "fcc-desktop": "anyroute.cli.desktop_entrypoint:launch",
+        "ar-desktop": "anyroute.cli.desktop_entrypoint:launch",
     }
 
 
@@ -53,7 +53,7 @@ def test_cli_scripts_are_registered() -> None:
     "argv",
     [("--version",), ("--version", "--help"), ("--help", "--version")],
 )
-def test_fcc_server_reports_version_without_side_effects(
+def test_ar_server_reports_version_without_side_effects(
     argv: tuple[str, ...],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -151,7 +151,7 @@ def test_server_startup_repairs_invalid_managed_provider_proxy(
     managed.write_text(
         "\n".join(
             (
-                "FCC_CONFIG_SCHEMA=2",
+                "AR_CONFIG_SCHEMA=2",
                 "MODEL=nvidia_nim/test-model",
                 f"OPENAI_PROXY={invalid_proxy}",
                 "",
@@ -262,7 +262,7 @@ def test_load_server_settings_leaves_process_owned_invalid_proxy_explicit(
     managed = managed_env_path()
     managed.parent.mkdir(parents=True)
     managed.write_text(
-        "FCC_CONFIG_SCHEMA=2\nOPENAI_PROXY=invalid://managed-proxy\n",
+        "AR_CONFIG_SCHEMA=2\nOPENAI_PROXY=invalid://managed-proxy\n",
         encoding="utf-8",
     )
     baseline = managed.read_bytes()

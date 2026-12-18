@@ -11,13 +11,13 @@ def test_child_proxy_bypass_preserves_existing_proxy_policy() -> None:
 
     env = with_local_proxy_bypass(
         base_env,
-        proxy_root_url="http://fcc.internal:8082",
+        proxy_root_url="http://ar.internal:8082",
     )
 
     assert env["HTTP_PROXY"] == "http://proxy.example:3128"
     assert env["KEEP_ME"] == "yes"
     assert env["NO_PROXY"] == (
-        "example.com,localhost,10.0.0.0/8,127.0.0.1,::1,fcc.internal"
+        "example.com,localhost,10.0.0.0/8,127.0.0.1,::1,ar.internal"
     )
     assert env["no_proxy"] == env["NO_PROXY"]
     assert base_env["NO_PROXY"] == "example.com, localhost"

@@ -32,14 +32,14 @@
 - Run [Claude Code](https://code.claude.com/docs/en/overview) on models from any supported provider.
   - Route [Fable](https://www.anthropic.com/claude/fable), [Opus](https://www.anthropic.com/claude/opus), [Sonnet](https://www.anthropic.com/claude/sonnet), and [Haiku](https://www.anthropic.com/claude/haiku) to the models you choose, or send everything to one model.
   - Native streaming, tool use, and interleaved thinking are preserved.
-  - Pick FCC models from Claude Code's native `/model` picker.
+  - Pick AnyRoute models from Claude Code's native `/model` picker.
 - Use Claude Code wherever you work:
-  - The terminal, with `fcc-claude`.
+  - The terminal, with `ar-claude`.
   - The [Claude Desktop](https://claude.ai/download) app.
   - The Claude Code extensions for [VS Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) and [JetBrains](https://www.jetbrains.com/) (Claude Agent over ACP).
 - 61 supported providers, including free, paid, subscription, and local providers.
   - 1.3B+ free tokens per month.
-  - FCC follows provider TOS and removes integrations if they stop being allowed.
+  - AnyRoute follows provider TOS and removes integrations if they stop being allowed.
 - Up to 90% lower token usage using [RTK](https://github.com/rtk-ai/rtk) and [Headroom](https://github.com/headroomlabs-ai/headroom).
 - State-of-the-art reliability features so you can keep coding through provider outages:
   - Automatic retries.
@@ -47,14 +47,14 @@
   - Configurable concurrency control.
   - Automatic model/provider fallback.
   - Automatic multi-API key fallback.
-- Other tools and SDKs can also call FCC through [Anthropic Messages](https://platform.claude.com/docs/en/api/messages) (`/v1/messages`), [OpenAI Chat Completions](https://platform.openai.com/docs/api-reference/chat/create) (`/v1/chat/completions`), [OpenAI Responses](https://platform.openai.com/docs/api-reference/responses/create) (`/v1/responses`), or [Gemini](https://ai.google.dev/api/generate-content) (`generateContent`). See [Use The API Directly](#use-the-api-directly).
+- Other tools and SDKs can also call AnyRoute through [Anthropic Messages](https://platform.claude.com/docs/en/api/messages) (`/v1/messages`), [OpenAI Chat Completions](https://platform.openai.com/docs/api-reference/chat/create) (`/v1/chat/completions`), [OpenAI Responses](https://platform.openai.com/docs/api-reference/responses/create) (`/v1/responses`), or [Gemini](https://ai.google.dev/api/generate-content) (`generateContent`). See [Use The API Directly](#use-the-api-directly).
 - Runs on Windows, macOS, and Linux, with a tray / menu-bar app on Windows and macOS.
 
 Free-tier availability and limits are controlled by each provider and may change.
 
 <div align="center">
   <img src="assets/pic.png" alt="Claude Code running with AnyRoute CC" width="700">
-  <p><em>Claude Code running with FCC.</em></p>
+  <p><em>Claude Code running with AnyRoute.</em></p>
 </div>
 
 ## Quick Start
@@ -77,7 +77,7 @@ Windows PowerShell:
 
 The installer sets up AnyRoute CC and Claude Code. When prompted, you can optionally enable [RTK](https://github.com/rtk-ai/rtk) + [Headroom](https://github.com/headroomlabs-ai/headroom) token optimization for Claude Code.
 
-### 2. Start FCC
+### 2. Start AnyRoute
 
 #### Windows
 
@@ -92,11 +92,11 @@ Open **AnyRoute CC** from your desktop or Applications folder.
 Run:
 
 ```bash
-fcc-server
+ar-server
 ```
 
-FCC opens the Admin UI after starting. On Windows and macOS, use the tray or
-menu-bar icon to open Admin, restart, or quit. When using `fcc-server`, keep its
+AnyRoute opens the Admin UI after starting. On Windows and macOS, use the tray or
+menu-bar icon to open Admin, restart, or quit. When using `ar-server`, keep its
 terminal open.
 
 <a id="nvidia-nim-provider"></a>
@@ -119,18 +119,18 @@ in Admin.
 ### 4. Run Claude Code
 
 ```bash
-fcc-claude
+ar-claude
 ```
 
-`fcc-claude` starts FCC if needed and launches Claude Code pointed at it. To use
+`ar-claude` starts AnyRoute if needed and launches Claude Code pointed at it. To use
 the Claude Desktop app or the VS Code / JetBrains extensions instead, see
-[Integrations](#integrations). Other tools and SDKs can call FCC directly. See [Use The API Directly](#use-the-api-directly).
+[Integrations](#integrations). Other tools and SDKs can call AnyRoute directly. See [Use The API Directly](#use-the-api-directly).
 
 <a id="model-picker"></a>
 
 <div align="center">
-  <img src="assets/cc-model-picker.png" alt="Claude Code model picker showing FCC models" width="700">
-  <p><em>Select an FCC model from Claude Code's native <code>/model</code> picker.</em></p>
+  <img src="assets/cc-model-picker.png" alt="Claude Code model picker showing AnyRoute models" width="700">
+  <p><em>Select an AnyRoute model from Claude Code's native <code>/model</code> picker.</em></p>
 </div>
 
 ## Choose A Provider
@@ -146,7 +146,7 @@ Optional: add an ordered **Fallback Models** list under **Model Config**. It
 applies to every Claude Code surface and API client. A failed request may reach and consume usage
 from more than one provider before succeeding.
 
-Provider modals support numbered API keys. Use **Add key**, remove rows, or drag their handles to reorder them. FCC uses key 1.
+Provider modals support numbered API keys. Use **Add key**, remove rows, or drag their handles to reorder them. AnyRoute uses key 1.
 
 For another API endpoint, open **Providers → Custom providers → Add provider**. Enter its API base URL, optional keys, and API format. Leave **Model IDs** empty to discover models automatically, or enter one upstream model ID per line. Save, then select a model in **Model Config**.
 
@@ -273,7 +273,7 @@ For another API endpoint, open **Providers → Custom providers → Add provider
 <details>
 <summary><strong>Local provider setup</strong></summary>
 
-FCC automatically discovers models from running local servers at startup. If you start a server later, click **Refresh models** in Admin to add its models to the picker.
+AnyRoute automatically discovers models from running local servers at startup. If you start a server later, click **Refresh models** in Admin to add its models to the picker.
 
 ### LM Studio
 
@@ -301,7 +301,7 @@ Provider cards show the checked endpoint and response time, with a useful messag
 
 `MODEL` is the fallback for every request. Select a model for `MODEL_FABLE`, `MODEL_OPUS`, `MODEL_SONNET`, or `MODEL_HAIKU` to override an individual Claude Code tier. Select **None** to use `MODEL`.
 
-In **Admin UI → Model Config**, add **Fallback Models** in the order FCC should try them if the selected model fails. Each fallback has its own reasoning effort: **Inherit**, **Off**, **From client**, **Low**, **Medium**, **High**, **X-High**, or **Max**.
+In **Admin UI → Model Config**, add **Fallback Models** in the order AnyRoute should try them if the selected model fails. Each fallback has its own reasoning effort: **Inherit**, **Off**, **From client**, **Low**, **Medium**, **High**, **X-High**, or **Max**.
 
 Choose a model, effort, and API key number in the bottom row, then click **+**. **Key 1**, **Key 2**, and so on refer to the current numbered keys in that provider's settings. Edit the selections in place, drag the handle to change the order, or click the red trash button to remove a fallback.
 
@@ -328,24 +328,24 @@ Open **Admin UI → Model Config → Model Routing** and choose an effort beside
 
 ## Integrations
 
-`fcc-claude` automatically starts the server.
+`ar-claude` automatically starts the server.
 
-For the Claude Desktop app and editor extensions, install the client, start FCC,
+For the Claude Desktop app and editor extensions, install the client, start AnyRoute,
 then open **Admin UI → Integrations** and click **Connect** on its card.
 
 - **Claude Code in VS Code**: Install the [Claude Code extension](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code).
 - **Claude Desktop**: Install [Claude Desktop](https://claude.ai/download). Fully quit it before connecting or disconnecting, then reopen it. Disconnect returns to normal Claude sign-in.
-- **Claude Code in JetBrains ACP**: Install Claude Agent in JetBrains AI Assistant and start it once, then click **Connect** in FCC. Reopen the IDE, select **Claude Code (FCC)**, and start a new chat. After JetBrains updates the agent, restart FCC before starting a new chat. Requires a local IDE in its standard installation locations.
+- **Claude Code in JetBrains ACP**: Install Claude Agent in JetBrains AI Assistant and start it once, then click **Connect** in AnyRoute. Reopen the IDE, select **Claude Code (AnyRoute)**, and start a new chat. After JetBrains updates the agent, restart AnyRoute before starting a new chat. Requires a local IDE in its standard installation locations.
 
-Reload VS Code or restart the app/IDE after connecting. In Claude Desktop, select an FCC
-model from the model picker. Reload or restart the client when FCC reports updated settings. Use
+Reload VS Code or restart the app/IDE after connecting. In Claude Desktop, select an AnyRoute
+model from the model picker. Reload or restart the client when AnyRoute reports updated settings. Use
 **Disconnect** on the same card to remove the integration.
 
 To complete Claude Code onboarding separately, open **Admin UI → Integrations →
 Claude Code onboarding** and click **Complete onboarding**. Connecting Claude Code
 in VS Code also completes onboarding.
 
-Run FCC on the same computer and in the same user environment as the client you
+Run AnyRoute on the same computer and in the same user environment as the client you
 are configuring.
 
 <a id="use-the-api-directly"></a>
@@ -353,10 +353,10 @@ are configuring.
 ## Use The API Directly
 
 Claude Code is the supported client, but any client or SDK for these APIs can
-call FCC. Set the base URL to
+call AnyRoute. Set the base URL to
 `http://127.0.0.1:8082/v1` for OpenAI clients and `http://127.0.0.1:8082` for
 Anthropic and Gemini clients.
-Every FCC model works on every endpoint. If Proxy
+Every AnyRoute model works on every endpoint. If Proxy
 Authentication is enabled, use its token as the client's API key, or add
 `-H "Authorization: Bearer <token>"` to each `curl` request.
 List the available models with `curl "http://127.0.0.1:8082/v1/models?view=messages"`.
@@ -409,30 +409,30 @@ Responses replies always stream. To stream Messages or Chat Completions replies,
 
 ## Manage Your Installation
 
-Run `fcc-server --version` to check the installed version without starting FCC.
+Run `ar-server --version` to check the installed version without starting AnyRoute.
 
 ### Update
 
-Stop all running FCC commands, then run:
+Stop all running AnyRoute commands, then run:
 
 ```sh
-fcc-update
+ar-update
 ```
 
-`fcc-update` installs the latest FCC release unless you already have it.
+`ar-update` installs the latest AnyRoute release unless you already have it.
 
-If `fcc-update` is unavailable or fails, try running the [install command](#install) again.
+If `ar-update` is unavailable or fails, try running the [install command](#install) again.
 
-To reinstall FCC or change optional components while already up to date, run the [installer](#install) directly.
+To reinstall AnyRoute or change optional components while already up to date, run the [installer](#install) directly.
 
 ### Uninstall
 
-Stop every running FCC command and quit connected desktop/editor apps before uninstalling.
+Stop every running AnyRoute command and quit connected desktop/editor apps before uninstalling.
 
 **Removes**
 
 - AnyRoute CC, including its desktop launcher and commands
-- `~/.fcc/`
+- `~/.anyroute/`
 
 **Keeps**
 
@@ -456,7 +456,7 @@ Windows PowerShell:
 For a problem after installation, run the command below and paste its output into your bug report.
 
 ```bash
-fcc-doctor
+ar-doctor
 ```
 
 - [Report bugs or request features](https://github.com/junaidrajpoot/anyroute/issues)

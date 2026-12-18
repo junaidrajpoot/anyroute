@@ -37,7 +37,7 @@ def installed_desktop(
 ) -> Iterator[InstalledDesktop]:
     if sys.platform != "darwin":
         pytest.skip("requires a macOS GUI session")
-    root = tmp_path_factory.mktemp("FCC's 日本語 desktop")
+    root = tmp_path_factory.mktemp("AnyRoute's 日本語 desktop")
     home = root / "home"
     home.mkdir()
     env = os.environ | {"HOME": str(home)}
@@ -114,19 +114,19 @@ def installed_desktop(
             ).strip()
         )
         for source, target in (
-            ("identity_probe.py", "fcc_identity_probe.py"),
-            ("lifecycle_probe.py", "fcc_native_probe.py"),
+            ("identity_probe.py", "ar_identity_probe.py"),
+            ("lifecycle_probe.py", "ar_native_probe.py"),
         ):
             shutil.copyfile(Path(__file__).with_name(source), packages / target)
-        (packages / "zzz_fcc_native_probe.pth").write_text(
-            "import fcc_native_probe; fcc_native_probe.install()\n"
+        (packages / "zzz_ar_native_probe.pth").write_text(
+            "import ar_native_probe; ar_native_probe.install()\n"
         )
 
     venv = root / "installed venv"
     python = venv / "bin/python"
     create_venv(venv)
     subprocess.run(
-        [str(venv / "bin/fcc-desktop"), "--install-macos-app"],
+        [str(venv / "bin/ar-desktop"), "--install-macos-app"],
         env=env,
         check=True,
         timeout=30,
@@ -138,7 +138,7 @@ def installed_desktop(
     launch_env = {
         "HOME": str(home),
         "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
-        "FCC_OPEN_BROWSER": "false",
+        "AR_OPEN_BROWSER": "false",
         "HOST": "127.0.0.1",
         "XDG_CONFIG_HOME": str(home / ".config"),
         "XDG_CACHE_HOME": str(home / ".cache"),

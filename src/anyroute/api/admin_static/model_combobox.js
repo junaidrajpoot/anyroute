@@ -1,5 +1,5 @@
 (() => {
-  class FccModelCombobox {
+  class ArModelCombobox {
     constructor(
       input,
       {
@@ -192,5 +192,5 @@
     }
   }
 
-  window.FccModelCombobox = FccModelCombobox;
+  window.ArModelCombobox = ArModelCombobox;
 })();

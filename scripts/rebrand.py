@@ -12,7 +12,7 @@ with new values renames from whatever is current.
 
 Kept on purpose so existing code and configs keep working:
   * the Python import package ``anyroute``
-  * the ``fcc-*`` commands and ``FCC_*`` environment variables
+  * the ``ar-*`` commands and ``AR_*`` environment variables
   * LICENSE (the AGPL text and upstream copyright stay verbatim)
 """
 
@@ -155,8 +155,8 @@ def main() -> int:
         for before, after in pairs:
             updated = updated.replace(before, after)
         updated = updated.replace(
-            f'FCC_WHEEL_STEM="{wheel_stem(old["slug"])}"',
-            f'FCC_WHEEL_STEM="{wheel_stem(new["slug"])}"',
+            f'AR_WHEEL_STEM="{wheel_stem(old["slug"])}"',
+            f'AR_WHEEL_STEM="{wheel_stem(new["slug"])}"',
         )
         updated = stem_pattern.sub(wheel_stem(new["slug"]), updated)
         if kept is not None:

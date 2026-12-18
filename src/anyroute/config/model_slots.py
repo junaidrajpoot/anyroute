@@ -1,4 +1,4 @@
-"""Named model slots that Claude Code can select and FCC maps to real models.
+"""Named model slots that Claude Code can select and AnyRoute maps to real models.
 
 Claude Code asks for a model by name (``claude-opus-5-5``, ``gpt-6-astra``).
 Each slot owns three settings: the provider/model it maps to, its reasoning

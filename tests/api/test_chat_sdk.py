@@ -1,4 +1,4 @@
-"""The Chat SDK must be able to send its own streamed answer back to FCC."""
+"""The Chat SDK must be able to send its own streamed answer back to AnyRoute."""
 
 import json
 from collections.abc import Sequence
@@ -63,10 +63,10 @@ def chat_client(protocol: str, *turns: Sequence[JsonObject]):
         return response(200, headers={"content-type": "text/event-stream"}, text=raw)
 
     app = matrix_app(protocol, native_reply=reply, sdk_reply=reply)
-    with TestClient(app) as fcc:
+    with TestClient(app) as ar:
 
         def bridge(request: httpx2.Request) -> httpx2.Response:
-            response = fcc.post(
+            response = ar.post(
                 request.url.path, headers=dict(request.headers), content=request.content
             )
             return httpx2.Response(

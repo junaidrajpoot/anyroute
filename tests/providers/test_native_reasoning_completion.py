@@ -1,4 +1,4 @@
-"""Native reasoning survives conversion without trailing FCC replay records."""
+"""Native reasoning survives conversion without trailing AnyRoute replay records."""
 
 import asyncio
 import json
@@ -80,7 +80,7 @@ async def test_plain_reasoning_emits_no_artificial_replay_state(
                 for frame in chunk.frames
             ]
         )
-    assert "fcc:history:" not in stream
+    assert "ar:history:" not in stream
     events = parse_sse_text(stream)
     if wire == "messages":
         starts = [
@@ -143,7 +143,7 @@ async def test_late_opaque_metadata_finishes_before_answer(wire: str) -> None:
                 for frame in chunk.frames
             ]
         )
-    assert "fcc:history:" not in stream
+    assert "ar:history:" not in stream
     events = parse_sse_text(stream)
     if wire == "messages":
         starts = [
@@ -366,9 +366,9 @@ async def test_public_failure_after_partial_answer_withholds_unfinished_cipher(
         and (delta := object_payload(event.data["delta"])).get("type") == "text_delta"
     ]
     assert len(bodies) == 1
-    # FCC replay records are base64, so check their prefix as well as the raw cipher.
+    # AnyRoute replay records are base64, so check their prefix as well as the raw cipher.
     assert "partial-cipher" not in raw
-    assert "fcc:history" not in raw
+    assert "ar:history" not in raw
     assert names[-1] == failure
     assert names.count(failure) == 1
     assert not {"message_stop", "response.completed", "response.incomplete"} & set(

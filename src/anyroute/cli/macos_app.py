@@ -66,7 +66,7 @@ def is_owned(app: Path) -> bool:
 
 
 def install() -> Path:
-    """Sign a complete sibling bundle before replacing an FCC-owned application."""
+    """Sign a complete sibling bundle before replacing an AnyRoute-owned application."""
     if sys.platform != "darwin":
         raise ValueError("Application installation is supported only on macOS.")
     home = Path.home()
@@ -76,11 +76,11 @@ def install() -> Path:
     settings, architecture = runtime_settings()
     template = (
         files("anyroute")
-        .joinpath("assets", "macos", f"fcc-desktop-{architecture}")
+        .joinpath("assets", "macos", f"ar-desktop-{architecture}")
         .read_bytes()
     )
     app.parent.mkdir(parents=True, exist_ok=True)
-    root = Path(tempfile.mkdtemp(prefix=".fcc-app-", dir=app.parent))
+    root = Path(tempfile.mkdtemp(prefix=".anyroute-app-", dir=app.parent))
     backup = root / "previous.app"
     published = False
     try:
@@ -89,7 +89,7 @@ def install() -> Path:
         resources = contents / "Resources"
         resources.mkdir(parents=True)
         (contents / "MacOS").mkdir()
-        executable = contents / "MacOS/fcc-desktop"
+        executable = contents / "MacOS/ar-desktop"
         executable.write_bytes(template)
         executable.chmod(0o755)
         export_app_icon(resources / "AppIcon.icns")
@@ -100,7 +100,7 @@ def install() -> Path:
             plistlib.dump(
                 {
                     "CFBundleDisplayName": "AnyRoute CC",
-                    "CFBundleExecutable": "fcc-desktop",
+                    "CFBundleExecutable": "ar-desktop",
                     "CFBundleIdentifier": BUNDLE_ID,
                     "CFBundleIconFile": "AppIcon",
                     "CFBundleName": "AnyRoute CC",
@@ -137,7 +137,7 @@ def install() -> Path:
     if desktop.is_symlink() and desktop.readlink() == app:
         return app
     if desktop.exists() or desktop.is_symlink():
-        print(f"A non-FCC item already exists at {desktop}; leaving it unchanged.")
+        print(f"A non-AnyRoute item already exists at {desktop}; leaving it unchanged.")
     else:
         desktop.symlink_to(app, target_is_directory=True)
     return app

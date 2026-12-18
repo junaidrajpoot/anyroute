@@ -16,7 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 RAW_URL = "https://raw.githubusercontent.com/junaidrajpoot/anyroute"
 RELEASES_URL = "https://github.com/junaidrajpoot/anyroute/releases"
-SCRIPTS = ("fcc-update", "fcc-update.cmd")
+SCRIPTS = ("ar-update", "ar-update.cmd")
 INSTALLED = "1.0.0"
 LATEST = {"current": INSTALLED, "newer-installed": "0.9.0"}
 
@@ -116,7 +116,7 @@ def test_installed_update_delegates_and_survives_replacement(
     area = tmp_path / "José 测试 & (spaces) ! apostrophe'"
     area.mkdir()
     env = {
-        key: value for key, value in os.environ.items() if key != "FCC_INSTALL_VERSION"
+        key: value for key, value in os.environ.items() if key != "AR_INSTALL_VERSION"
     }
     env.update(
         UV_TOOL_DIR=str(area / "tools"),
@@ -124,8 +124,8 @@ def test_installed_update_delegates_and_survives_replacement(
         UV_CACHE_DIR=str(area / "cache"),
         UV_NO_CONFIG="1",
         UV_PYTHON_DOWNLOADS="never",
-        FCC_TEST_LAUNCHER=str(
-            area / "bin" / ("fcc-update.cmd" if os.name == "nt" else "fcc-update")
+        AR_TEST_LAUNCHER=str(
+            area / "bin" / ("ar-update.cmd" if os.name == "nt" else "ar-update")
         ),
     )
     real_installer = outcome in {"real-installer", "current", "newer-installed"}
@@ -136,8 +136,8 @@ def test_installed_update_delegates_and_survives_replacement(
         env["PSMODULEPATH"] = powershell_module_paths[powershell]
         body = """param([switch] $Update, [switch] $RtkHeadroom)
 $answer = Read-Host 'Continue'
-Write-Output "installer:$Update|$RtkHeadroom|$answer|$env:FCC_INSTALL_VERSION"
-[IO.File]::WriteAllText($env:FCC_TEST_LAUNCHER, 'exit /b 99')
+Write-Output "installer:$Update|$RtkHeadroom|$answer|$env:AR_INSTALL_VERSION"
+[IO.File]::WriteAllText($env:AR_TEST_LAUNCHER, 'exit /b 99')
 """
         arguments = "-RtkHeadroom"
         expected = "installer:True|True|yes|"
@@ -146,8 +146,8 @@ Write-Output "installer:$Update|$RtkHeadroom|$answer|$env:FCC_INSTALL_VERSION"
         )
     else:
         body = """read -r answer
-printf 'installer:%s|%s|%s|%s\\n' "$1" "$2" "$answer" "${FCC_INSTALL_VERSION-}"
-printf 'exit 99\\n' > "$FCC_TEST_LAUNCHER"
+printf 'installer:%s|%s|%s|%s\\n' "$1" "$2" "$answer" "${AR_INSTALL_VERSION-}"
+printf 'exit 99\\n' > "$AR_TEST_LAUNCHER"
 """
         arguments = ["--rtk-headroom"]
         expected = "installer:--update|--rtk-headroom|yes|"
@@ -158,11 +158,11 @@ printf 'exit 99\\n' > "$FCC_TEST_LAUNCHER"
         if os.name == "nt":
             # The real installer binds the options the stub reports.
             body = body.split("\n", 1)[1]
-            body += 'Write-Output "marker:[$env:_FCC_INSTALLER_RELEASE]"\nreturn\n'
+            body += 'Write-Output "marker:[$env:_AR_INSTALLER_RELEASE]"\nreturn\n'
             boundary = "\nInitialize-InstallLog\n"
             expected = "installer:True|True|yes|2.0.0"
         else:
-            body += 'printf "marker:[%s]\\n" "${_FCC_INSTALLER_RELEASE-}"\nexit 0\n'
+            body += 'printf "marker:[%s]\\n" "${_AR_INSTALLER_RELEASE-}"\nexit 0\n'
             boundary = "\ninitialize_install_log\n"
             expected = "installer:--update|--rtk-headroom|yes|2.0.0"
         assert source.count(boundary) == 1
@@ -186,7 +186,7 @@ printf 'exit 99\\n' > "$FCC_TEST_LAUNCHER"
             timeout=90,
         )
         assert result.returncode == 0, result.stderr
-        launcher = env["FCC_TEST_LAUNCHER"]
+        launcher = env["AR_TEST_LAUNCHER"]
         command = (
             f'"{os.environ.get("COMSPEC", "cmd.exe")}" /d /s /c ""{launcher}" {arguments}"'
             if os.name == "nt"
@@ -227,16 +227,16 @@ printf 'exit 99\\n' > "$FCC_TEST_LAUNCHER"
                     *selected,
                     "/v2.0.0/pyproject.toml",
                 ], output
-                assert f"FCC update available: {INSTALLED} -> 2.0.0." in output
+                assert f"AnyRoute update available: {INSTALLED} -> 2.0.0." in output
                 assert "marker:[]" in result.stdout, output
                 assert result.stdout.count(expected) == 1, output
                 assert "Installer log:" not in result.stdout
             else:
                 assert requests == [*main_installer, *selected], output
                 message = (
-                    f"FCC {INSTALLED} is already up to date."
+                    f"AnyRoute {INSTALLED} is already up to date."
                     if outcome == "current"
-                    else f"FCC {INSTALLED} is newer than the published version {latest}. No update needed."
+                    else f"AnyRoute {INSTALLED} is newer than the published version {latest}. No update needed."
                 )
                 assert message in result.stdout, output
                 assert "installer:" not in result.stdout

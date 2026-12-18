@@ -23,7 +23,7 @@ Install [uv](https://docs.astral.sh/uv/), then run directly from the checkout. u
 ```bash
 git clone https://github.com/junaidrajpoot/anyroute.git
 cd anyroute
-uv run fcc-server
+uv run ar-server
 ```
 
 Use `uv run` for Python commands. Do not run the project with a global Python interpreter.

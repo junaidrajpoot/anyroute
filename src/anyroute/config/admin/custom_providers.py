@@ -28,7 +28,7 @@ def merge_custom_provider(
     snapshot: ManagedConfigSnapshot,
     mutation: CustomProviderMutation,
 ) -> str:
-    if snapshot.sources["FCC_CUSTOM_PROVIDERS"] == ConfigSource.PROCESS:
+    if snapshot.sources["AR_CUSTOM_PROVIDERS"] == ConfigSource.PROCESS:
         raise ValueError("Custom providers are managed by the process environment")
     definitions = {
         item.provider_id: item for item in snapshot.settings.custom_providers
@@ -36,7 +36,7 @@ def merge_custom_provider(
     provider_id = mutation.provider_id
     if mutation.action == "create":
         if provider_id is not None:
-            raise ValueError("Provider IDs are assigned by FCC")
+            raise ValueError("Provider IDs are assigned by AnyRoute")
         provider_id = "custom_" + uuid4().hex
         values: JsonObject = {}
     else:

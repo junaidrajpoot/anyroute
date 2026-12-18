@@ -16,7 +16,7 @@ from anyroute.core.interprocess_lock import InterprocessFileLock
 
 from .env_files import (
     ANTHROPIC_AUTH_TOKEN_ENV,
-    FCC_CONFIG_SCHEMA_ENV,
+    AR_CONFIG_SCHEMA_ENV,
     dotenv_values_from_file,
 )
 from .env_migrations import (
@@ -132,11 +132,11 @@ class ManagedConfigStore:
                 "Managed configuration is missing; initialize it before reading."
             )
         managed = dotenv_values_from_file(self.path)
-        schema = managed.get(FCC_CONFIG_SCHEMA_ENV)
+        schema = managed.get(AR_CONFIG_SCHEMA_ENV)
         if schema != CONFIG_SCHEMA_VERSION:
             raise ValueError(
                 f"Managed config {self.path} uses unsupported schema {schema!r}; "
-                f"initialize with a compatible FCC version (supports {CONFIG_SCHEMA_VERSION})."
+                f"initialize with a compatible AnyRoute version (supports {CONFIG_SCHEMA_VERSION})."
             )
         return managed
 
@@ -151,7 +151,7 @@ class ManagedConfigStore:
             lines = "\n".join(f"  {line}" for line in format_validation_errors(exc))
             # from None: the raw error repeats each problem under internal paths.
             raise InvalidConfigurationError(
-                f"Invalid FCC configuration:\n{lines}"
+                f"Invalid AnyRoute configuration:\n{lines}"
             ) from None
         return ManagedConfigSnapshot(
             snapshot.settings,

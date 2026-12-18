@@ -207,7 +207,8 @@ kbd {
   max-width: 1180px;
   margin: 0 auto;
   padding: 36px 24px;
-  padding-bottom: calc(56px + var(--action-bar-height, 0px));
+  /* Same gap above the dock as above the title. */
+  padding-bottom: calc(36px + var(--action-bar-height, 0px));
 }
 
 .topbar {
@@ -396,7 +397,7 @@ kbd {
 
   .main {
     padding: 24px 16px;
-    padding-bottom: calc(40px + var(--action-bar-height, 0px));
+    padding-bottom: calc(24px + var(--action-bar-height, 0px));
   }
 
   .action-bar {

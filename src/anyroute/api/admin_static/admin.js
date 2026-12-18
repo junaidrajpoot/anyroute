@@ -25,7 +25,7 @@ const state = {
 };
 
 const MASKED_SECRET = "********";
-const NULL_VALUE = "__FCC_NULL__";
+const NULL_VALUE = "__AR_NULL__";
 const VIEW_GROUPS = [
   {
     id: "providers",
@@ -461,7 +461,7 @@ async function openCustomProviderDialog(providerId = null) {
     ["base_url", "Base URL", "string", [], "Include the API path, for example https://gateway.example/v1."],
     ["api_keys", "API keys", "api_key_list", [], "Key 1 is used. Leave the list empty for endpoints that do not require a key."],
     ["api_format", "API format", "select", [["openai_chat", "Chat Completions"], ["openai_responses", "Responses"], ["anthropic_messages", "Anthropic Messages"]], "Select the API exposed by your endpoint."],
-    ["reasoning_format", "Reasoning format", "select", formats.map((value) => [value, CUSTOM_LABELS[value]]), "How FCC sends reasoning controls. Provider default leaves computation to the upstream."],
+    ["reasoning_format", "Reasoning format", "select", formats.map((value) => [value, CUSTOM_LABELS[value]]), "How AnyRoute sends reasoning controls. Provider default leaves computation to the upstream."],
     ["reasoning_history_format", "Reasoning history format", "select", [["reasoning_content", "reasoning_content"], ["reasoning", "reasoning"]], "How previous reasoning is sent to a Chat Completions endpoint."],
     ["model_ids", "Model IDs", "textarea", [], "Optional, one upstream model ID per line. Leave empty to discover models automatically."],
   ];
@@ -674,7 +674,7 @@ async function cancelConnectedAccountLogin(providerId) {
 
 async function disconnectConnectedAccount(providerId) {
   const provider = connectedAccountDescriptor(providerId);
-  if (!window.confirm(`Disconnect this ${connectedAccountName(provider)} account from FCC?`)) return;
+  if (!window.confirm(`Disconnect this ${connectedAccountName(provider)} account from AnyRoute?`)) return;
   clearConnectedAccountPoll(providerId);
   try {
     const status = await api(`/admin/api/providers/${providerId}/auth`, { method: "DELETE" });
@@ -909,7 +909,7 @@ function renderField(field) {
   if (field.type === "api_key_list") {
     label.id = `field-${field.key}-label`;
     label.removeAttribute("for");
-    const editor = new window.FccApiKeyEditor(field, updateDirtyState);
+    const editor = new window.ArApiKeyEditor(field, updateDirtyState);
     wrapper.append(label, editor.element);
     if (field.description) {
       const description = document.createElement("div");
@@ -920,7 +920,7 @@ function renderField(field) {
     return wrapper;
   }
 
-  const input = window.FccFormControls.configure(inputForField(field));
+  const input = window.ArFormControls.configure(inputForField(field));
   input.id = `field-${field.key}`;
   input.dataset.key = field.key;
   input.dataset.original = comparableValue(field.value);
@@ -1037,7 +1037,7 @@ function inputForField(field) {
 }
 
 function createModelCombobox(input, field) {
-  return new window.FccModelCombobox(input, {
+  return new window.ArModelCombobox(input, {
     listboxId: `model-options-${field.key}`,
     label: field.label,
     displayValue: (value) => state.modelLabels.get(value) || value,
@@ -1229,7 +1229,7 @@ class ModelListEditor {
   }
 
   modelCombobox(value, suffix, label) {
-    const input = window.FccFormControls.configure(document.createElement("input"));
+    const input = window.ArFormControls.configure(document.createElement("input"));
     input.id = `field-${this.field.key}-${suffix}`;
     input.type = "text";
     input.autocomplete = "off";
@@ -1264,7 +1264,7 @@ class ModelListEditor {
   }
 
   effortSelect(value, label) {
-    const select = window.FccFormControls.configure(document.createElement("select"));
+    const select = window.ArFormControls.configure(document.createElement("select"));
     this.field.options.forEach((item) => select.appendChild(option(item.value, item.label)));
     select.value = value;
     select.disabled = this.field.locked;
@@ -1286,7 +1286,7 @@ class ModelListEditor {
   }
 
   keySelect(model, value, label) {
-    const select = window.FccFormControls.configure(document.createElement("select"));
+    const select = window.ArFormControls.configure(document.createElement("select"));
     select.setAttribute("aria-label", label);
     this.updateKeySelect(select, model, value);
     return select;
@@ -1475,7 +1475,7 @@ async function reconnectAfterRestart() {
     await waitForRestart(restart, target);
     if (target.origin !== window.location.origin) {
       // Carry only the safe warning text across an address change, never edits.
-      target.hash = new URLSearchParams({ "fcc-applied": JSON.stringify(warnings), ...(providerId ? { "fcc-provider": providerId, "fcc-checks": JSON.stringify(checks) } : {}) }).toString();
+      target.hash = new URLSearchParams({ "ar-applied": JSON.stringify(warnings), ...(providerId ? { "ar-provider": providerId, "ar-checks": JSON.stringify(checks) } : {}) }).toString();
       window.location.replace(target.href);
       return;
     }
@@ -1496,13 +1496,13 @@ async function reconnectAfterRestart() {
 async function showRestartNotice() {
   const url = new URL(window.location.href);
   const fragment = new URLSearchParams(url.hash.slice(1));
-  const notice = fragment.get("fcc-applied");
+  const notice = fragment.get("ar-applied");
   if (notice === null) return;
-  fragment.delete("fcc-applied");
-  const providerId = fragment.get("fcc-provider");
-  const checks = fragment.get("fcc-checks");
-  fragment.delete("fcc-provider");
-  fragment.delete("fcc-checks");
+  fragment.delete("ar-applied");
+  const providerId = fragment.get("ar-provider");
+  const checks = fragment.get("ar-checks");
+  fragment.delete("ar-provider");
+  fragment.delete("ar-checks");
   url.hash = fragment.toString();
   window.history.replaceState(window.history.state, "", url);
   try {
@@ -1594,7 +1594,7 @@ async function apply(providerId = null, customAction = null) {
     await load({ providersOnly: !!providerId });
     if (savedProviderId) await restoreSavedProvider(savedProviderId, warningChecks);
     const message = pending.length
-      ? `Applied. Restart fcc-server to use: ${pending.join(", ")}`
+      ? `Applied. Restart ar-server to use: ${pending.join(", ")}`
       : "Applied";
     showMessage([message, ...warnings].join("\n"), warnings.length ? "warn" : "ok");
     if (savedProviderId) {
@@ -1812,7 +1812,7 @@ window.addEventListener("popstate", () => {
 
 try {
   for (const key of Object.keys(sessionStorage)) {
-    if (key.startsWith("fcc.chat.draft.")) sessionStorage.removeItem(key);
+    if (key.startsWith("ar.chat.draft.")) sessionStorage.removeItem(key);
   }
 } catch {
   console.warn("Chat draft cleanup deferred until the next page load: storage unavailable");
@@ -1979,8 +1979,8 @@ function renderClaudeIntegration() {
   byId("openClaudeIntegration").className = connected && !busy ? "danger-button" : "primary-button";
   byId("confirmClaudeIntegration").className = connected ? "danger-button" : "primary-button";
   byId("claudeIntegrationDescription").textContent = connected
-    ? "Remove FCC's VS Code settings."
-    : "Will set FCC's URL and token, enable model discovery, skip VS Code login, and complete Claude onboarding.";
+    ? "Remove AnyRoute's VS Code settings."
+    : "Will set AnyRoute's URL and token, enable model discovery, skip VS Code login, and complete Claude onboarding.";
   const files = byId("claudeIntegrationFiles");
   files.replaceChildren();
   if (paths) {
@@ -2076,8 +2076,8 @@ function renderJetBrainsIntegration() {
   byId("openJetBrainsIntegration").className = connected && !busy ? "danger-button" : "primary-button";
   byId("confirmJetBrainsIntegration").className = connected ? "danger-button" : "primary-button";
   byId("jetBrainsIntegrationDescription").textContent = connected
-    ? "Remove the Claude Code (FCC) agent, including its custom settings. Finish any configuration edits first."
-    : "Add Claude Code (FCC) using JetBrains' installed Claude Agent. Start that agent once before connecting, and finish any configuration edits.";
+    ? "Remove the Claude Code (AnyRoute) agent, including its custom settings. Finish any configuration edits first."
+    : "Add Claude Code (AnyRoute) using JetBrains' installed Claude Agent. Start that agent once before connecting, and finish any configuration edits.";
   const files = byId("jetBrainsIntegrationFiles");
   files.replaceChildren();
   if (paths) {
@@ -2138,7 +2138,7 @@ byId("confirmJetBrainsIntegration").addEventListener("click", async () => {
     jetBrainsIntegrationDialog.close();
     integrationMessage("jetBrainsIntegrationMessage", disconnect
       ? "Agent removed. Reopen JetBrains to disconnect."
-      : "Settings saved. Reopen JetBrains, select Claude Code (FCC), and start a new chat.");
+      : "Settings saved. Reopen JetBrains, select Claude Code (AnyRoute), and start a new chat.");
   } catch (error) {
     integrationMessage("jetBrainsIntegrationDialogMessage", error.message, true);
     integrationMessage("jetBrainsIntegrationMessage", error.message, true);
@@ -2173,10 +2173,10 @@ function renderClaudeDesktopIntegration() {
   byId("openClaudeDesktopIntegration").className = disconnect && !busy ? "danger-button" : "primary-button";
   byId("confirmClaudeDesktopIntegration").className = disconnect ? "danger-button" : "primary-button";
   byId("claudeDesktopIntegrationDescription").textContent = disconnectPending
-    ? "Finish removing FCC's configuration. Fully quit Claude Desktop before retrying, then reopen it."
+    ? "Finish removing AnyRoute's configuration. Fully quit Claude Desktop before retrying, then reopen it."
     : connected
-    ? "Remove FCC's configuration and return to normal Claude sign-in. Fully quit Claude Desktop first, then reopen it."
-    : "Set FCC as Claude Desktop's gateway. Fully quit Claude Desktop before connecting, then reopen it.";
+    ? "Remove AnyRoute's configuration and return to normal Claude sign-in. Fully quit Claude Desktop first, then reopen it."
+    : "Set AnyRoute as Claude Desktop's gateway. Fully quit Claude Desktop before connecting, then reopen it.";
   const files = byId("claudeDesktopIntegrationFiles");
   files.replaceChildren();
   if (paths) {

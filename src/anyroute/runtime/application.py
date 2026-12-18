@@ -161,7 +161,7 @@ class ApplicationRuntime:
                 logger.bind(
                     event="server.starting",
                     instance_id=self.instance_id,
-                    fcc_version=package_version(),
+                    ar_version=package_version(),
                 ).info("Starting Claude Code Proxy...")
                 await _await_owned_task(
                     asyncio.create_task(self._configuration.initialize())
@@ -175,7 +175,7 @@ class ApplicationRuntime:
                 self._startup_tasks.append(
                     asyncio.create_task(
                         run_sync_owned(remove_retired_chat_history),
-                        name="fcc-retired-chat-cleanup",
+                        name="ar-retired-chat-cleanup",
                     )
                 )
                 self._started = True

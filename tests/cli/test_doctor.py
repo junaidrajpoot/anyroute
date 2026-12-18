@@ -255,7 +255,7 @@ def test_collection_does_not_initialize_or_expose_validation_input(
 ) -> None:
     store = ManagedConfigStore()
     store.path.parent.mkdir(parents=True)
-    store.path.write_text("FCC_CONFIG_SCHEMA=invalid\nOPENAI_API_KEY=secret-value\n")
+    store.path.write_text("AR_CONFIG_SCHEMA=invalid\nOPENAI_API_KEY=secret-value\n")
 
     def forbidden(*args: object, **kwargs: object):
         pytest.fail("doctor must not initialize configuration")
@@ -563,7 +563,7 @@ def test_disconnect_mode_does_not_collect_or_copy_diagnostics(
     doctor.main(["--disconnect-integrations"])
     assert calls == ["disconnect"]
     assert capsys.readouterr() == (
-        "Disconnected recognized FCC editor/app integrations.\n",
+        "Disconnected recognized AnyRoute editor/app integrations.\n",
         "",
     )
 

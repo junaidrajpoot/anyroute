@@ -101,8 +101,8 @@ def installer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runtime: object):
     resources = tmp_path / "package"
     templates = resources / "assets/macos"
     templates.mkdir(parents=True)
-    (templates / "fcc-desktop-x86_64").write_bytes(b"intel template")
-    (templates / "fcc-desktop-arm64").write_bytes(b"arm template")
+    (templates / "ar-desktop-x86_64").write_bytes(b"intel template")
+    (templates / "ar-desktop-arm64").write_bytes(b"arm template")
 
     def replace_files(package: object):
         return resources
@@ -116,7 +116,7 @@ def installer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runtime: object):
         bundle = Path(command[-1])
         assert (bundle / "Contents/Resources/runtime.plist").is_file()
         assert (bundle / "Contents/Resources/.anyroute-owner").is_file()
-        assert (bundle / "Contents/MacOS/fcc-desktop").read_bytes() == b"intel template"
+        assert (bundle / "Contents/MacOS/ar-desktop").read_bytes() == b"intel template"
         calls.append(command)
 
     monkeypatch.setattr(macos_app.subprocess, "run", sign)
@@ -134,7 +134,7 @@ def test_complete_bundle_is_signed_before_publication(
     with (contents / "Info.plist").open("rb") as stream:
         info: JsonObject = plistlib.load(stream)
     assert info["CFBundleIdentifier"] == macos_app.BUNDLE_ID
-    assert info["CFBundleExecutable"] == "fcc-desktop"
+    assert info["CFBundleExecutable"] == "ar-desktop"
     assert info["LSUIElement"] and info["LSMultipleInstancesProhibited"]
     with (contents / "Resources/runtime.plist").open("rb") as stream:
         assert plistlib.load(stream)["PythonExecutable"] == str(runtime[0])
@@ -144,7 +144,7 @@ def test_complete_bundle_is_signed_before_publication(
         ["/usr/bin/codesign", "--verify", "--strict"],
     ]
     if os.name != "nt":
-        assert (contents / "MacOS/fcc-desktop").stat().st_mode & 0o111 == 0o111
+        assert (contents / "MacOS/ar-desktop").stat().st_mode & 0o111 == 0o111
 
 
 def owned_app(home: Path):
@@ -198,7 +198,7 @@ def test_failure_preserves_existing_app(
 
         monkeypatch.setattr(Path, "rename", fail)
     else:
-        (resources / "assets/macos/fcc-desktop-x86_64").unlink()
+        (resources / "assets/macos/ar-desktop-x86_64").unlink()
     with pytest.raises((OSError, subprocess.CalledProcessError)):
         macos_app.install()
     assert (app / "old").read_text() == "preserve on failure"
@@ -231,7 +231,7 @@ def test_failed_restore_keeps_backup_for_recovery(
     monkeypatch.setattr(Path, "rename", fail)
     with pytest.raises(OSError):
         macos_app.install()
-    backups = list(app.parent.glob(".fcc-app-*/previous.app/old"))
+    backups = list(app.parent.glob(".anyroute-app-*/previous.app/old"))
     assert len(backups) == 1
     assert backups[0].read_text() == "preserve on failure"
 

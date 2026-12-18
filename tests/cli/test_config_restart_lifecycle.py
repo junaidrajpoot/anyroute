@@ -35,7 +35,7 @@ def test_harness_waits_through_owner_apply_restart(
     monkeypatch: pytest.MonkeyPatch, change_port: bool, owner_kind: str
 ) -> None:
     monkeypatch.setenv("HOST", "127.0.0.1")
-    monkeypatch.setenv("FCC_OPEN_BROWSER", "0")
+    monkeypatch.setenv("AR_OPEN_BROWSER", "0")
     monkeypatch.delenv("PORT", raising=False)
     monkeypatch.delenv("LOG_LEVEL", raising=False)
     with socket.socket() as first, socket.socket() as second:
@@ -94,7 +94,7 @@ def test_harness_waits_through_owner_apply_restart(
     monkeypatch.setattr(common, "SERVER_STARTUP_POLL_SECONDS", 0.01)
 
     def unexpected_spawn(_env):
-        pytest.fail("The existing FCC process must own its restart")
+        pytest.fail("The existing AnyRoute process must own its restart")
 
     monkeypatch.setattr(common, "_spawn_server", unexpected_spawn)
     restart_entered, release_restart = threading.Event(), threading.Event()

@@ -53,11 +53,12 @@ def test_connect_retry_disconnect_and_modal_dismissal(
     expect(dialog).not_to_be_visible()
     expect(opener).to_have_text("Disconnect")
     assert (
-        "Claude Code (FCC)" in json.loads(jb.config_path().read_text())["agent_servers"]
+        "Claude Code (AnyRoute)"
+        in json.loads(jb.config_path().read_text())["agent_servers"]
     )
     page.reload()
     expect(opener).to_have_text("Disconnect")
-    expect(opener).to_have_css("color", "rgb(239, 68, 68)")
+    expect(opener).to_have_css("color", "rgb(200, 50, 59)")
     jb.registry_path().unlink()
     assert page.request.post(
         f"{admin_base_url}/admin/api/integrations/jetbrains-acp/refresh"

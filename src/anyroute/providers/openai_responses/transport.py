@@ -196,7 +196,7 @@ class OpenAIResponsesTransport:
                 raise InvalidRequestError(
                     f"{self._provider_name} cannot represent Gemini control {field}"
                 )
-        response_id = f"fcc_{uuid.uuid4().hex}"
+        response_id = f"ar_{uuid.uuid4().hex}"
         return self._run_stream(
             self._prepare_body(prepared.body),
             call,

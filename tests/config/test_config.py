@@ -324,7 +324,7 @@ def test_settings_defaults_are_valid_and_nonempty() -> None:
     assert settings.http_connect_timeout == 30.0
     assert settings.enable_web_server_tools is True
     assert settings.proxy_auth_enabled is False
-    assert settings.proxy_auth_token == "freecc"
+    assert settings.proxy_auth_token == "anyroute"
     fields: list[tuple[str, object]] = list(settings)
     assert [
         name for name, value in fields if isinstance(value, str) and not value
@@ -364,7 +364,7 @@ def test_direct_settings_construction_performs_no_environment_io(
         ("MODEL", "deepseek/deepseek-chat", "deepseek/deepseek-chat"),
         ("PROVIDER_RATE_LIMIT", "20", 20),
         ("HTTP_READ_TIMEOUT", "600", 600.0),
-        ("FCC_OPEN_BROWSER", "false", False),
+        ("AR_OPEN_BROWSER", "false", False),
         ("REASONING_POLICY", "off", ReasoningPreference.OFF),
         ("GROQ_API_KEY", " secret ", (SecretStr("secret"),)),
         ("OPENROUTER_PROXY", " http://proxy ", "http://proxy"),
@@ -408,7 +408,7 @@ def test_process_auth_token_cannot_override_retained_default(
 ) -> None:
     snapshot = compose_settings_snapshot({}, {"ANTHROPIC_AUTH_TOKEN": process_token})
 
-    assert snapshot.settings.proxy_auth_token == "freecc"
+    assert snapshot.settings.proxy_auth_token == "anyroute"
     assert snapshot.sources["ANTHROPIC_AUTH_TOKEN"] is ConfigSource.DEFAULT
 
 
@@ -461,7 +461,7 @@ def test_repair_invalid_managed_provider_proxies_removes_all_eligible_values() -
     managed = _write_managed_config(
         "\n".join(
             (
-                "FCC_CONFIG_SCHEMA=2",
+                "AR_CONFIG_SCHEMA=2",
                 "MODEL=nvidia_nim/test-model",
                 "OPENROUTER_PROXY=http://proxy.example:notaport",
                 "GROQ_PROXY=https://proxy.example:8443",
@@ -487,7 +487,7 @@ def test_repair_invalid_managed_provider_proxies_removes_all_eligible_values() -
 def test_repair_valid_managed_provider_proxy_leaves_file_unchanged() -> None:
     managed = _write_managed_config(
         "# Keep this exact text on a no-op.\n"
-        "FCC_CONFIG_SCHEMA=2\n"
+        "AR_CONFIG_SCHEMA=2\n"
         "OPENAI_PROXY=https://proxy.example:8443\n"
     )
     baseline = managed.read_bytes()
@@ -509,7 +509,7 @@ def test_repair_preserves_process_owned_managed_proxy(
 ) -> None:
     invalid_openai = "invalid://managed-proxy"
     managed = _write_managed_config(
-        "FCC_CONFIG_SCHEMA=2\n"
+        "AR_CONFIG_SCHEMA=2\n"
         f"OPENAI_PROXY={invalid_openai}\n"
         "OPENROUTER_PROXY=invalid://unshadowed\n"
     )
@@ -528,7 +528,7 @@ def test_repair_preserves_process_owned_managed_proxy(
 
 def test_repair_propagates_atomic_write_failure_without_changing_source() -> None:
     managed = _write_managed_config(
-        "FCC_CONFIG_SCHEMA=2\nOPENAI_PROXY=invalid://managed-proxy\n"
+        "AR_CONFIG_SCHEMA=2\nOPENAI_PROXY=invalid://managed-proxy\n"
     )
     baseline = managed.read_bytes()
 
@@ -547,7 +547,7 @@ def test_repair_propagates_atomic_write_failure_without_changing_source() -> Non
 
 def test_repair_is_idempotent_and_writes_only_once() -> None:
     managed = _write_managed_config(
-        "FCC_CONFIG_SCHEMA=2\nOPENAI_PROXY=invalid://managed-proxy\n"
+        "AR_CONFIG_SCHEMA=2\nOPENAI_PROXY=invalid://managed-proxy\n"
     )
 
     with patch.object(
@@ -566,7 +566,7 @@ def test_repair_is_idempotent_and_writes_only_once() -> None:
 
 
 def test_repair_propagates_malformed_managed_config() -> None:
-    managed = _write_managed_config('FCC_CONFIG_SCHEMA=2\nOPENAI_PROXY="unterminated\n')
+    managed = _write_managed_config('AR_CONFIG_SCHEMA=2\nOPENAI_PROXY="unterminated\n')
     baseline = managed.read_bytes()
 
     with pytest.raises(ValueError, match="Could not parse configuration file"):
@@ -579,7 +579,7 @@ def test_repair_propagates_config_lock_timeout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     managed = _write_managed_config(
-        "FCC_CONFIG_SCHEMA=2\nOPENAI_PROXY=invalid://managed-proxy\n"
+        "AR_CONFIG_SCHEMA=2\nOPENAI_PROXY=invalid://managed-proxy\n"
     )
     baseline = managed.read_bytes()
 
@@ -719,13 +719,13 @@ def test_model_ref_parsing(model_ref: str, provider: str, model: str) -> None:
     assert parse_model_name(model_ref) == model
 
 
-def test_paths_are_owned_by_fcc_home(
+def test_paths_are_owned_by_ar_home(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
 
-    assert server_log_path() == tmp_path / ".fcc" / "logs" / "server.log"
+    assert server_log_path() == tmp_path / ".anyroute" / "logs" / "server.log"
 
 
 @pytest.mark.parametrize("operation", ("assign", "delete"))

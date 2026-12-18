@@ -571,7 +571,7 @@ class OpenAIChatTransport:
         apply_openai_chat_body_policy(body, policy)
         self._profile.apply_reasoning_to_body(body, reasoning)
         body = self._behavior.finalize_chat_body(body, reasoning=reasoning)
-        response_id = f"fcc_{uuid.uuid4().hex}"
+        response_id = f"ar_{uuid.uuid4().hex}"
         return self._run_stream(
             body,
             call,

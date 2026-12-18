@@ -1,4 +1,4 @@
-"""One-time consolidation of legacy FCC dotenv state."""
+"""One-time consolidation of legacy AnyRoute dotenv state."""
 
 import json
 import os
@@ -17,7 +17,7 @@ from .custom_providers import (
 )
 from .env_files import (
     ANTHROPIC_AUTH_TOKEN_ENV,
-    FCC_CONFIG_SCHEMA_ENV,
+    AR_CONFIG_SCHEMA_ENV,
     PROXY_AUTH_ENABLED_ENV,
     dotenv_values_from_file,
     dotenv_values_from_text,
@@ -34,16 +34,16 @@ LEGACY_HUGGINGFACE_TOKEN_ENV = "HF_TOKEN"
 HUGGINGFACE_API_KEY_ENV = "HUGGINGFACE_API_KEY"
 LEGACY_OPENCODE_PROXY_ENV = "OPENCODE_PROXY"
 OPENCODE_ZEN_PROXY_ENV = "OPENCODE_ZEN_PROXY"
-LEGACY_OPENCODE_SMOKE_MODEL_ENV = "FCC_SMOKE_MODEL_OPENCODE"
-OPENCODE_ZEN_SMOKE_MODEL_ENV = "FCC_SMOKE_MODEL_OPENCODE_ZEN"
+LEGACY_OPENCODE_SMOKE_MODEL_ENV = "AR_SMOKE_MODEL_OPENCODE"
+OPENCODE_ZEN_SMOKE_MODEL_ENV = "AR_SMOKE_MODEL_OPENCODE_ZEN"
 
 _SPECIAL_SMOKE_KEYS = frozenset(
     {
-        "FCC_SMOKE_MODEL_MISTRAL_REASONING",
-        "FCC_SMOKE_NIM_MODELS",
-        "FCC_SMOKE_NIM_EXTRA_MODELS",
-        "FCC_SMOKE_OPENROUTER_FREE_MODELS",
-        "FCC_SMOKE_OPENROUTER_FREE_EXTRA_MODELS",
+        "AR_SMOKE_MODEL_MISTRAL_REASONING",
+        "AR_SMOKE_NIM_MODELS",
+        "AR_SMOKE_NIM_EXTRA_MODELS",
+        "AR_SMOKE_OPENROUTER_FREE_MODELS",
+        "AR_SMOKE_OPENROUTER_FREE_EXTRA_MODELS",
     }
 )
 _DOTENV_ASSIGNMENT_RE = re.compile(
@@ -163,13 +163,13 @@ def smoke_env_keys() -> frozenset[str]:
     """Return catalog-derived and special live-smoke configuration keys."""
 
     catalog_keys = {
-        f"FCC_SMOKE_MODEL_{provider_id.upper()}" for provider_id in PROVIDER_CATALOG
+        f"AR_SMOKE_MODEL_{provider_id.upper()}" for provider_id in PROVIDER_CATALOG
     }
     return frozenset(catalog_keys) | _SPECIAL_SMOKE_KEYS
 
 
 def recognized_env_keys() -> frozenset[str]:
-    """Return every dotenv key FCC may import into managed configuration."""
+    """Return every dotenv key AnyRoute may import into managed configuration."""
 
     migrated_keys = {
         key
@@ -177,7 +177,7 @@ def recognized_env_keys() -> frozenset[str]:
         for key in (migration.old_key, migration.new_key)
     }
     return (
-        settings_env_keys() | smoke_env_keys() | migrated_keys | {FCC_CONFIG_SCHEMA_ENV}
+        settings_env_keys() | smoke_env_keys() | migrated_keys | {AR_CONFIG_SCHEMA_ENV}
     )
 
 
@@ -204,7 +204,7 @@ def secret_env_keys() -> frozenset[str]:
 def consolidate_managed_config(
     env: Mapping[str, str] | None = None,
 ) -> ConfigMigrationResult:
-    """Consolidate pre-schema configuration into ``~/.fcc/.env`` once."""
+    """Consolidate pre-schema configuration into ``~/.anyroute/.env`` once."""
 
     process = env if env is not None else os.environ
     managed = managed_env_path()
@@ -214,7 +214,7 @@ def consolidate_managed_config(
     base_values = dotenv_values_from_text(base_text)
 
     if base_is_managed:
-        schema = base_values.get(FCC_CONFIG_SCHEMA_ENV)
+        schema = base_values.get(AR_CONFIG_SCHEMA_ENV)
         if schema == CONFIG_SCHEMA_VERSION:
             current = _without_removed_features(base_values)
             normalized = normalize_retired_model_settings(
@@ -231,14 +231,14 @@ def consolidate_managed_config(
                 current, preserve_empty_overrides=False
             )
             normalized = _normalize_credential_lists(repaired, process)
-            normalized[FCC_CONFIG_SCHEMA_ENV] = CONFIG_SCHEMA_VERSION
+            normalized[AR_CONFIG_SCHEMA_ENV] = CONFIG_SCHEMA_VERSION
             atomic_write_managed_config(normalized, path=managed)
             _log_model_repairs(current, repaired)
             return ConfigMigrationResult(changed=True)
         if schema not in {None, ""}:
             raise ValueError(
                 f"Managed config {managed} uses unsupported schema {schema!r}; "
-                f"this FCC version supports {CONFIG_SCHEMA_VERSION}."
+                f"this AnyRoute version supports {CONFIG_SCHEMA_VERSION}."
             )
 
     known = recognized_env_keys()
@@ -262,12 +262,12 @@ def consolidate_managed_config(
 
     for key in _RETIRED_ENV_KEYS | REMOVED_FEATURE_ENV_KEYS:
         values.pop(key, None)
-    values.pop(FCC_CONFIG_SCHEMA_ENV, None)
+    values.pop(AR_CONFIG_SCHEMA_ENV, None)
     _materialize_auth_state(values, process, had_legacy_state=base_path is not None)
     for key in tuple(values):
-        if key in known and key != FCC_CONFIG_SCHEMA_ENV and not values[key].strip():
+        if key in known and key != AR_CONFIG_SCHEMA_ENV and not values[key].strip():
             values.pop(key)
-    values[FCC_CONFIG_SCHEMA_ENV] = CONFIG_SCHEMA_VERSION
+    values[AR_CONFIG_SCHEMA_ENV] = CONFIG_SCHEMA_VERSION
     normalized = _normalize_credential_lists(
         normalize_retired_model_settings(values, preserve_empty_overrides=False),
         process,
@@ -372,21 +372,21 @@ def render_managed_config(
     *,
     mask_secrets: bool = False,
 ) -> str:
-    """Render sparse canonical FCC configuration."""
+    """Render sparse canonical AnyRoute configuration."""
 
     known = recognized_env_keys()
     secret_keys = secret_env_keys()
     canonical = dict(values)
-    canonical[FCC_CONFIG_SCHEMA_ENV] = CONFIG_SCHEMA_VERSION
+    canonical[AR_CONFIG_SCHEMA_ENV] = CONFIG_SCHEMA_VERSION
     lines = [
         "# Managed by AnyRoute CC.",
         "# Edit settings in /admin when possible.",
-        f"{FCC_CONFIG_SCHEMA_ENV}={CONFIG_SCHEMA_VERSION}",
+        f"{AR_CONFIG_SCHEMA_ENV}={CONFIG_SCHEMA_VERSION}",
     ]
     configured = [
         key
         for key in canonical
-        if key != FCC_CONFIG_SCHEMA_ENV and key in known and canonical[key].strip()
+        if key != AR_CONFIG_SCHEMA_ENV and key in known and canonical[key].strip()
     ]
     if configured:
         lines.extend(("", "# Configured settings"))

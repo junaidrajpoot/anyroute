@@ -6,16 +6,16 @@ PYTHON_VERSION="<release-python>"
 MIN_UV_VERSION="<release-uv-minimum>"
 CLAUDE_INSTALL_URL="https://claude.ai/install.sh"
 RTK_VERSION="0.44.2"
-FCC_WHEEL_STEM="anyroute"
+AR_WHEEL_STEM="anyroute"
 HEADROOM_PACKAGE="headroom-ai[mcp]==0.40.0"
 RTK_RELEASE_BASE_URL="https://github.com/rtk-ai/rtk/releases/download/v$RTK_VERSION"
 UV_INSTALL_URL="https://astral.sh/uv/install.sh"
-# Include retired entry points so updates reject older FCC processes before replacement.
-FCC_COMMANDS="fcc-desktop fcc-server fcc-claude fcc-codex fcc-pi fcc-opencode fcc-cline fcc-hermes fcc-dsh fcc-grok fcc-muse fcc-aider fcc-agy fcc-doctor fcc-update fcc-init anyroute"
+# Include retired entry points so updates reject older AnyRoute processes before replacement.
+AR_COMMANDS="ar-desktop ar-server ar-claude ar-doctor ar-update anyroute"
 
 dry_run=0
 update_only=0
-fcc_install_version=${FCC_INSTALL_VERSION:-}
+ar_install_version=${AR_INSTALL_VERSION:-}
 install_claude=1
 enable_rtk_headroom=0
 temporary_file=""
@@ -33,7 +33,7 @@ install_step_outcome=Completed
 install_stage_number=0
 install_stage_count=0
 install_cancelled=0
-fcc_verified=0
+ar_verified=0
 desktop_ready=0
 installer_path=$0
 # With a piped installer, $0 names the shell, which may be an existing binary.
@@ -49,7 +49,7 @@ Installs or updates AnyRoute CC and installs or verifies Claude Code.
 
 Options:
   --rtk-headroom           Install and configure RTK + Headroom token optimization.
-  --update                 Skip when FCC is already this release or newer.
+  --update                 Skip when AnyRoute is already this release or newer.
   --dry-run                Print commands without running them.
   --help                   Show this help text.
 USAGE
@@ -76,8 +76,8 @@ write_install_log() {
 initialize_install_log() {
     [ "$dry_run" -eq 0 ] || return 0
     log_timestamp=$(date '+%Y%m%d-%H%M%S' 2>/dev/null) || log_timestamp=unknown
-    install_log="${HOME:-}/.fcc/logs/install-$log_timestamp-$$.log"
-    if [ -n "${HOME:-}" ] && (umask 077; mkdir -p "$HOME/.fcc/logs" && set -C && : >"$install_log") 2>/dev/null; then
+    install_log="${HOME:-}/.anyroute/logs/install-$log_timestamp-$$.log"
+    if [ -n "${HOME:-}" ] && (umask 077; mkdir -p "$HOME/.anyroute/logs" && set -C && : >"$install_log") 2>/dev/null; then
         write_install_log "Starting AnyRoute CC installer"
     else
         install_log=""
@@ -118,20 +118,20 @@ start_install_step() {
 print_installer_retry() {
     printf 'Retry: '
     if [ -f "$installer_path" ]; then
-        if [ -n "$fcc_install_version" ]; then
-            printf 'FCC_INSTALL_VERSION='
-            shell_quote "$fcc_install_version"
+        if [ -n "$ar_install_version" ]; then
+            printf 'AR_INSTALL_VERSION='
+            shell_quote "$ar_install_version"
             printf ' '
         fi
         printf 'sh '
         shell_quote "$installer_path"
     else
         installer_ref=main
-        [ -z "$fcc_install_version" ] || installer_ref="v$fcc_install_version"
+        [ -z "$ar_install_version" ] || installer_ref="v$ar_install_version"
         printf "curl -fsSL 'https://raw.githubusercontent.com/junaidrajpoot/anyroute/%s/scripts/install.sh' | " "$installer_ref"
-        if [ -n "$fcc_install_version" ]; then
-            printf 'FCC_INSTALL_VERSION='
-            shell_quote "$fcc_install_version"
+        if [ -n "$ar_install_version" ]; then
+            printf 'AR_INSTALL_VERSION='
+            shell_quote "$ar_install_version"
             printf ' '
         fi
         printf 'sh -s --'
@@ -171,7 +171,7 @@ finish_install() {
             fi
         fi
         [ -z "$install_log" ] || printf 'Installer log: %s\n' "$install_log"
-        if [ "$fcc_verified" -eq 1 ]; then show_installer_next_steps; fi
+        if [ "$ar_verified" -eq 1 ]; then show_installer_next_steps; fi
     fi
     cleanup
     exit "$install_exit_code"
@@ -218,11 +218,11 @@ choose_installer_options() {
     if command -v claude >/dev/null 2>&1; then
         printf 'Claude Code already installed; will verify.\n' >&4
         install_claude=1
-    elif prompt_yes_no "Install Claude Code for fcc-claude?" yes; then
+    elif prompt_yes_no "Install Claude Code for ar-claude?" yes; then
         install_claude=1
     else
         install_claude=0
-        printf 'Skipping Claude Code. Install it later to use fcc-claude; Claude Desktop and IDE extensions can still use AnyRoute CC.\n' >&4
+        printf 'Skipping Claude Code. Install it later to use ar-claude; Claude Desktop and IDE extensions can still use AnyRoute CC.\n' >&4
     fi
 
     if [ "$enable_rtk_headroom" -eq 0 ]; then
@@ -335,7 +335,7 @@ add_uv_tool_bin_directory() {
     hash -r 2>/dev/null || true
 }
 
-fcc_process_ids() {
+ar_process_ids() {
     command_name=$1
 
     if command -v pgrep >/dev/null 2>&1; then
@@ -361,10 +361,10 @@ fcc_process_ids() {
         ' || true
 }
 
-assert_no_fcc_processes_running() {
+assert_no_ar_processes_running() {
     running=""
-    for command_name in $FCC_COMMANDS; do
-        process_ids=$(fcc_process_ids "$command_name")
+    for command_name in $AR_COMMANDS; do
+        process_ids=$(ar_process_ids "$command_name")
         [ -n "$process_ids" ] || continue
 
         for process_id in $process_ids; do
@@ -400,7 +400,7 @@ download_and_run() {
         return 0
     fi
 
-    temporary_file=$(mktemp "${TMPDIR:-/tmp}/fcc-install.XXXXXX") || fail "Unable to create a temporary file for $label."
+    temporary_file=$(mktemp "${TMPDIR:-/tmp}/ar-install.XXXXXX") || fail "Unable to create a temporary file for $label."
     print_command curl -fsSL "$url" -o "$temporary_file"
     if curl -fsSL "$url" -o "$temporary_file"; then
         :
@@ -497,7 +497,7 @@ install_rtk() {
     fi
 
     [ -n "${HOME:-}" ] || fail "HOME is required to install RTK."
-    temporary_file=$(mktemp "${TMPDIR:-/tmp}/fcc-rtk.XXXXXX") || fail "Unable to create a temporary RTK archive."
+    temporary_file=$(mktemp "${TMPDIR:-/tmp}/ar-rtk.XXXXXX") || fail "Unable to create a temporary RTK archive."
     print_command curl -fsSL "$rtk_archive_url" -o "$temporary_file"
     if curl -fsSL "$rtk_archive_url" -o "$temporary_file"; then
         :
@@ -799,12 +799,12 @@ parse_args() {
 }
 
 validate_args() {
-    if [ -n "$fcc_install_version" ]; then
-        case "$fcc_install_version" in
-            *[!0-9.]*) fail "FCC_INSTALL_VERSION must be a canonical major.minor.patch release." ;;
+    if [ -n "$ar_install_version" ]; then
+        case "$ar_install_version" in
+            *[!0-9.]*) fail "AR_INSTALL_VERSION must be a canonical major.minor.patch release." ;;
         esac
-        printf '%s\n' "$fcc_install_version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' ||
-            fail "FCC_INSTALL_VERSION must be a canonical major.minor.patch release."
+        printf '%s\n' "$ar_install_version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' ||
+            fail "AR_INSTALL_VERSION must be a canonical major.minor.patch release."
     fi
 }
 
@@ -812,13 +812,13 @@ package_spec() {
     # This fork is not on PyPI: install the release tag straight from GitHub.
     printf '%s' 'anyroute'
     # The wheel attached to the GitHub release includes the macOS launcher.
-    version=${fcc_install_version:-<selected-release>}
+    version=${ar_install_version:-<selected-release>}
     printf ' @ https://github.com/junaidrajpoot/anyroute/releases/download/v%s/%s-%s-py3-none-any.whl' \
-        "$version" "$FCC_WHEEL_STEM" "$version"
+        "$version" "$AR_WHEEL_STEM" "$version"
 }
 
 install_anyroute() {
-    assert_no_fcc_processes_running
+    assert_no_ar_processes_running
     spec=$(package_spec)
 
     set -- uv tool install --refresh-package anyroute
@@ -842,20 +842,20 @@ configure_and_verify_anyroute() {
 
     if [ "$dry_run" -eq 1 ]; then
         print_command uv tool dir --bin
-        printf '+ verify fcc-desktop, fcc-server, fcc-claude, fcc-doctor, and fcc-update in the uv tool bin directory\n'
-        print_command fcc-server --version
+        printf '+ verify ar-desktop, ar-server, ar-claude, ar-doctor, and ar-update in the uv tool bin directory\n'
+        print_command ar-server --version
         return 0
     fi
 
     add_uv_tool_bin_directory
-    start_install_step "FCC verification"
+    start_install_step "AnyRoute verification"
 
-    for command_name in fcc-desktop fcc-server fcc-claude fcc-doctor fcc-update; do
+    for command_name in ar-desktop ar-server ar-claude ar-doctor ar-update; do
         [ -x "$tool_bin/$command_name" ] || fail "AnyRoute CC installation did not create $tool_bin/$command_name."
     done
 
-    run "$tool_bin/fcc-server" --version
-    fcc_verified=1
+    run "$tool_bin/ar-server" --version
+    ar_verified=1
 }
 
 shell_quote() {
@@ -866,26 +866,26 @@ shell_quote() {
 install_macos_desktop_app() {
     [ "$(uname -s)" = "Darwin" ] || return 0
     if [ "$dry_run" -eq 1 ]; then
-        print_command fcc-desktop --install-macos-app
+        print_command ar-desktop --install-macos-app
         return 0
     fi
-    run "$tool_bin/fcc-desktop" --install-macos-app
+    run "$tool_bin/ar-desktop" --install-macos-app
 }
 
 show_installer_next_steps() {
     if [ "$desktop_ready" -eq 1 ]; then
         printf '\nAnyRoute CC is installed and verified. Open AnyRoute CC from Applications or the desktop to run it in the background.\n'
-        printf 'For terminal use, start the proxy with: fcc-server\n'
+        printf 'For terminal use, start the proxy with: ar-server\n'
     else
-        printf '\nAnyRoute CC is installed and verified. Start the proxy with: fcc-server\n'
+        printf '\nAnyRoute CC is installed and verified. Start the proxy with: ar-server\n'
     fi
     if [ "$install_claude" -eq 1 ]; then
-        printf 'Run Claude Code with: fcc-claude\n'
+        printf 'Run Claude Code with: ar-claude\n'
     fi
     printf 'Connect Claude Desktop, VS Code, or JetBrains from the AnyRoute CC Admin UI.\n'
 }
 
-installed_fcc_version() {
+installed_ar_version() {
     # Look where uv usually lives without changing the PATH the installer preserves.
     listing=$(
         add_known_bin_directories
@@ -897,7 +897,7 @@ installed_fcc_version() {
     printf '%s\n' "$version"
 }
 
-compare_fcc_versions() {
+compare_ar_versions() {
     # Prints older, current, or newer for an installed version against a release.
     printf '%s %s\n' "$1" "$2" | awk '
         function parse(value, parts) {
@@ -920,39 +920,39 @@ compare_fcc_versions() {
     '
 }
 
-fcc_update_is_needed() {
-    installed=$(installed_fcc_version) || return 0
-    comparison=$(compare_fcc_versions "$installed" "$fcc_install_version") || return 0
+ar_update_is_needed() {
+    installed=$(installed_ar_version) || return 0
+    comparison=$(compare_ar_versions "$installed" "$ar_install_version") || return 0
     case "$comparison" in
         current)
-            printf 'FCC %s is already up to date.\n' "$installed"
+            printf 'AnyRoute %s is already up to date.\n' "$installed"
             return 1
             ;;
         newer)
-            printf 'FCC %s is newer than the published version %s. No update needed.\n' "$installed" "$fcc_install_version"
+            printf 'AnyRoute %s is newer than the published version %s. No update needed.\n' "$installed" "$ar_install_version"
             return 1
             ;;
     esac
-    printf 'FCC update available: %s -> %s.\n' "$installed" "$fcc_install_version"
+    printf 'AnyRoute update available: %s -> %s.\n' "$installed" "$ar_install_version"
 }
 
 dispatch_release() {
     release_base="https://github.com/junaidrajpoot/anyroute/releases"
-    if [ -z "$fcc_install_version" ]; then
+    if [ -z "$ar_install_version" ]; then
         selected_url=$(curl -fsSL --max-time 10 --max-redirs 5 -o /dev/null -w '%{url_effective}' "$release_base/latest") ||
-            fail "Could not resolve the latest completed FCC release."
+            fail "Could not resolve the latest completed AnyRoute release."
         case "$selected_url" in
-            "$release_base/tag/v"[0-9]*) fcc_install_version=${selected_url#"$release_base/tag/v"} ;;
-            *) fail "GitHub returned an unexpected FCC release URL." ;;
+            "$release_base/tag/v"[0-9]*) ar_install_version=${selected_url#"$release_base/tag/v"} ;;
+            *) fail "GitHub returned an unexpected AnyRoute release URL." ;;
         esac
         validate_args
     fi
-    if ! selected_installer=$(curl -fsSL --max-time 10 --max-redirs 5 "https://raw.githubusercontent.com/junaidrajpoot/anyroute/v$fcc_install_version/scripts/install.sh") ||
+    if ! selected_installer=$(curl -fsSL --max-time 10 --max-redirs 5 "https://raw.githubusercontent.com/junaidrajpoot/anyroute/v$ar_install_version/scripts/install.sh") ||
         [ -z "$selected_installer" ] || ! sh -n -c "$selected_installer"; then
         print_installer_retry >&2
-        fail "Could not load the installer for FCC $fcc_install_version."
+        fail "Could not load the installer for AnyRoute $ar_install_version."
     fi
-    FCC_INSTALL_VERSION=$fcc_install_version _FCC_INSTALLER_RELEASE=$fcc_install_version exec sh -c "$selected_installer" sh "$@"
+    AR_INSTALL_VERSION=$ar_install_version _AR_INSTALLER_RELEASE=$ar_install_version exec sh -c "$selected_installer" sh "$@"
 }
 
 parse_toolchain_requirements() {
@@ -994,14 +994,14 @@ parse_toolchain_requirements() {
 }
 
 load_toolchain() {
-    metadata_url="https://raw.githubusercontent.com/junaidrajpoot/anyroute/v$fcc_install_version/pyproject.toml"
+    metadata_url="https://raw.githubusercontent.com/junaidrajpoot/anyroute/v$ar_install_version/pyproject.toml"
     if ! toolchain_text=$(curl -fsSL --max-time 10 --max-redirs 5 "$metadata_url"); then
         print_installer_retry >&2
-        fail "Could not fetch toolchain requirements for FCC $fcc_install_version."
+        fail "Could not fetch toolchain requirements for AnyRoute $ar_install_version."
     fi
     if ! toolchain_versions=$(printf '%s\n' "$toolchain_text" | parse_toolchain_requirements); then
         print_installer_retry >&2
-        fail "Invalid Python or uv requirement in FCC $fcc_install_version pyproject.toml."
+        fail "Invalid Python or uv requirement in AnyRoute $ar_install_version pyproject.toml."
     fi
     PYTHON_VERSION=${toolchain_versions%% *}
     MIN_UV_VERSION=${toolchain_versions#* }
@@ -1011,11 +1011,11 @@ parse_args "$@"
 validate_args
 if [ "$dry_run" -eq 0 ]; then
     # Consume this invocation's handoff before any prerequisite processes run.
-    installer_release=${_FCC_INSTALLER_RELEASE:-}
-    [ -z "$installer_release" ] || [ "$installer_release" = "$fcc_install_version" ] || fail "Invalid FCC release handoff."
-    unset _FCC_INSTALLER_RELEASE
+    installer_release=${_AR_INSTALLER_RELEASE:-}
+    [ -z "$installer_release" ] || [ "$installer_release" = "$ar_install_version" ] || fail "Invalid AnyRoute release handoff."
+    unset _AR_INSTALLER_RELEASE
     [ -n "$installer_release" ] || dispatch_release "$@"
-    if [ "$update_only" -eq 1 ] && ! fcc_update_is_needed; then
+    if [ "$update_only" -eq 1 ] && ! ar_update_is_needed; then
         exit 0
     fi
     load_toolchain
@@ -1025,7 +1025,7 @@ if [ "$dry_run" -eq 0 ]; then install_report_started=1; fi
 start_install_step Preflight
 add_known_bin_directories
 step "Checking for running AnyRoute CC processes"
-assert_no_fcc_processes_running
+assert_no_ar_processes_running
 
 if installer_is_interactive; then
     step "Choosing installer options"
@@ -1039,7 +1039,7 @@ printf 'Press Ctrl+C to cancel. You can rerun the installer afterward.\n'
 pending_steps=$(
     printf 'uv\n'
     [ "$install_claude" -eq 0 ] || printf 'Claude Code\n'
-    printf 'FCC package\nPATH configuration\nFCC verification\n'
+    printf 'AnyRoute package\nPATH configuration\nAnyRoute verification\n'
     [ "$(uname -s)" != Darwin ] || printf 'Desktop integration\n'
     [ "$enable_rtk_headroom" -eq 0 ] || printf 'Headroom verification\nRTK configuration\nHeadroom configuration\n'
 )
@@ -1073,7 +1073,7 @@ if [ "$install_claude" -eq 1 ]; then
     ensure_claude
 fi
 
-start_install_step "FCC package" "Installing or updating AnyRoute CC"
+start_install_step "AnyRoute package" "Installing or updating AnyRoute CC"
 install_anyroute
 
 configure_and_verify_anyroute

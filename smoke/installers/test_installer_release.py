@@ -102,8 +102,8 @@ def installer_entry(
     suffix = "ps1" if windows else "sh"
     script = tmp_path / f"install.{suffix}"
     env = os.environ | {
-        "FCC_INSTALL_VERSION": "",
-        "_FCC_INSTALLER_RELEASE": "",
+        "AR_INSTALL_VERSION": "",
+        "_AR_INSTALLER_RELEASE": "",
         "HOME": str(tmp_path),
         "USERPROFILE": str(tmp_path),
     }
@@ -139,7 +139,7 @@ def installer_entry(
                 + "' "
                 + (invocation or "@args")
                 + " } finally { "
-                'Write-Output "restored:$env:FCC_INSTALL_VERSION|$env:_FCC_INSTALLER_RELEASE" }',
+                'Write-Output "restored:$env:AR_INSTALL_VERSION|$env:_AR_INSTALLER_RELEASE" }',
                 encoding="utf-8",
             )
             executed_script = wrapper
@@ -152,8 +152,7 @@ def installer_entry(
         )
         return subprocess.run(
             [*command, str(executed_script), *args],
-            env=env
-            | {"FCC_INSTALL_VERSION": version, "_FCC_INSTALLER_RELEASE": marker},
+            env=env | {"AR_INSTALL_VERSION": version, "_AR_INSTALLER_RELEASE": marker},
             input=input,
             capture_output=True,
             text=True,
@@ -170,11 +169,11 @@ def test_installer_entry_freezes_release_and_preserves_invocation(
 ):
     windows, suffix, run = installer_entry
     if windows:
-        body = 'param([switch] $RtkHeadroom, [switch] $Update)\n$answer = Read-Host\nWrite-Output "installed:$env:FCC_INSTALL_VERSION|$RtkHeadroom|$Update|$answer"\n'
+        body = 'param([switch] $RtkHeadroom, [switch] $Update)\n$answer = Read-Host\nWrite-Output "installed:$env:AR_INSTALL_VERSION|$RtkHeadroom|$Update|$answer"\n'
         args = ["-RtkHeadroom", "-Update"]
         expected = "installed:2.0.0|True|True|yes"
     else:
-        body = 'read -r answer\nprintf "installed:%s|%s|%s|%s\\n" "$FCC_INSTALL_VERSION" "$1" "$2" "$answer"\n'
+        body = 'read -r answer\nprintf "installed:%s|%s|%s|%s\\n" "$AR_INSTALL_VERSION" "$1" "$2" "$answer"\n'
         args = ["--rtk-headroom", "--update"]
         expected = "installed:2.0.0|--rtk-headroom|--update|yes"
     body += f"exit {exit_code}\n"
@@ -230,13 +229,13 @@ def test_installer_entry_and_tagged_installer_share_release_metadata(
     if windows:
         source = source.replace(
             "\nInitialize-InstallLog\n",
-            '\nWrite-Output "toolchain:$FccInstallVersion|$PythonRequest|$MinUvVersion|$env:_FCC_INSTALLER_RELEASE"\nreturn\nInitialize-InstallLog\n',
+            '\nWrite-Output "toolchain:$ArInstallVersion|$PythonRequest|$MinUvVersion|$env:_AR_INSTALLER_RELEASE"\nreturn\nInitialize-InstallLog\n',
         )
         expected = "toolchain:2.0.0|cpython-3.15.2-windows-x86_64-none|0.14.2|\n"
     else:
         source = source.replace(
             "\ninitialize_install_log\n",
-            '\nprintf "toolchain:%s|%s|%s|%s\\n" "$fcc_install_version" "$PYTHON_VERSION" "$MIN_UV_VERSION" "${_FCC_INSTALLER_RELEASE-unset}"\nexit 0\ninitialize_install_log\n',
+            '\nprintf "toolchain:%s|%s|%s|%s\\n" "$ar_install_version" "$PYTHON_VERSION" "$MIN_UV_VERSION" "${_AR_INSTALLER_RELEASE-unset}"\nexit 0\ninitialize_install_log\n',
         )
         expected = "toolchain:2.0.0|3.15.2|0.14.2|unset\n"
     metadata = '[project]\nrequires-python = "==3.15.2"\n[tool.uv]\nrequired-version = ">=0.14.2"\n'
@@ -267,7 +266,7 @@ def test_powershell_installer_entry_restores_release_environment(
     if not windows:
         pytest.skip("POSIX exec does not modify its parent environment")
     body = (
-        'Write-Output "selected:$env:FCC_INSTALL_VERSION|$env:_FCC_INSTALLER_RELEASE"\n'
+        'Write-Output "selected:$env:AR_INSTALL_VERSION|$env:_AR_INSTALLER_RELEASE"\n'
     )
     if failure:
         body += "throw 'selected installer failed'"

@@ -105,7 +105,7 @@ async def wire_client(
                 "MODEL": f"{provider_id}/responses-selector",
                 "OPENCODE_API_KEY": "test_opencode_key",
                 "PROXY_AUTH_ENABLED": True,
-                "ANTHROPIC_AUTH_TOKEN": "fcc-private-token",
+                "ANTHROPIC_AUTH_TOKEN": "ar-private-token",
             }
         ),
         providers={provider_id: provider},
@@ -113,8 +113,8 @@ async def wire_client(
     try:
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
-            base_url="http://fcc.test",
-            headers={"Authorization": "Bearer fcc-private-token"},
+            base_url="http://ar.test",
+            headers={"Authorization": "Bearer ar-private-token"},
         ) as client:
             yield client, provider, requests, catalog_requests
     finally:
@@ -188,7 +188,7 @@ async def test_unusable_user_agent_keeps_fallback_after_another_client_request(
         )
         assert previous.status_code == 200, previous.text
         headers = [
-            (b"Authorization", b"Bearer fcc-private-token"),
+            (b"Authorization", b"Bearer ar-private-token"),
             (b"Session-Id", b"current"),
         ]
         if user_agent is not None:
@@ -196,7 +196,7 @@ async def test_unusable_user_agent_keeps_fallback_after_another_client_request(
         # A raw Request avoids the API client's automatic HTTPX User-Agent.
         response = await client.send(
             httpx.Request(
-                "POST", "http://fcc.test/v1/responses", headers=headers, json=request
+                "POST", "http://ar.test/v1/responses", headers=headers, json=request
             )
         )
         assert response.status_code == 200, response.text
@@ -244,7 +244,7 @@ async def test_existing_session_id_reaches_opencode_without_forwarding_other_hea
                 assert upstream.headers["authorization"] == "Bearer test_opencode_key"
                 assert "cookie" not in upstream.headers
                 assert "x-private" not in upstream.headers
-                assert "x-fcc-launch-id" not in upstream.headers
+                assert "x-ar-launch-id" not in upstream.headers
         assert {
             name: value
             for name, value in provider._client.default_headers.items()
@@ -269,7 +269,7 @@ async def test_session_header_precedence_and_absence_do_not_invent_or_reuse_iden
                 "session_id": "dsh-session",
                 "x-grok-session-id": "grok-session",
                 "x-meta-ai-gateway-session-id": "muse-session",
-                "x-fcc-launch-id": "launcher-fallback",
+                "x-ar-launch-id": "launcher-fallback",
                 "User-Agent": OPENCODE_USER_AGENT,
             },
         )
@@ -301,13 +301,13 @@ async def test_launch_fallback_is_stable_until_a_native_conversation_id_is_avail
             response = await client.post(
                 f"/v1/{ingress}",
                 json=payload(ingress, "opencode_zen", selector),
-                headers={"x-fcc-launch-id": launch_id, "session-id": native_id},
+                headers={"x-ar-launch-id": launch_id, "session-id": native_id},
             )
             assert response.status_code == 200, response.text
             assert requests[-1].headers["x-opencode-session"] == (
                 native_id or launch_id
             )
-            assert "x-fcc-launch-id" not in requests[-1].headers
+            assert "x-ar-launch-id" not in requests[-1].headers
 
 
 @pytest.mark.parametrize("selector", ["responses-selector", "chat-selector"])
@@ -320,7 +320,7 @@ async def test_launch_fallback_is_stable_until_a_native_conversation_id_is_avail
         "X-Grok-Session-Id",
         "X-Meta-Ai-Gateway-Session-Id",
         "X-Tbh-Session-Id",
-        "x-fcc-launch-id",
+        "x-ar-launch-id",
     ],
 )
 async def test_concurrent_conversations_keep_their_session_ids_during_retry(

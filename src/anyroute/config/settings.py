@@ -147,7 +147,7 @@ class Settings(BaseModel):
 
     custom_providers: Annotated[
         tuple[CustomProviderDefinition, ...], BeforeValidator(decode_custom_providers)
-    ] = Field(default=(), validation_alias="FCC_CUSTOM_PROVIDERS")
+    ] = Field(default=(), validation_alias="AR_CUSTOM_PROVIDERS")
 
     # Every catalog provider, keyed by provider ID.
     providers: _FrozenMapping[ProviderSettings] = Field(
@@ -406,13 +406,13 @@ class Settings(BaseModel):
     # ==================== Server ====================
     host: NonEmptyString = Field(default="0.0.0.0", validation_alias="HOST")
     port: int = Field(default=8082, validation_alias="PORT")
-    open_admin_browser: bool = Field(default=True, validation_alias="FCC_OPEN_BROWSER")
+    open_admin_browser: bool = Field(default=True, validation_alias="AR_OPEN_BROWSER")
     proxy_auth_enabled: bool = Field(
         default=False,
         validation_alias="PROXY_AUTH_ENABLED",
     )
     proxy_auth_token: NonEmptyString = Field(
-        default="freecc",
+        default="anyroute",
         validation_alias="ANTHROPIC_AUTH_TOKEN",
     )
 

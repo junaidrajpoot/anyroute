@@ -15,7 +15,7 @@ from anyroute.providers.openai_chat import (
 )
 
 _THINKING_CONFIG_CONFLICT = (
-    "Google extra_body.google.thinking_config cannot be combined with FCC "
+    "Google extra_body.google.thinking_config cannot be combined with AnyRoute "
     "reasoning controls. Use either thinking/output_config or the provider-native "
     "thinking_config."
 )

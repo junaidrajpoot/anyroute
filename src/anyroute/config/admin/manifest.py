@@ -239,7 +239,7 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "runtime",
         "boolean",
         restart_required=True,
-        description="Require the retained API/CLI token on FCC API routes.",
+        description="Require the retained API/CLI token on AnyRoute API routes.",
     ),
     ConfigFieldSpec(
         "ANTHROPIC_AUTH_TOKEN",
@@ -313,11 +313,11 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         restart_required=True,
     ),
     ConfigFieldSpec(
-        "FCC_OPEN_BROWSER",
+        "AR_OPEN_BROWSER",
         "Open Admin on Startup",
         "runtime",
         "boolean",
-        description="Open the Admin UI after the next fcc-server launch becomes healthy.",
+        description="Open the Admin UI after the next ar-server launch becomes healthy.",
     ),
     ConfigFieldSpec(
         "ENABLE_WEB_SERVER_TOOLS",
@@ -325,7 +325,7 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         "web_tools",
         "boolean",
         description=(
-            "Let Claude Code use WebSearch through FCC and allow forced local web "
+            "Let Claude Code use WebSearch through AnyRoute and allow forced local web "
             "tools. Disable to prevent local web access."
         ),
     ),
@@ -373,31 +373,31 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         restart_required=True,
     ),
     ConfigFieldSpec(
-        "FCC_SMOKE_MODEL_MISTRAL_REASONING",
+        "AR_SMOKE_MODEL_MISTRAL_REASONING",
         "Smoke Mistral Reasoning Model",
         "smoke",
         advanced=True,
     ),
     ConfigFieldSpec(
-        "FCC_SMOKE_NIM_MODELS",
+        "AR_SMOKE_NIM_MODELS",
         "Smoke NIM Models",
         "smoke",
         advanced=True,
     ),
     ConfigFieldSpec(
-        "FCC_SMOKE_NIM_EXTRA_MODELS",
+        "AR_SMOKE_NIM_EXTRA_MODELS",
         "Smoke NIM Extra Models",
         "smoke",
         advanced=True,
     ),
     ConfigFieldSpec(
-        "FCC_SMOKE_OPENROUTER_FREE_MODELS",
+        "AR_SMOKE_OPENROUTER_FREE_MODELS",
         "Smoke OpenRouter Free Models",
         "smoke",
         advanced=True,
     ),
     ConfigFieldSpec(
-        "FCC_SMOKE_OPENROUTER_FREE_EXTRA_MODELS",
+        "AR_SMOKE_OPENROUTER_FREE_EXTRA_MODELS",
         "Smoke OpenRouter Free Extra Models",
         "smoke",
         advanced=True,
@@ -408,7 +408,7 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
 def _catalog_smoke_fields() -> tuple[ConfigFieldSpec, ...]:
     return tuple(
         ConfigFieldSpec(
-            key=f"FCC_SMOKE_MODEL_{provider_id.upper()}",
+            key=f"AR_SMOKE_MODEL_{provider_id.upper()}",
             label=f"Smoke {descriptor.display_name} Model",
             section_id="smoke",
             advanced=True,
