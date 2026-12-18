@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping improve Relay Code. Keep changes focused, test the behavior you change, and preserve the public Claude Code and Codex workflows.
+Thanks for helping improve Relay Code. Keep changes focused, test the behavior you change, and preserve the public Claude Code workflows (CLI, Claude Desktop, and the VS Code / JetBrains extensions).
 
 ## Before Opening A Pull Request
 

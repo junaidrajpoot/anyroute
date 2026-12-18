@@ -28,7 +28,6 @@ def test_bearer_auth_is_the_only_supported_header_shape(
         env_overrides={
             "HOME": str(home),
             "USERPROFILE": str(home),
-            "MESSAGING_PLATFORM": "none",
         },
         env_unset={"ANTHROPIC_AUTH_TOKEN", "PROXY_AUTH_ENABLED", "FCC_ENV_FILE"},
         name="auth",

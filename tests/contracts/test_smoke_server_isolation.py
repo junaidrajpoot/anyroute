@@ -42,7 +42,6 @@ def smoke_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         root=Path(__file__).resolve().parents[2],
         results_dir=tmp_path / "results",
         live=True,
-        interactive=False,
         targets=frozenset(),
         provider_matrix=frozenset(),
         timeout_s=10,
