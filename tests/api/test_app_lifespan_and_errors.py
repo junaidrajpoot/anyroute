@@ -16,6 +16,7 @@ from free_claude_code.application.errors import (
     InvalidRequestError,
 )
 from free_claude_code.application.model_metadata import ProviderModelInfo
+from free_claude_code.config.loader import settings_from_env
 from free_claude_code.config.settings import Settings
 from free_claude_code.core.async_tasks import run_sync_owned
 from free_claude_code.core.version import package_version
@@ -33,6 +34,7 @@ from free_claude_code.runtime.provider_manager import ProviderRuntimeManager
 from tests.api.support import create_test_app
 from tests.assertions import record_extra
 from tests.mock_calls import positional_arguments
+from tests.providers.support import bound_controller
 from tests.wire_payload import object_payload, response_object
 
 
@@ -476,11 +478,13 @@ async def test_bootstrap_constructs_fresh_runtime_owned_transcribers() -> None:
 async def test_bootstrap_constructs_isolated_runtime_resource_graphs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    settings = _settings(
-        model="nvidia_nim/test-model",
-        NVIDIA_NIM_API_KEY="test-key",
-        voice_note_enabled=True,
-        whisper_device="cpu",
+    settings = settings_from_env(
+        {
+            "MODEL": "nvidia_nim/test-model",
+            "NVIDIA_NIM_API_KEY": "test-key",
+            "VOICE_NOTE_ENABLED": True,
+            "WHISPER_DEVICE": "cpu",
+        }
     )
 
     with patch("free_claude_code.runtime.bootstrap.configure_logging"):
@@ -498,7 +502,9 @@ async def test_bootstrap_constructs_isolated_runtime_resource_graphs(
 
         assert isinstance(first_provider, NvidiaNimProvider)
         assert isinstance(second_provider, NvidiaNimProvider)
-        assert first_provider._admission is not second_provider._admission
+        assert bound_controller(first_provider._admission) is not bound_controller(
+            second_provider._admission
+        )
         assert (
             first.runtime._messaging._transcriber
             is second.runtime._messaging._transcriber
@@ -521,11 +527,13 @@ async def test_bootstrap_constructs_isolated_runtime_resource_graphs(
 
 @pytest.mark.asyncio
 async def test_bootstrap_selects_nvidia_transcriber_without_loading_riva() -> None:
-    settings = _settings(
-        voice_note_enabled=True,
-        whisper_device="nvidia_nim",
-        whisper_model="openai/whisper-large-v3",
-        NVIDIA_NIM_API_KEY=["nvapi-first", "nvapi-tail"],
+    settings = settings_from_env(
+        {
+            "VOICE_NOTE_ENABLED": True,
+            "WHISPER_DEVICE": "nvidia_nim",
+            "WHISPER_MODEL": "openai/whisper-large-v3",
+            "NVIDIA_NIM_API_KEY": ["nvapi-first", "nvapi-tail"],
+        }
     )
 
     transcriber = await _create_transcriber(settings)
@@ -536,10 +544,12 @@ async def test_bootstrap_selects_nvidia_transcriber_without_loading_riva() -> No
 
 @pytest.mark.asyncio
 async def test_bootstrap_supplies_only_first_key_to_local_model_downloads() -> None:
-    settings = _settings(
-        voice_note_enabled=True,
-        whisper_device="cpu",
-        HUGGINGFACE_API_KEY=["hf-first", "hf-tail"],
+    settings = settings_from_env(
+        {
+            "VOICE_NOTE_ENABLED": True,
+            "WHISPER_DEVICE": "cpu",
+            "HUGGINGFACE_API_KEY": ["hf-first", "hf-tail"],
+        }
     )
     transcriber = await _create_transcriber(settings)
     assert isinstance(transcriber, TranscriptionService)
