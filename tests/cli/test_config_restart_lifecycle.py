@@ -13,7 +13,6 @@ import pytest
 
 from free_claude_code.api.app import create_app
 from free_claude_code.api.ports import ApiServices
-from free_claude_code.application.code_sessions import CodeService
 from free_claude_code.cli import commands, desktop
 from free_claude_code.cli.desktop import DesktopController
 from free_claude_code.cli.launchers import common
@@ -24,11 +23,8 @@ from free_claude_code.core.interprocess_lock import InterprocessFileLock
 from free_claude_code.providers.runtime import ProviderRuntime
 from free_claude_code.runtime.application import ApplicationRuntime, RestartCallback
 from free_claude_code.runtime.asgi import RuntimeASGIApp
-from free_claude_code.runtime.code_sessions_sqlite import SQLiteCodeStore
 from free_claude_code.runtime.configuration import ConfigurationService
 from free_claude_code.runtime.provider_manager import ProviderRuntimeManager
-from free_claude_code.runtime.sqlite_database import SQLiteDatabase
-from tests.code_sessions_support import FakeHarness
 from tests.web_tools_support import StubWebToolsClient
 from tests.wire_payload import object_payload, response_object
 
@@ -67,14 +63,9 @@ def test_harness_waits_through_owner_apply_restart(
             return None
 
         monkeypatch.setattr(manager, "_start_pass", replace_start_pass)
-        database = SQLiteDatabase(paths.fcc_database_path(), paths.code_lock_path())
-        code = CodeService(SQLiteCodeStore(database), FakeHarness())
         runtime = ApplicationRuntime(
             manager,
             configuration=ConfigurationService(ManagedConfigStore()),
-            code_service=code,
-            database=database,
-            transcriber=None,
             restart_callback=restart_callback,
         )
         runtimes.append(runtime)
@@ -84,9 +75,7 @@ def test_harness_waits_through_owner_apply_restart(
                     requests=manager,
                     admin=runtime,
                     integrations=runtime.integrations,
-                    tasks=runtime,
                     web_tools=StubWebToolsClient(),
-                    code=code,
                 )
             ),
             runtime,
@@ -170,19 +159,6 @@ def test_harness_waits_through_owner_apply_restart(
     owner.start()
     try:
         with httpx.Client(trust_env=False, timeout=1) as client:
-
-            def code_ready(on_port: int):
-                deadline = time.monotonic() + 10
-                while time.monotonic() < deadline:
-                    response = client.get(
-                        f"http://127.0.0.1:{on_port}/admin/api/code/bootstrap"
-                    )
-                    if response.json()["storage"]["state"] == "ready":
-                        assert response.json()["available"]
-                        return
-                    time.sleep(0.01)
-                pytest.fail("Code storage did not become ready")
-
             deadline = time.monotonic() + 10
             while True:
                 try:
@@ -193,7 +169,6 @@ def test_harness_waits_through_owner_apply_restart(
                     pass
                 assert time.monotonic() < deadline
                 time.sleep(0.01)
-            code_ready(port)
             response = client.post(
                 f"http://127.0.0.1:{port}/admin/api/config/apply",
                 json={
@@ -217,7 +192,6 @@ def test_harness_waits_through_owner_apply_restart(
             assert after["instance_id"] != response_object(before)["instance_id"]
             assert after["port"] == next_port
             assert owner.is_alive()
-            code_ready(next_port)
     finally:
         release_restart.set()
         if trays:
@@ -266,7 +240,6 @@ def test_supervised_http_apply_finishes_and_reconnects(
         runtime = ApplicationRuntime(
             manager,
             configuration=ConfigurationService(ManagedConfigStore()),
-            transcriber=None,
             restart_callback=restart_callback,
         )
         runtimes.append(runtime)
@@ -276,7 +249,6 @@ def test_supervised_http_apply_finishes_and_reconnects(
                     requests=manager,
                     admin=runtime,
                     integrations=runtime.integrations,
-                    tasks=runtime,
                     web_tools=StubWebToolsClient(),
                 )
             ),

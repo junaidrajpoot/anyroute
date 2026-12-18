@@ -12,7 +12,6 @@ from free_claude_code.application.model_catalog import (
 )
 from free_claude_code.application.ports import ModelCatalogPort
 from free_claude_code.application.routing import supports_native_messages
-from free_claude_code.config.constants import ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS
 from free_claude_code.config.model_slots import GPT_SLOTS, normalize_requested_model
 from free_claude_code.config.settings import Settings
 from free_claude_code.core.gateway_model_ids import (
@@ -35,24 +34,6 @@ class ModelCatalogView(StrEnum):
     CLAUDE_DESKTOP = "claude-desktop"
     MESSAGES = "messages"
     RESPONSES = "responses"
-
-
-class MuseModelLimits(BaseModel):
-    context: int
-    output: int
-
-
-class MuseModelMetadata(BaseModel):
-    """Muse's native model visibility and capability metadata."""
-
-    name: str
-    is_hidden: Literal[False] = False
-    reasoning: bool | None = None
-    limit: MuseModelLimits
-
-
-class MuseMetadataEnvelope(BaseModel):
-    muse_code: MuseModelMetadata = Field(serialization_alias="muse-code")
 
 
 class ModelResponse(BaseModel):
@@ -94,7 +75,6 @@ class ModelResponse(BaseModel):
     inference_idle_timeout_seconds: int | None = Field(
         default=None, serialization_alias="inferenceIdleTimeoutSecs"
     )
-    metadata: MuseMetadataEnvelope | None = None
 
 
 class ModelsListResponse(BaseModel):
@@ -146,30 +126,6 @@ def build_models_list_response(
             slot_models=gpt_slot_models(settings, desktop=desktop),
         )
     return _build_direct_models_response(catalog, view=view)
-
-
-def build_muse_models_list_response(
-    settings: Settings, runtime: ModelCatalogPort
-) -> ModelsListResponse:
-    """Keep routable IDs while making them visible to Muse's native picker."""
-    catalog = build_models_list_response(
-        settings, runtime, view=ModelCatalogView.RESPONSES
-    )
-    for model in catalog.data:
-        context = model.context_window_tokens
-        assert context is not None  # The Responses view resolves client context.
-        # Muse discards all native metadata if either limit is missing.
-        output = model.max_output_tokens
-        if output is None:
-            output = min(ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS, context)
-        model.metadata = MuseMetadataEnvelope(
-            muse_code=MuseModelMetadata(
-                name=model.display_name,
-                reasoning=model.supports_reasoning,
-                limit=MuseModelLimits(context=context, output=output),
-            )
-        )
-    return catalog
 
 
 def gpt_slot_models(settings: Settings, *, desktop: bool) -> list[ModelResponse]:

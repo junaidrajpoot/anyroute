@@ -1,4 +1,4 @@
-"""Exercise supervised shutdown with real HTTP event-feed connections."""
+"""Exercise supervised shutdown and restart over real HTTP."""
 
 import asyncio
 import socket
@@ -13,12 +13,12 @@ from free_claude_code.config.settings import Settings
 from free_claude_code.runtime.application import RestartCallback
 from free_claude_code.runtime.asgi import RuntimeASGIApp
 from free_claude_code.runtime.bootstrap import build_asgi_app
-from tests.wire_payload import object_payload, response_object
+from tests.wire_payload import response_object
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("restart", [False, True])
-async def test_supervisor_drains_admin_event_feed_without_forced_cancellation(
+async def test_supervisor_stops_or_restarts_without_forced_cancellation(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     caplog: pytest.LogCaptureFixture,
@@ -32,8 +32,6 @@ async def test_supervisor_drains_admin_event_feed_without_forced_cancellation(
         update={
             "host": "127.0.0.1",
             "port": port,
-            "messaging_platform": "none",
-            "voice_note_enabled": False,
             "open_admin_browser": False,
             "log_file": str(tmp_path / "server.log"),
         }
@@ -42,7 +40,7 @@ async def test_supervisor_drains_admin_event_feed_without_forced_cancellation(
 
     def create_app(settings: Settings, *, restart_callback: RestartCallback):
         app = build_asgi_app(settings, restart_callback=restart_callback)
-        # Only provider discovery is external; retain the real Code, HTTP,
+        # Only provider discovery is external; retain the real HTTP,
         # runtime cleanup, and supervisor lifecycle under investigation.
         monkeypatch.setattr(
             app.runtime.provider_manager, "start_model_list_refresh", lambda: None
@@ -66,7 +64,6 @@ async def test_supervisor_drains_admin_event_feed_without_forced_cancellation(
     thread = threading.Thread(target=supervisor.run, daemon=True)
     thread.start()
     new_status = None
-    stream_error: Exception | None = None
     try:
         async with asyncio.timeout(5):
             while supervisor.status != commands.ServerStatus.RUNNING:
@@ -75,39 +72,10 @@ async def test_supervisor_drains_admin_event_feed_without_forced_cancellation(
         async with httpx.AsyncClient(timeout=3, trust_env=False) as client:
             status_url = f"http://127.0.0.1:{port}/admin/api/status"
             old_instance = response_object(await client.get(status_url))["instance_id"]
-            # HTTP startup precedes background Code storage initialization.
-            bootstrap_url = f"http://127.0.0.1:{port}/admin/api/code/bootstrap"
-            async with asyncio.timeout(30):
-                while True:
-                    response = await client.get(bootstrap_url)
-                    assert response.status_code == 200, response.text
-                    storage = response_object(response)["storage"]
-                    if object_payload(storage)["state"] == "ready":
-                        break
-                    assert object_payload(storage)["state"] == "starting", storage
-                    assert thread.is_alive()
-                    await asyncio.sleep(0.01)
-            events_url = f"http://127.0.0.1:{port}/admin/api/code/events"
-            async with (
-                client.stream("GET", events_url) as first,
-                client.stream("GET", events_url) as second,
-            ):
-                streams = [first.aiter_lines(), second.aiter_lines()]
-                assert first.status_code == second.status_code == 200
-                for lines in streams:
-                    async for line in lines:
-                        if line.startswith("event: feed.ready"):
-                            break
-                if restart:
-                    assert supervisor.request_restart()
-                else:
-                    supervisor.request_stop()
-                for lines in streams:
-                    try:
-                        async for _line in lines:
-                            pass
-                    except httpx.HTTPError as exc:
-                        stream_error = exc
+            if restart:
+                assert supervisor.request_restart()
+            else:
+                supervisor.request_stop()
             if restart:
                 async with asyncio.timeout(5):
                     while (
@@ -123,7 +91,6 @@ async def test_supervisor_drains_admin_event_feed_without_forced_cancellation(
         supervisor.request_stop()
         await asyncio.to_thread(thread.join, 5)
     assert not thread.is_alive()
-    assert stream_error is None, f"Event feed was cut off: {stream_error}"
     assert "timeout graceful shutdown exceeded" not in caplog.text
     assert all(app.runtime.is_closed for app in apps)
     assert len(apps) == (2 if restart else 1)

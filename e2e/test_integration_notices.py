@@ -17,16 +17,13 @@ type Notice = tuple[str, Locator, Locator, ObserveNotice]
 
 @pytest.fixture(
     params=[
-        ("vscode-chat", "openVSCodeChatIntegration", "vscodeChatIntegrationMessage"),
         ("claude-vscode", "openClaudeIntegration", "claudeIntegrationMessage"),
-        ("codex", "openCodexIntegration", "codexIntegrationMessage"),
         ("jetbrains-acp", "openJetBrainsIntegration", "jetBrainsIntegrationMessage"),
         (
             "claude-desktop",
             "openClaudeDesktopIntegration",
             "claudeDesktopIntegrationMessage",
         ),
-        ("dsh-desktop", "openDshDesktopIntegration", "dshDesktopIntegrationMessage"),
     ]
 )
 def notice(page: Page, admin_base_url: str, request: pytest.FixtureRequest) -> Notice:
@@ -85,13 +82,10 @@ def notice(page: Page, admin_base_url: str, request: pytest.FixtureRequest) -> N
 
 
 def test_notices_require_a_live_changed_completion(page: Page, notice: Notice):
-    integration, button, message, observe = notice
+    _, button, message, observe = notice
     expect(message).to_be_hidden()
     observe("starting")
-    if integration == "dsh-desktop":
-        expect(button).to_be_enabled()
-    else:
-        expect(button).to_be_disabled()
+    expect(button).to_be_disabled()
     observe("ready", changed=True)
     expect(message).to_be_visible()
     expect(message).not_to_have_class("message-area error")
@@ -167,19 +161,14 @@ def test_settled_poll_after_mutation_preserves_next_action(page: Page, notice: N
 def test_missed_starting_state_still_reconciles_failure_and_recovery(
     page: Page, notice: Notice
 ):
-    integration, button, message, observe = notice
+    _, button, message, observe = notice
     expect(message).to_be_hidden()
     observe("failed")
     expect(message).to_have_text("Update failed")
     expect(button).to_be_enabled()
-    if integration == "vscode-chat":
-        expect(button).to_have_text("Disconnect")
-        expect(page.locator("#retryVSCodeChatIntegration")).to_be_visible()
     observe("ready", changed=True)
     expect(message).to_be_hidden()
     expect(button).to_be_enabled()
-    if integration == "vscode-chat":
-        expect(page.locator("#retryVSCodeChatIntegration")).to_be_hidden()
     # A repeated settled snapshot must not replay a reload notification.
     observe("ready", changed=True)
     expect(message).to_be_hidden()

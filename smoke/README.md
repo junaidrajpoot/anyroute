@@ -1,15 +1,15 @@
 # Product E2E Smoke Tests
 
 `smoke/` is local-only. It can launch subprocesses, call real providers, touch
-local model servers, and optionally send/delete bot messages. Installer checks
+and local model servers. Installer checks
 also live here as an opt-in suite. Regular CI collects only `tests/` and `e2e/`.
 
 ## Taxonomy
 
-- `smoke/installers/`: installer, uninstaller, and harness lifecycle checks with
+- `smoke/installers/`: installer and uninstaller lifecycle checks with
   isolated files and simulated downloads. These do not install real tools.
 - `smoke/prereq/`: liveness checks that prove the server, routes, auth, CLI
-  scripts, provider pings, local `/models`, and bot permissions are reachable.
+  scripts, provider pings, and local `/models` are reachable.
   These are prerequisites only.
 - `smoke/product/`: end-to-end product scenarios. Feature smoke coverage comes
   from these tests, not from route/header/provider pings.
@@ -90,17 +90,16 @@ and development dependency constraints together when upgrading the test runner.
 
 ## Targets
 
-Default targets do not send real bot messages or load voice backends:
+Default targets:
 
 | Target | Product scenarios | Required environment |
 | --- | --- | --- |
-| `api` | messages, count_tokens full payload, errors, `/stop` | configured provider for streaming and non-streaming messages |
+| `api` | messages, count_tokens full payload, errors | configured provider for streaming and non-streaming messages |
 | `auth` | canonical bearer auth, conflicting legacy headers, invalid/missing auth | none; test sets an isolated token |
-| `cli` | server entrypoint, Claude CLI adaptive thinking, automatic WebSearch, Auto-mode classifier, session cleanup | Claude CLI binary and provider only for real CLI; connected OpenAI account for Auto mode; `FCC_SMOKE_RUN_WEB_TOOLS=1` for WebSearch |
-| `clients` | VS Code and JetBrains protocol payloads; Pi, OpenCode, Aider, Cline, Hermes, DeepSeek Harness, Grok Build, and Muse Code CLI prompts | configured provider; installed Pi/OpenCode/Aider/Cline binaries; Hermes, DSH, Grok, and Muse use a local fake upstream |
+| `cli` | server entrypoint, Claude CLI adaptive thinking, automatic WebSearch, Auto-mode classifier | Claude CLI binary and provider only for real CLI; connected OpenAI account for Auto mode; `FCC_SMOKE_RUN_WEB_TOOLS=1` for WebSearch |
+| `clients` | VS Code and JetBrains Claude Code protocol payloads | configured provider |
 | `config` | env precedence, removed-env migration, proxy/timeouts | none |
-| `extensibility` | provider runtime and platform factory construction | none |
-| `messaging` | fake Discord/Telegram full flow, literal clear scopes, trees, persistence, voice cancel | none |
+| `extensibility` | provider runtime construction | none |
 | `providers` | multi-turn text, adaptive thinking history, tools, disconnect, errors | configured providers, optional `FCC_SMOKE_MODEL_*` |
 | `tools` | forced tool_use and tool_result continuation | tool-capable configured provider |
 | `rate_limit` | disconnect cleanup and follow-up request | configured provider |
@@ -108,16 +107,13 @@ Default targets do not send real bot messages or load voice backends:
 | `llamacpp` | local `/models` plus OpenAI-chat-backed Messages through proxy | running llama-server |
 | `ollama` | local `/v1/models` plus OpenAI-chat-backed Messages through proxy | running Ollama server |
 
-Heavy/side-effectful targets are opt-in:
+Heavy targets are opt-in:
 
 | Target | Product scenarios | Required environment |
 | --- | --- | --- |
 | `nvidia_nim_cli` | Claude Code CLI feature matrix across NIM models | `NVIDIA_NIM_API_KEY`, Claude CLI |
 | `nvidia_nim_vision` | Claude-style image tool result reaches a NIM vision model as pixels | `NVIDIA_NIM_API_KEY`, `FCC_SMOKE_MODEL_NVIDIA_NIM_VISION` |
 | `openrouter_free_cli` | Claude Code CLI feature matrix across OpenRouter free models | `OPENROUTER_API_KEY`, Claude CLI |
-| `telegram` | getMe, send, edit, delete, optional manual inbound | token and chat/user ID |
-| `discord` | channel access, send, edit, delete, optional manual inbound | token and channel ID |
-| `voice` | generated WAV through local Whisper or NVIDIA NIM transcription | `VOICE_NOTE_ENABLED=true`, `FCC_SMOKE_RUN_VOICE=1` |
 
 ## Examples
 
@@ -132,13 +128,6 @@ $env:FCC_LIVE_SMOKE = "1"
 $env:FCC_SMOKE_TARGETS = "ollama"
 $env:OLLAMA_BASE_URL = "http://localhost:11434"
 uv run pytest smoke/prereq smoke/product -n 0 -s --tb=short
-```
-
-```powershell
-$env:FCC_LIVE_SMOKE = "1"
-$env:FCC_SMOKE_TARGETS = "telegram,discord,voice"
-$env:FCC_SMOKE_RUN_VOICE = "1"
-uv run pytest smoke/product -n 0 -s --tb=short
 ```
 
 ```powershell
@@ -165,7 +154,7 @@ uv run pytest smoke/product/test_client_product_live.py -n 0 -s --tb=short -k cl
 
 ```powershell
 $env:FCC_LIVE_SMOKE = "1"
-$env:FCC_SMOKE_TARGETS = "messaging,config,extensibility"
+$env:FCC_SMOKE_TARGETS = "config,extensibility"
 uv run pytest smoke/product -n 0 -s --tb=short
 ```
 
@@ -186,28 +175,6 @@ FCC_SMOKE_TARGETS=nvidia_nim_vision \
 FCC_SMOKE_MODEL_NVIDIA_NIM_VISION=meta/llama-3.2-11b-vision-instruct \
 uv run pytest smoke/product/test_nvidia_nim_vision_product_live.py -n 0 -s --tb=short
 ```
-
-## Codex Code session modes
-
-Run the installed Codex against a local simulated provider, with disposable
-sessions and folders. This checks Ask, Auto-review, Full access, and returning
-to Use config without spending provider credits. It also checks a sub-agent's
-review completing after the parent reply and a subsequent message:
-
-```powershell
-$env:FCC_LIVE_SMOKE = "1"
-$env:FCC_SMOKE_TARGETS = "clients"
-uv run pytest smoke/product/test_codex_modes_product_live.py -n 0 -s -k local_e2e
-```
-
-For a real model smoke, set `FCC_SMOKE_CODEX_FREE_MODEL` to an explicitly chosen
-`open_router/<model>` reference and run the same file with
-`-k free_provider_e2e`. The test checks OpenRouter's current prompt and completion
-prices are zero and uses only that route; it never falls back to a paid model.
-The local cases do not need that setting or any provider credentials.
-
-Both runs print the installed Codex version. They require native sandbox support
-for restricted modes and never set up the sandbox or change your Codex config.
 
 ## Environment
 
@@ -237,10 +204,6 @@ for restricted modes and never set up the sandbox or change your Codex config.
 - `FCC_SMOKE_RUN_WEB_TOOLS=1`: enables the combined real-provider automatic
   WebSearch and installed Claude Code WebSearch scenario, including a public
   DuckDuckGo request.
-- `FCC_SMOKE_TELEGRAM_CHAT_ID`: Telegram chat/user ID for send/edit/delete.
-- `FCC_SMOKE_DISCORD_CHANNEL_ID`: Discord channel ID for send/edit/delete.
-- `FCC_SMOKE_INTERACTIVE=1`: enables manual inbound Telegram/Discord checks.
-- `FCC_SMOKE_RUN_VOICE=1`: allows voice transcription backends to load/run.
 
 ## Windows / nested `uv run`
 
@@ -256,7 +219,7 @@ names contain `KEY`, `TOKEN`, `SECRET`, `WEBHOOK`, or `AUTH`.
 
 - `missing_env`: required credentials, binary, provider config, local provider
   server/model, or opt-in flag is absent.
-- `upstream_unavailable`: a real provider or bot API is not reachable.
+- `upstream_unavailable`: a real provider is not reachable.
 - `probe_timeout`: the smoke driver reached the target, but the CLI/probe did
   not complete within the smoke timeout.
 - `product_failure`: the app accepted the scenario but returned the wrong shape,

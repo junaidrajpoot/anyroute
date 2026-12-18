@@ -167,7 +167,7 @@ def test_proxy_auth_token_applies_to_model_catalog_endpoints(app: FastAPI) -> No
     settings = Settings(proxy_auth_enabled=True, proxy_auth_token="models-token")
     app.dependency_overrides[get_settings] = lambda: settings
 
-    for path in ("/v1/models", "/muse-code/models"):
+    for path in ("/v1/models",):
         r = client.get(path)
         assert r.status_code == 401
         assert r.headers["x-request-id"] == r.headers["request-id"]

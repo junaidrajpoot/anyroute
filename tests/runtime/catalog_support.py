@@ -1,12 +1,29 @@
 """Wait for owned work in tests without imposing it on catalog consumers."""
 
 import asyncio
+import json
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import pytest
 
+from free_claude_code.application.model_catalog import read_model_catalog
+from free_claude_code.application.ports import ModelCatalogPort
 from free_claude_code.core.async_rwlock import AsyncReadWriteLock
 from free_claude_code.runtime.provider_manager import ProviderRuntimeManager
+
+
+class FileCatalogPublisher:
+    """Write the published model references to one JSON file."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    def publish(self, runtime: ModelCatalogPort) -> None:
+        refs = [
+            model.provider_model_ref for model in read_model_catalog(runtime).models
+        ]
+        self.path.write_text(json.dumps(refs), encoding="utf-8")
 
 
 async def finish_discovery(manager: ProviderRuntimeManager) -> None:

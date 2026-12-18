@@ -1,18 +1,17 @@
 import asyncio
 import json
 import threading
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
 
 from free_claude_code.application.errors import ApplicationUnavailableError
-from free_claude_code.application.model_catalog import CatalogModel
 from free_claude_code.core.json_types import JsonObject
 from free_claude_code.harnesses import claude_integration as claude
 from free_claude_code.harnesses import claude_onboarding
-from free_claude_code.harnesses import vscode_chat_integration as vscode
+from free_claude_code.harnesses import jetbrains_acp_integration as jetbrains
 from free_claude_code.runtime.application import ApplicationRuntime
 from tests.runtime.catalog_support import finish_discovery
 from tests.runtime.test_integration_startup import runtime as runtime
@@ -31,8 +30,8 @@ async def test_slow_integration_writer_does_not_block_another(
         assert release.wait(5)
         return {"connected": True}
 
-    monkeypatch.setattr(vscode, "configure", held)
-    first = asyncio.create_task(runtime.integrations.connect_vscode_chat())
+    monkeypatch.setattr(jetbrains, "configure", held)
+    first = asyncio.create_task(runtime.integrations.connect_jetbrains_acp())
     try:
         await asyncio.wait_for(entered.wait(), 1)
         result = await asyncio.wait_for(
@@ -50,11 +49,11 @@ async def test_slow_integration_writer_does_not_block_another(
 async def test_queued_integration_writer_does_not_block_another(
     runtime: ApplicationRuntime,
 ) -> None:
-    update = runtime.integrations._vscode_update
+    update = runtime.integrations._jetbrains_update
     first = None
     try:
         async with update.access.read():
-            first = asyncio.create_task(runtime.integrations.disconnect_vscode_chat())
+            first = asyncio.create_task(runtime.integrations.disconnect_jetbrains_acp())
             while not update.access._waiting_writers:
                 await asyncio.sleep(0)
             result = await asyncio.wait_for(
@@ -73,9 +72,7 @@ async def test_queued_integration_writer_does_not_block_another(
     "other",
     [
         "claude_vscode_status",
-        "codex_integration_status",
         "claude_desktop_status",
-        "jetbrains_acp_status",
     ],
 )
 async def test_slow_status_does_not_block_other_integration(
@@ -84,13 +81,13 @@ async def test_slow_status_does_not_block_other_integration(
     entered, release = asyncio.Event(), threading.Event()
     loop = asyncio.get_running_loop()
 
-    def held(path: object) -> JsonObject:
+    def held(*_args: object) -> JsonObject:
         loop.call_soon_threadsafe(entered.set)
         assert release.wait(5)
         return {"connected": False, "paths": {}}
 
-    monkeypatch.setattr(vscode, "status", held)
-    task = asyncio.create_task(runtime.integrations.vscode_chat_status())
+    monkeypatch.setattr(jetbrains, "configure", held)
+    task = asyncio.create_task(runtime.integrations.jetbrains_acp_status())
     try:
         await asyncio.wait_for(entered.wait(), 5)
         status: Callable[[], Awaitable[JsonObject]] = getattr(
@@ -115,44 +112,34 @@ async def test_cancelled_reader_drains_before_writer_enters(
         threading.Event(),
     )
     loop = asyncio.get_running_loop()
-    status, configure = vscode.status, vscode.configure
 
-    def held(path: Path):
-        if not entered.is_set():
-            loop.call_soon_threadsafe(entered.set)
-            assert release.wait(5)
-        return status(path)
-
-    def record_write(
-        path: Path,
-        proxy_root_url: str,
-        auth_token: str,
-        models: Sequence[CatalogModel],
-        *,
-        only_existing: bool = False,
-    ):
+    def configure(
+        path: Path, proxy_root_url: str, auth_token: str, connected: bool | None
+    ) -> JsonObject:
+        if connected is None:
+            if not entered.is_set():
+                loop.call_soon_threadsafe(entered.set)
+                assert release.wait(5)
+            return {"connected": False, "paths": {}}
         loop.call_soon_threadsafe(writer_entered.set)
-        return configure(
-            path, proxy_root_url, auth_token, models, only_existing=only_existing
-        )
+        return {"connected": connected, "paths": {}}
 
-    monkeypatch.setattr(vscode, "status", held)
-    monkeypatch.setattr(vscode, "configure", record_write)
-    reader = asyncio.create_task(runtime.integrations.vscode_chat_status())
+    monkeypatch.setattr(jetbrains, "configure", configure)
+    reader = asyncio.create_task(runtime.integrations.jetbrains_acp_status())
     writer = None
     try:
         await asyncio.wait_for(entered.wait(), 5)
         reader.cancel()
         await asyncio.sleep(0)
         reader.cancel()
-        writer = asyncio.create_task(runtime.integrations.connect_vscode_chat())
+        writer = asyncio.create_task(runtime.integrations.connect_jetbrains_acp())
         await finish_discovery(runtime.provider_manager)
         await asyncio.sleep(0)
         assert not reader.done()
         assert not writer_entered.is_set()
-        assert (await asyncio.wait_for(runtime.integrations.jetbrains_acp_status(), 1))[
-            "connected"
-        ] is False
+        assert (
+            await asyncio.wait_for(runtime.integrations.claude_desktop_status(), 1)
+        )["connected"] is False
         release.set()
         with pytest.raises(asyncio.CancelledError):
             await asyncio.wait_for(reader, 5)
@@ -344,13 +331,13 @@ async def test_availability_is_rechecked_after_status_worker(
     entered, release = asyncio.Event(), threading.Event()
     loop = asyncio.get_running_loop()
 
-    def held(path: object) -> JsonObject:
+    def held(*_args: object) -> JsonObject:
         loop.call_soon_threadsafe(entered.set)
         assert release.wait(5)
         return {"connected": False, "paths": {}}
 
-    monkeypatch.setattr(vscode, "status", held)
-    task = asyncio.create_task(runtime.integrations.vscode_chat_status())
+    monkeypatch.setattr(jetbrains, "configure", held)
+    task = asyncio.create_task(runtime.integrations.jetbrains_acp_status())
     try:
         await asyncio.wait_for(entered.wait(), 5)
         if change == "shutdown":
@@ -407,7 +394,7 @@ async def test_same_integration_status_readers_overlap(
     count = 0
     count_lock = threading.Lock()
 
-    def held(path: object) -> JsonObject:
+    def held(*_args: object) -> JsonObject:
         nonlocal count
         with count_lock:
             count += 1
@@ -416,9 +403,10 @@ async def test_same_integration_status_readers_overlap(
         assert release.wait(5)
         return {"connected": False, "paths": {}}
 
-    monkeypatch.setattr(vscode, "status", held)
+    monkeypatch.setattr(jetbrains, "configure", held)
     tasks = [
-        asyncio.create_task(runtime.integrations.vscode_chat_status()) for _ in range(2)
+        asyncio.create_task(runtime.integrations.jetbrains_acp_status())
+        for _ in range(2)
     ]
     try:
         await asyncio.wait_for(both_entered.wait(), 1)

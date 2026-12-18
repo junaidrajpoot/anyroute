@@ -170,23 +170,13 @@ def test_installer_entry_freezes_release_and_preserves_invocation(
 ):
     windows, suffix, run = installer_entry
     if windows:
-        body = 'param([switch] $VoiceLocal, [string] $TorchBackend, [switch] $RtkHeadroom)\n$answer = Read-Host\nWrite-Output "installed:$env:FCC_INSTALL_VERSION|$VoiceLocal|$TorchBackend|$RtkHeadroom|$answer"\n'
-        args = [
-            "-VoiceLocal",
-            "-TorchBackend",
-            "custom backend 'quoted'",
-            "-RtkHeadroom",
-        ]
-        expected = "installed:2.0.0|True|custom backend 'quoted'|True|yes"
+        body = 'param([switch] $RtkHeadroom, [switch] $Update)\n$answer = Read-Host\nWrite-Output "installed:$env:FCC_INSTALL_VERSION|$RtkHeadroom|$Update|$answer"\n'
+        args = ["-RtkHeadroom", "-Update"]
+        expected = "installed:2.0.0|True|True|yes"
     else:
-        body = 'read -r answer\nprintf "installed:%s|%s|%s|%s|%s|%s\\n" "$FCC_INSTALL_VERSION" "$1" "$2" "$3" "$4" "$answer"\n'
-        args = [
-            "--voice-local",
-            "--torch-backend",
-            "custom backend 'quoted'",
-            "--rtk-headroom",
-        ]
-        expected = "installed:2.0.0|--voice-local|--torch-backend|custom backend 'quoted'|--rtk-headroom|yes"
+        body = 'read -r answer\nprintf "installed:%s|%s|%s|%s\\n" "$FCC_INSTALL_VERSION" "$1" "$2" "$answer"\n'
+        args = ["--rtk-headroom", "--update"]
+        expected = "installed:2.0.0|--rtk-headroom|--update|yes"
     body += f"exit {exit_code}\n"
     with release_server(body) as (url, requests):
         result = run(url, *args, version="2.0.0" if explicit else "")
@@ -305,20 +295,18 @@ def test_invalid_handoff_is_rejected_before_download(
 def test_existing_backend_binding_is_preserved(installer_entry: InstallerEntry):
     windows, _, run = installer_entry
     if windows:
-        body = """param([switch] $VoiceLocal, [string] $TorchBackend, [switch] $RtkHeadroom)
-Write-Output "bound:$($PSBoundParameters.ContainsKey('RtkHeadroom'))|$RtkHeadroom|[$TorchBackend]"
+        body = """param([switch] $RtkHeadroom)
+Write-Output "bound:$($PSBoundParameters.ContainsKey('RtkHeadroom'))|$RtkHeadroom"
 """
-        args = ["-VoiceLocal", "-TorchBackend", " ", "-RtkHeadroom:$false"]
-        expected = "bound:True|False|[ ]"
+        args = ["-RtkHeadroom:$false"]
+        expected = "bound:True|False"
     else:
-        body = 'printf "bound:%s|%s\\n" "$1" "$2"'
-        args = ["--voice-local", "--torch-backend=custom backend"]
-        expected = "bound:--voice-local|--torch-backend=custom backend"
+        body = 'printf "bound:%s|%s\\n" "$#" "$1"'
+        args = ["--rtk-headroom"]
+        expected = "bound:1|--rtk-headroom"
     with release_server(body) as (url, _):
         result = (
-            run(url, invocation="-VoiceLocal -TorchBackend ' ' -RtkHeadroom:$false")
-            if windows
-            else run(url, *args)
+            run(url, invocation="-RtkHeadroom:$false") if windows else run(url, *args)
         )
     assert result.returncode == 0, result.stdout + result.stderr
     assert expected in result.stdout

@@ -103,7 +103,6 @@ async def test_other_scopes_delegate_with_original_callables(
     [
         "/v1/messages",
         "/v1/responses",
-        "/admin/api/code/folder-picker",
     ],
 )
 async def test_request_body_frames_are_relayed_once_in_order(path: str) -> None:
@@ -231,9 +230,7 @@ async def _run_disconnect_scenario(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "path", ["/v1/messages", "/v1/responses", "/admin/api/code/folder-picker"]
-)
+@pytest.mark.parametrize("path", ["/v1/messages", "/v1/responses"])
 async def test_disconnect_before_response_start_cancels_application(path: str) -> None:
     app_started = asyncio.Event()
     app_closed = asyncio.Event()

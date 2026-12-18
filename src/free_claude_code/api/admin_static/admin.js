@@ -42,25 +42,11 @@ const VIEW_GROUPS = [
     containerId: "modelConfigSections",
   },
   {
-    id: "messaging",
-    label: "Messaging",
-    title: "Messaging",
-    sections: ["messaging", "voice"],
-    containerId: "messagingSections",
-  },
-  {
     id: "integrations",
     label: "Integrations",
     title: "Integrations",
     sections: [],
     containerId: "view-integrations",
-  },
-  {
-    id: "code",
-    label: "Code sessions",
-    title: "Code sessions",
-    sections: [],
-    containerId: "codeRoot",
   },
 ];
 
@@ -121,16 +107,6 @@ function startupButton(button, loading) {
 
 function renderStartup() {
   const startup = state.startup?.startup;
-  const message = byId("startupMessage");
-  if (message) {
-    const messaging = startup?.messaging;
-    const visible = state.activeView === "messaging" && (["starting", "failed"].includes(messaging?.state) || Boolean(messaging?.warning));
-    message.hidden = !visible;
-    message.classList.toggle("startup-spinner", visible && messaging.state === "starting");
-    message.classList.toggle("error", messaging?.state === "failed");
-    message.textContent = messaging?.state === "failed" ? messaging.message || "Messaging could not start." : messaging?.warning || "";
-    message.setAttribute("aria-label", messaging?.state === "starting" ? "Messaging is starting" : "Messaging status");
-  }
   if (!startup) return;
   document.querySelectorAll("[data-startup-provider]").forEach((button) => {
     startupButton(button, startup.providers?.[button.dataset.startupProvider] === "starting");
@@ -142,11 +118,8 @@ function renderStartup() {
     renderProviderCheckResult(provider.provider_id);
   });
   renderClaudeIntegration();
-  renderVSCodeChatIntegration();
   renderJetBrainsIntegration();
-  renderCodexIntegration();
   renderClaudeDesktopIntegration();
-  renderDshDesktopIntegration();
 }
 
 async function refreshStartup() {
@@ -177,9 +150,7 @@ async function refreshStartup() {
     const changed = !previous || previous.instance_id !== result.instance_id ||
       JSON.stringify(previous.startup) !== JSON.stringify(current);
     if (changed) void hydrateModelOptions();
-    if (changed) void window.CodeSessions?.refresh(result);
-    pending = current.catalog === "starting" || current.catalog_file === "starting" ||
-      current.code?.state === "starting" || current.messaging?.state === "starting" ||
+    pending = current.catalog === "starting" ||
       Object.values(current.integrations || {}).some((update) => update.state === "starting") ||
       Object.values(current.providers || {}).includes("starting");
   } catch (error) {
@@ -220,7 +191,6 @@ async function load({ providersOnly = false } = {}) {
   config.provider_status.push(...config.custom_providers.map((provider) => ({ ...provider, kind: "custom", status: "configured", settings_keys: [], missing_configuration_keys: [] })));
   state.config = config;
   state.configRefreshRequired = false;
-  window.CodeSessions.setProviderNames(config.custom_providers);
   state.startup = null;
   state.fields = new Map(config.fields.map((field) => [field.key, field]));
   if (!providersOnly) renderNav();
@@ -233,8 +203,6 @@ async function load({ providersOnly = false } = {}) {
   void refreshStartup();
   void refreshConnectedAccounts();
   void hydrateModelOptions();
-  if (providersOnly) void window.CodeSessions.refresh();
-  else window.CodeSessions.initialize(api);
   if (state.config !== config) return;
   updateDirtyState();
   showMessage("");
@@ -266,13 +234,8 @@ function setActiveView(viewId, { scroll = false } = {}) {
   state.activeView = activeView.id;
   byId("pageTitle").textContent = activeView.title;
   renderStartup();
-  if (activeView.id === "code") void window.CodeSessions.refresh();
   void refreshStartup();
-  const sessionActive = activeView.id === "code";
-  document.querySelector(".app-shell").classList.toggle("session-active", sessionActive);
-  document.querySelector(".main").classList.toggle("session-main", sessionActive);
-  document.querySelector(".topbar").hidden = sessionActive;
-  document.querySelector(".action-bar").hidden = sessionActive || activeView.id === "integrations";
+  document.querySelector(".action-bar").hidden = activeView.id === "integrations";
 
   document.querySelectorAll(".nav-link").forEach((link) => {
     const selected = link.dataset.view === activeView.id;
@@ -293,16 +256,11 @@ function setActiveView(viewId, { scroll = false } = {}) {
   if (scroll) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
-  if (activeView.id === "code") window.CodeSessions.activate(window.location.pathname);
-  else window.CodeSessions.deactivate();
   if (activeView.id === "integrations") {
     refreshClaudeIntegration();
     refreshClaudeOnboarding();
-    refreshVSCodeChatIntegration();
     refreshJetBrainsIntegration();
-    refreshCodexIntegration();
     refreshClaudeDesktopIntegration();
-    refreshDshDesktopIntegration();
   }
 }
 
@@ -1457,7 +1415,7 @@ function showCredentialErrors(checks, rowErrors = []) {
 
 function setApplying(applying) {
   state.applying = applying;
-  VIEW_GROUPS.filter((view) => view.id !== "code").forEach((view) => {
+  VIEW_GROUPS.forEach((view) => {
     byId(`view-${view.id}`).inert = applying || !!state.restart;
   });
   if (applying) state.modelComboboxes.forEach((combobox) => combobox.close());
@@ -1762,7 +1720,6 @@ async function loadModelOptions(refresh = false) {
     method: refresh ? "POST" : "GET",
   });
   if (request === state.modelOptionsRequest && config === state.config) { state.modelLabels = new Map(Object.entries(result.model_labels || {})); setModelOptions(result.models); }
-  if (refresh && window.CodeSessions) void window.CodeSessions.refresh();
   return result;
 }
 
@@ -1990,12 +1947,9 @@ function finishIntegrationCheck(integration, request, render) {
 function refreshIntegrationUpdates(previous, current) {
   if (state.activeView !== "integrations") return;
   for (const [id, integration, refresh, messageId, message] of [
-    ["vscode-chat", vscodeChatIntegration, refreshVSCodeChatIntegration, "vscodeChatIntegrationMessage", "Models updated in VS Code."],
     ["claude-vscode", claudeIntegration, refreshClaudeIntegration, "claudeIntegrationMessage", "Settings updated. Reload VS Code."],
     ["jetbrains-acp", jetBrainsIntegration, refreshJetBrainsIntegration, "jetBrainsIntegrationMessage", "Settings updated. Reopen JetBrains and start a new chat."],
-    ["codex", codexIntegration, refreshCodexIntegration, "codexIntegrationMessage", "Settings updated. Restart Codex."],
     ["claude-desktop", claudeDesktopIntegration, refreshClaudeDesktopIntegration, "claudeDesktopIntegrationMessage", "Settings updated. Reopen Claude Desktop."],
-    ["dsh-desktop", dshDesktopIntegration, refreshDshDesktopIntegration, "dshDesktopIntegrationMessage", "DSH Desktop configuration updated."],
   ]) {
     const phase = current?.[id]?.state;
     // Successful actions clear update metadata, not the last observed state.
@@ -2103,207 +2057,6 @@ claudeIntegrationDialog.addEventListener("click", (event) => {
   const bounds = claudeIntegrationDialog.getBoundingClientRect();
   if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) {
     claudeIntegrationDialog.close();
-  }
-});
-
-const vscodeChatIntegrationDialog = byId("vscodeChatIntegrationDialog");
-const vscodeChatIntegration = { connected: null, busy: false, paths: null, update: null };
-const vscodeChatIntegrationPath = "/admin/api/integrations/vscode-chat";
-
-function renderVSCodeChatIntegration() {
-  const { connected, paths } = vscodeChatIntegration;
-  const busy = vscodeChatIntegration.busy || integrationUpdating(vscodeChatIntegration, "vscode-chat");
-  byId("retryVSCodeChatIntegration").hidden = connected === null || vscodeChatIntegration.update?.state !== "failed";
-  byId("retryVSCodeChatIntegration").disabled = busy;
-  const action = connected ? "Disconnect" : "Connect";
-  byId("openVSCodeChatIntegration").textContent = busy ? "Loading…" : connected === null ? "Retry" : action;
-  byId("openVSCodeChatIntegration").disabled = busy;
-  byId("openVSCodeChatIntegration").setAttribute("aria-busy", String(busy));
-  byId("confirmVSCodeChatIntegration").textContent = busy ? "Saving…" : action;
-  byId("confirmVSCodeChatIntegration").disabled = busy || connected === null;
-  byId("openVSCodeChatIntegration").className = connected && !busy ? "danger-button" : "primary-button";
-  byId("confirmVSCodeChatIntegration").className = connected ? "danger-button" : "primary-button";
-  byId("vscodeChatIntegrationDescription").textContent = connected
-    ? "Remove FCC's model group from VS Code Chat."
-    : "Add FCC models to VS Code Chat. Your selected models stay unchanged.";
-  const files = byId("vscodeChatIntegrationFiles");
-  files.replaceChildren();
-  if (paths) {
-    const targets = [paths.vscode_models];
-    targets.forEach((path) => {
-      const item = document.createElement("li");
-      const code = document.createElement("code");
-      code.textContent = path;
-      item.appendChild(code);
-      files.appendChild(item);
-    });
-  }
-}
-
-async function refreshVSCodeChatIntegration(retry = false, { background = false } = {}) {
-  if (!background) integrationMessage("vscodeChatIntegrationMessage", "");
-  const request = beginIntegrationCheck(vscodeChatIntegration);
-  if (!request) return;
-  renderVSCodeChatIntegration();
-  try {
-    if (retry) await api(`${vscodeChatIntegrationPath}/refresh`, { method: "POST" });
-    const result = await api(vscodeChatIntegrationPath);
-    if (!currentIntegrationCheck(vscodeChatIntegration, request)) return;
-    vscodeChatIntegration.connected = result.connected;
-    vscodeChatIntegration.paths = result.paths;
-    vscodeChatIntegration.update = result.update;
-    if (result.update?.state === "failed") integrationMessage("vscodeChatIntegrationMessage", result.update.message, true);
-    else if (byId("vscodeChatIntegrationMessage").classList.contains("error")) integrationMessage("vscodeChatIntegrationMessage", "");
-  } catch (error) {
-    if (!currentIntegrationCheck(vscodeChatIntegration, request)) return;
-    vscodeChatIntegration.connected = null;
-    vscodeChatIntegration.update = null;
-    integrationMessage("vscodeChatIntegrationMessage", error.message, true);
-  } finally {
-    finishIntegrationCheck(vscodeChatIntegration, request, renderVSCodeChatIntegration);
-  }
-}
-
-byId("openVSCodeChatIntegration").addEventListener("click", () => {
-  if (vscodeChatIntegration.connected === null) {
-    refreshVSCodeChatIntegration(true);
-    return;
-  }
-  integrationMessage("vscodeChatIntegrationDialogMessage", "");
-  vscodeChatIntegrationDialog.showModal();
-});
-byId("retryVSCodeChatIntegration").addEventListener("click", () => refreshVSCodeChatIntegration(true));
-byId("confirmVSCodeChatIntegration").addEventListener("click", async () => {
-  if (byId("confirmVSCodeChatIntegration").disabled) return;
-  const disconnect = vscodeChatIntegration.connected;
-  vscodeChatIntegration.busy = true;
-  renderVSCodeChatIntegration();
-  integrationMessage("vscodeChatIntegrationDialogMessage", "");
-  integrationMessage("vscodeChatIntegrationMessage", "");
-  try {
-    const result = await api(`${vscodeChatIntegrationPath}/${disconnect ? "disconnect" : "connect"}`, { method: "POST" });
-    vscodeChatIntegration.connected = result.connected;
-    vscodeChatIntegration.update = null;
-    vscodeChatIntegrationDialog.close();
-    integrationMessage("vscodeChatIntegrationMessage", disconnect
-      ? "Settings removed. Reload VS Code to disconnect."
-      : "Models saved. Select an FCC model in VS Code Chat. Reload VS Code if needed.");
-  } catch (error) {
-    integrationMessage("vscodeChatIntegrationDialogMessage", error.message, true);
-    integrationMessage("vscodeChatIntegrationMessage", error.message, true);
-  } finally {
-    vscodeChatIntegration.busy = false;
-    renderVSCodeChatIntegration();
-  }
-});
-byId("closeVSCodeChatIntegration").addEventListener("click", () => vscodeChatIntegrationDialog.close());
-vscodeChatIntegrationDialog.addEventListener("click", (event) => {
-  if (event.target !== vscodeChatIntegrationDialog) return;
-  const bounds = vscodeChatIntegrationDialog.getBoundingClientRect();
-  if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) {
-    vscodeChatIntegrationDialog.close();
-  }
-});
-
-const codexIntegrationDialog = byId("codexIntegrationDialog");
-const codexIntegration = { connected: null, busy: false, paths: null, update: null };
-const codexIntegrationPath = "/admin/api/integrations/codex";
-
-function renderCodexIntegration() {
-  const { connected, paths } = codexIntegration;
-  const initializing = connected === false && state.startup?.startup?.catalog_file === "starting";
-  const unavailable = connected === false && state.startup?.startup?.catalog_file === "failed";
-  const busy = codexIntegration.busy || initializing || integrationUpdating(codexIntegration, "codex");
-  const catalogError = "Could not prepare the Codex model catalog. Refresh models to retry.";
-  if (unavailable) integrationMessage("codexIntegrationMessage", catalogError, true);
-  else if (byId("codexIntegrationMessage").textContent === catalogError) integrationMessage("codexIntegrationMessage", "");
-  const action = connected ? "Disconnect" : "Connect";
-  byId("openCodexIntegration").textContent = busy ? "Loading…" : connected === null ? "Retry" : action;
-  byId("openCodexIntegration").disabled = busy;
-  byId("openCodexIntegration").setAttribute("aria-busy", String(busy));
-  byId("confirmCodexIntegration").textContent = busy ? "Saving…" : action;
-  byId("confirmCodexIntegration").disabled = busy || connected === null || unavailable;
-  byId("openCodexIntegration").className = connected && !busy ? "danger-button" : "primary-button";
-  byId("confirmCodexIntegration").className = connected ? "danger-button" : "primary-button";
-  byId("codexIntegrationDescription").textContent = connected
-    ? "Remove FCC's Codex configuration. Other settings stay unchanged."
-    : "Configure Codex to use FCC. Your selected model stays unchanged.";
-  const files = byId("codexIntegrationFiles");
-  files.replaceChildren();
-  if (paths) {
-    const targets = [paths.codex_config];
-    targets.forEach((path) => {
-      const item = document.createElement("li");
-      const code = document.createElement("code");
-      code.textContent = path;
-      item.appendChild(code);
-      files.appendChild(item);
-    });
-  }
-}
-
-async function refreshCodexIntegration(retry = false, { background = false } = {}) {
-  if (!background) integrationMessage("codexIntegrationMessage", "");
-  const request = beginIntegrationCheck(codexIntegration);
-  if (!request) return;
-  renderCodexIntegration();
-  try {
-    if (retry) await api(`${codexIntegrationPath}/refresh`, { method: "POST" });
-    const result = await api(codexIntegrationPath);
-    if (!currentIntegrationCheck(codexIntegration, request)) return;
-    codexIntegration.connected = result.connected;
-    codexIntegration.paths = result.paths;
-    codexIntegration.update = result.update;
-    if (result.update?.state === "failed") integrationMessage("codexIntegrationMessage", result.update.message, true);
-    else if (byId("codexIntegrationMessage").classList.contains("error")) integrationMessage("codexIntegrationMessage", "");
-  } catch (error) {
-    if (!currentIntegrationCheck(codexIntegration, request)) return;
-    codexIntegration.connected = null;
-    codexIntegration.update = null;
-    integrationMessage("codexIntegrationMessage", error.message, true);
-  } finally {
-    finishIntegrationCheck(codexIntegration, request, renderCodexIntegration);
-  }
-}
-
-byId("openCodexIntegration").addEventListener("click", () => {
-  if (codexIntegration.connected === null) {
-    refreshCodexIntegration(codexIntegration.update?.state === "failed");
-    return;
-  }
-  integrationMessage("codexIntegrationDialogMessage", "");
-  codexIntegrationDialog.showModal();
-});
-byId("confirmCodexIntegration").addEventListener("click", async () => {
-  if (byId("confirmCodexIntegration").disabled) return;
-  const disconnect = codexIntegration.connected;
-  codexIntegration.busy = true;
-  renderCodexIntegration();
-  integrationMessage("codexIntegrationDialogMessage", "");
-  integrationMessage("codexIntegrationMessage", "");
-  try {
-    const result = await api(`${codexIntegrationPath}/${disconnect ? "disconnect" : "connect"}`, { method: "POST" });
-    codexIntegration.connected = result.connected;
-    codexIntegration.paths = result.paths;
-    codexIntegration.update = null;
-    codexIntegrationDialog.close();
-    integrationMessage("codexIntegrationMessage", disconnect
-      ? "Settings removed. Restart Codex to disconnect."
-      : "Settings saved. Restart Codex and select an FCC model.");
-  } catch (error) {
-    integrationMessage("codexIntegrationDialogMessage", error.message, true);
-    integrationMessage("codexIntegrationMessage", error.message, true);
-  } finally {
-    codexIntegration.busy = false;
-    renderCodexIntegration();
-  }
-});
-byId("closeCodexIntegration").addEventListener("click", () => codexIntegrationDialog.close());
-codexIntegrationDialog.addEventListener("click", (event) => {
-  if (event.target !== codexIntegrationDialog) return;
-  const bounds = codexIntegrationDialog.getBoundingClientRect();
-  if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) {
-    codexIntegrationDialog.close();
   }
 });
 
@@ -2514,123 +2267,6 @@ claudeDesktopIntegrationDialog.addEventListener("click", (event) => {
   const bounds = claudeDesktopIntegrationDialog.getBoundingClientRect();
   if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) {
     claudeDesktopIntegrationDialog.close();
-  }
-});
-
-const dshDesktopIntegrationDialog = byId("dshDesktopIntegrationDialog");
-const dshDesktopIntegration = { connected: null, actionRevision: 0, busy: false, paths: null, update: null };
-const dshDesktopIntegrationPath = "/admin/api/integrations/dsh-desktop";
-
-function applyDshDesktopStatus(result) {
-  dshDesktopIntegration.connected = result.connected;
-  dshDesktopIntegration.paths = result.paths ?? dshDesktopIntegration.paths;
-  dshDesktopIntegration.update = result.update ?? null;
-}
-
-function renderDshDesktopIntegration() {
-  const { connected, paths } = dshDesktopIntegration;
-  const updating = integrationUpdating(dshDesktopIntegration, "dsh-desktop");
-  const busy = dshDesktopIntegration.busy || (updating && !connected);
-  byId("retryDshDesktopIntegration").hidden = dshDesktopIntegration.update?.state !== "failed";
-  byId("retryDshDesktopIntegration").disabled = busy || updating;
-  const action = connected === null ? "Retry" : connected ? "Disconnect" : "Connect";
-  byId("openDshDesktopIntegration").textContent = busy ? "Loading…" : action;
-  byId("openDshDesktopIntegration").disabled = busy;
-  byId("openDshDesktopIntegration").setAttribute("aria-busy", String(busy));
-  byId("confirmDshDesktopIntegration").textContent = busy ? "Saving…" : action;
-  byId("confirmDshDesktopIntegration").disabled = busy || connected === null;
-  byId("openDshDesktopIntegration").className = connected && !busy ? "danger-button" : "primary-button";
-  byId("confirmDshDesktopIntegration").className = connected ? "danger-button" : "primary-button";
-  byId("dshDesktopIntegrationDescription").textContent = connected
-    ? "Remove FCC's Desktop connection. Existing FCC sessions need another model selected to continue."
-    : "Install and open DSH Desktop once, then connect FCC as the default for new sessions.";
-  const files = byId("dshDesktopIntegrationFiles");
-  files.replaceChildren();
-  if (paths) {
-    const targets = Object.values(paths);
-    targets.forEach((path) => {
-      const item = document.createElement("li");
-      const code = document.createElement("code");
-      code.textContent = path;
-      item.appendChild(code);
-      files.appendChild(item);
-    });
-  }
-}
-
-async function refreshDshDesktopIntegration(retry = false, { background = false } = {}) {
-  if (!background) integrationMessage("dshDesktopIntegrationMessage", "");
-  const request = beginIntegrationCheck(dshDesktopIntegration);
-  if (!request) return;
-  renderDshDesktopIntegration();
-  try {
-    if (retry) await api(`${dshDesktopIntegrationPath}/refresh`, { method: "POST" });
-    const result = await api(dshDesktopIntegrationPath);
-    if (!currentIntegrationCheck(dshDesktopIntegration, request)) return;
-    applyDshDesktopStatus(result);
-    if (result.update?.state === "failed") integrationMessage("dshDesktopIntegrationMessage", result.update.message, true);
-    else if (byId("dshDesktopIntegrationMessage").classList.contains("error")) integrationMessage("dshDesktopIntegrationMessage", "");
-  } catch (error) {
-    if (!currentIntegrationCheck(dshDesktopIntegration, request)) return;
-    integrationMessage("dshDesktopIntegrationMessage", error.message, true);
-  } finally {
-    finishIntegrationCheck(dshDesktopIntegration, request, renderDshDesktopIntegration);
-  }
-}
-
-byId("openDshDesktopIntegration").addEventListener("click", () => {
-  if (dshDesktopIntegration.connected === null) {
-    refreshDshDesktopIntegration(dshDesktopIntegration.update?.state === "failed");
-    return;
-  }
-  integrationMessage("dshDesktopIntegrationDialogMessage", "");
-  dshDesktopIntegrationDialog.showModal();
-});
-byId("confirmDshDesktopIntegration").addEventListener("click", async () => {
-  if (byId("confirmDshDesktopIntegration").disabled) return;
-  const disconnect = dshDesktopIntegration.connected === true;
-  const config = state.config;
-  const actionRevision = ++dshDesktopIntegration.actionRevision;
-  const current = () => config === state.config && actionRevision === dshDesktopIntegration.actionRevision;
-  dshDesktopIntegration.checkRequest = null;
-  dshDesktopIntegration.busy = true;
-  renderDshDesktopIntegration();
-  integrationMessage("dshDesktopIntegrationDialogMessage", "");
-  integrationMessage("dshDesktopIntegrationMessage", "");
-  try {
-    const result = await api(`${dshDesktopIntegrationPath}/${disconnect ? "disconnect" : "connect"}`, { method: "POST" });
-    if (!current()) return;
-    applyDshDesktopStatus(result);
-    dshDesktopIntegrationDialog.close();
-    integrationMessage("dshDesktopIntegrationMessage", result.connected
-      ? "Connected. New DSH sessions use FCC. Reopen DSH if it does not reload the changes."
-      : "DSH Desktop is disconnected. Select another model in existing DSH sessions.");
-  } catch (error) {
-    if (!current()) return;
-    try {
-      const result = await api(dshDesktopIntegrationPath);
-      if (!current()) return;
-      applyDshDesktopStatus(result);
-    } catch {
-      // Keep the last known status if the follow-up read also fails.
-    }
-    if (!current()) return;
-    integrationMessage("dshDesktopIntegrationDialogMessage", error.message, true);
-    integrationMessage("dshDesktopIntegrationMessage", error.message, true);
-  } finally {
-    if (actionRevision !== dshDesktopIntegration.actionRevision) return;
-    dshDesktopIntegration.busy = false;
-    renderDshDesktopIntegration();
-    if (config !== state.config) void refreshDshDesktopIntegration();
-  }
-});
-byId("retryDshDesktopIntegration").addEventListener("click", () => refreshDshDesktopIntegration(true));
-byId("closeDshDesktopIntegration").addEventListener("click", () => dshDesktopIntegrationDialog.close());
-dshDesktopIntegrationDialog.addEventListener("click", (event) => {
-  if (event.target !== dshDesktopIntegrationDialog) return;
-  const bounds = dshDesktopIntegrationDialog.getBoundingClientRect();
-  if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) {
-    dshDesktopIntegrationDialog.close();
   }
 });
 

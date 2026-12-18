@@ -14,25 +14,18 @@ from free_claude_code.harnesses import (
 from free_claude_code.harnesses import (
     jetbrains_acp_integration as jetbrains,
 )
-from free_claude_code.harnesses import (
-    vscode_chat_integration as vscode,
-)
 from tests.fixture_parameters import fixture_parameter
 
 
-@pytest.fixture(params=["claude", "vscode", "desktop", "jetbrains"])
+@pytest.fixture(params=["claude", "desktop", "jetbrains"])
 def native_reader(request: pytest.FixtureRequest):
-    def callback(path: Path):
-        return vscode._read(path)[0]
-
     readers = {
         "claude": claude._read_object,
-        "vscode": callback,
         "desktop": desktop._read,
         "jetbrains": jetbrains._read,
     }
     harness: str = fixture_parameter(request, str)
-    return readers[harness], harness == "vscode"
+    return readers[harness], False
 
 
 def source_for(source: str, array: bool):

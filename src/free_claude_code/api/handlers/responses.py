@@ -1,4 +1,4 @@
-"""OpenAI Responses API product flow for Codex clients."""
+"""OpenAI Responses API product flow for Responses-compatible clients."""
 
 from collections.abc import Mapping
 

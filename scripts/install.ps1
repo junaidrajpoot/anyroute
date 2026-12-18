@@ -1,6 +1,4 @@
 param(
-    [switch] $VoiceLocal,
-    [string] $TorchBackend = "",
     [switch] $RtkHeadroom,
     [switch] $DryRun,
     [switch] $Update,
@@ -32,17 +30,6 @@ if ($PSVersionTable.PSEdition -ne "Core" -and $env:PSModulePath) {
 $PythonRequest = "<release-python>"
 $MinUvVersion = "<release-uv-minimum>"
 $ClaudeInstallUrl = "https://claude.ai/install.ps1"
-$CodexInstallUrl = "https://chatgpt.com/codex/install.ps1"
-$PiInstallUrl = "https://pi.dev/install.ps1"
-$OpenCodeReleaseBaseUrl = "https://opencode.ai/files/bin"
-$script:OriginalOpenCodeSearchPath = ""
-$HermesInstallUrl = "https://hermes-agent.nousresearch.com/install.ps1"
-$DshMinimumVersion = "0.2.0-rc.2"
-$DshPackage = "@deepseek-ai/dsh@latest"
-$GrokInstallUrl = "https://x.ai/cli/install.ps1"
-$MuseInstallUrl = "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/install-muse.ps1"
-$AgyInstallUrl = "https://antigravity.google/cli/install.ps1"
-$AgyMinimumVersion = "1.5.9"
 $RtkVersion = "0.44.2"
 $HeadroomPackage = "headroom-ai[mcp]==0.40.0"
 $RtkReleaseBaseUrl = "https://github.com/rtk-ai/rtk/releases/download/v$RtkVersion"
@@ -50,18 +37,6 @@ $RtkWindowsAssetName = "rtk-x86_64-pc-windows-msvc.zip"
 $RtkWindowsAssetSha256 = "3a1e114edce9080f8a10663e9c87488363a82f14a5ca8aab2ad416817f89d47c"
 $UvInstallUrl = "https://astral.sh/uv/install.ps1"
 $script:InstallClaudeCode = $true
-$script:InstallCodex = $true
-$script:InstallPi = $true
-$script:InstallOpenCode = $true
-$script:InstallCline = $false
-$script:InstallHermes = $true
-$script:InstallDsh = $true
-$script:InstallGrok = $true
-$script:InstallMuse = $true
-$script:InstallAider = $true
-$script:InstallAgy = $true
-$script:PiAvailable = $false
-$script:MuseAvailable = $false
 $script:EnableRtkHeadroom = $RtkHeadroom.IsPresent
 $FccInstallVersion = [Environment]::GetEnvironmentVariable("FCC_INSTALL_VERSION")
 $FccReleasePattern = '\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z'
@@ -101,11 +76,9 @@ function Show-Usage {
     @"
 Usage: install.ps1 [options]
 
-Installs or updates Relay Code and lets you choose which coding agents to install or verify.
+Installs or updates Relay Code and installs or verifies Claude Code.
 
 Options:
-  -VoiceLocal            Install local Whisper voice transcription support.
-  -TorchBackend VALUE    Use a uv PyTorch backend, such as cu130. Requires local voice.
   -RtkHeadroom           Install and configure RTK + Headroom token optimization.
   -Update                Skip when FCC is already this release or newer.
   -DryRun                Print commands without running them.
@@ -183,8 +156,6 @@ function Get-InstallerRetryCommand {
         $prefix = "`$env:FCC_INSTALL_VERSION = '$FccInstallVersion'; "
         $installerRef = "v$FccInstallVersion"
     }
-    if ($VoiceLocal) { $options += "-VoiceLocal" }
-    if ($TorchBackend) { $options += @("-TorchBackend", $TorchBackend) }
     if ($script:EnableRtkHeadroom) { $options += "-RtkHeadroom" }
     if ($script:InstallerPath -and (Test-Path -LiteralPath $script:InstallerPath -PathType Leaf)) {
         return $prefix + "& " + (Format-Command $script:InstallerPath $options)
@@ -262,98 +233,23 @@ function Read-YesNo {
     }
 }
 
-function Find-InstalledCodingAgent {
-    param([string] $CommandName)
-
-    $originalPath = $env:Path
-    try {
-        if ($CommandName -eq "opencode" -and $script:OriginalOpenCode) {
-            return $script:OriginalOpenCode
-        }
-        if ($CommandName -in @("pi", "cline", "dsh")) {
-            try {
-                Add-NpmBinDirectories
-            }
-            catch {
-                # An optional lookup must not prevent choosing other harnesses.
-            }
-        }
-        $command = Get-ApplicationCommand $CommandName
-        if (-not $command) {
-            if ($CommandName -eq "aider") {
-                if ($env:UV_TOOL_BIN_DIR) {
-                    Add-PathEntry $env:UV_TOOL_BIN_DIR
-                }
-                elseif ($env:XDG_BIN_HOME) {
-                    Add-PathEntry $env:XDG_BIN_HOME
-                }
-                elseif ($env:XDG_DATA_HOME) {
-                    Add-PathEntry (Join-Path $env:XDG_DATA_HOME "..\bin")
-                }
-                elseif ($env:USERPROFILE) {
-                    Add-PathEntry (Join-Path $env:USERPROFILE ".local\bin")
-                }
-                $command = Get-ApplicationCommand $CommandName
-            }
-            elseif ($CommandName -eq "muse") {
-                $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-                if (-not [string]::IsNullOrWhiteSpace($userPath)) {
-                    $env:Path = "$originalPath$([IO.Path]::PathSeparator)$userPath"
-                    $command = Get-ApplicationCommand $CommandName
-                }
-            }
-        }
-        if ($CommandName -eq "pi" -and $command -and (-not $DryRun)) {
-            if (-not (Test-PiApplication $command)) {
-                return $null
-            }
-        }
-        return $command
+function Select-InstallerOptions {
+    if (Get-ApplicationCommand "claude") {
+        Write-Host "Claude Code already installed; will verify."
+        $script:InstallClaudeCode = $true
     }
-    finally {
-        # Environment variables are process-wide, even inside a function.
-        $env:Path = $originalPath
-    }
-}
-
-function Read-CodingAgentSelection {
-    param(
-        [string] $CommandName,
-        [string] $DisplayName,
-        [string] $FccCommand
-    )
-
-    if (Find-InstalledCodingAgent $CommandName) {
-        Write-Host "$DisplayName already installed; will verify."
-        return $true
-    }
-    return Read-YesNo -Prompt "Install $DisplayName for ${FccCommand}?"
-}
-
-function Select-CodingAgents {
-    while ($true) {
-        $script:InstallClaudeCode = Read-CodingAgentSelection claude "Claude Code" fcc-claude
-        $script:InstallCodex = Read-CodingAgentSelection codex Codex fcc-codex
-        $script:InstallPi = Read-CodingAgentSelection pi Pi fcc-pi
-        $script:InstallOpenCode = Read-CodingAgentSelection opencode OpenCode fcc-opencode
-        $script:InstallCline = Read-CodingAgentSelection cline "Cline CLI" fcc-cline
-        $script:InstallHermes = Read-CodingAgentSelection hermes "Hermes Agent" fcc-hermes
-        $script:InstallDsh = Read-CodingAgentSelection dsh "DeepSeek Harness" fcc-dsh
-        $script:InstallGrok = Read-CodingAgentSelection grok "Grok Build" fcc-grok
-        $script:InstallMuse = Read-CodingAgentSelection muse "Muse Code" fcc-muse
-        $script:InstallAider = Read-CodingAgentSelection aider Aider fcc-aider
-        $script:InstallAgy = Read-CodingAgentSelection agy "Antigravity CLI" fcc-agy
-
-        if ($script:InstallClaudeCode -or $script:InstallCodex -or $script:InstallPi -or $script:InstallOpenCode -or $script:InstallCline -or $script:InstallHermes -or $script:InstallDsh -or $script:InstallGrok -or $script:InstallMuse -or $script:InstallAider -or $script:InstallAgy) {
-            break
+    else {
+        $script:InstallClaudeCode = Read-YesNo `
+            -Prompt "Install Claude Code for fcc-claude?" `
+            -DefaultYes $true
+        if (-not $script:InstallClaudeCode) {
+            Write-Host "Skipping Claude Code. Install it later to use fcc-claude; Claude Desktop and IDE extensions can still use Relay Code."
         }
-        Write-Host "Select at least one coding agent."
-        Write-Host ""
     }
 
     if (-not $script:EnableRtkHeadroom) {
         $script:EnableRtkHeadroom = Read-YesNo `
-            -Prompt "Enable RTK + Headroom token optimization?" `
+            -Prompt "Enable RTK + Headroom token optimization for Claude Code?" `
             -DefaultYes $false
     }
 }
@@ -513,47 +409,6 @@ function Prioritize-PathEntry {
 function Add-KnownBinDirectories {
     if (-not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
         Add-PathEntry (Join-Path $env:USERPROFILE ".local\bin")
-        Add-PathEntry (Join-Path $env:USERPROFILE ".opencode\bin")
-    }
-    if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
-        Add-PathEntry (Join-Path $env:LOCALAPPDATA "hermes\hermes-agent\bin")
-        Add-PathEntry (Join-Path $env:LOCALAPPDATA "hermes\bin")
-        Add-PathEntry (Join-Path $env:LOCALAPPDATA "Programs\OpenAI\Codex\bin")
-        Add-PathEntry (Join-Path $env:LOCALAPPDATA "pi-node\current")
-        Add-PathEntry (Join-Path $env:LOCALAPPDATA "Programs\Muse Code\bin")
-        Add-PathEntry (Join-Path $env:LOCALAPPDATA "agy\bin")
-    }
-    if (-not [string]::IsNullOrWhiteSpace($env:HERMES_HOME)) {
-        Add-PathEntry (Join-Path $env:HERMES_HOME "bin")
-    }
-    if (-not [string]::IsNullOrWhiteSpace($env:APPDATA)) {
-        Add-PathEntry (Join-Path $env:APPDATA "npm")
-    }
-    if ($env:GROK_BIN_DIR) {
-        Add-PathEntry $env:GROK_BIN_DIR
-    }
-    elseif (-not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
-        Add-PathEntry (Join-Path $env:USERPROFILE ".grok\bin")
-    }
-}
-
-function Add-NpmBinDirectories {
-    if ($DryRun) {
-        return
-    }
-
-    Add-KnownBinDirectories
-    $npm = Get-ApplicationCommand "npm"
-    if (-not $npm) {
-        return
-    }
-
-    $prefix = (& $npm.Source prefix -g 2>$null | Out-String).Trim()
-    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($prefix)) {
-        $prefix = (& $npm.Source config get prefix 2>$null | Out-String).Trim()
-    }
-    if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($prefix)) {
-        Add-PathEntry $prefix
     }
 }
 
@@ -575,7 +430,6 @@ function Invoke-DownloadedPowerShellInstaller {
     param(
         [string] $Url,
         [string] $Name,
-        [switch] $NonInteractive,
         [switch] $ReportsFailureInLastExitCode,
         [switch] $BypassExecutionPolicy,
         [string[]] $ScriptArguments = @()
@@ -598,31 +452,15 @@ function Invoke-DownloadedPowerShellInstaller {
     }
 
     if ($DryRun) {
-        $prefix = if ($NonInteractive) { "CODEX_NON_INTERACTIVE=1 " } else { "" }
         $policyText = if ($BypassExecutionPolicy) { "-ExecutionPolicy Bypass " } else { "" }
-        Write-Host "+ ${prefix}powershell -NoProfile ${policyText}-Command $(Format-Argument $command)"
+        Write-Host "+ powershell -NoProfile ${policyText}-Command $(Format-Argument $command)"
         return
     }
 
     $powerShellPath = Get-PowerShellExecutable
 
-    $hadNonInteractive = Test-Path Env:CODEX_NON_INTERACTIVE
-    $previousNonInteractive = $env:CODEX_NON_INTERACTIVE
-    try {
-        if ($NonInteractive) {
-            $env:CODEX_NON_INTERACTIVE = "1"
-        }
-        $policyArguments = if ($BypassExecutionPolicy) { @("-ExecutionPolicy", "Bypass") } else { @() }
-        Invoke-NativeCommand -FilePath $powerShellPath -Arguments ($policyArguments + @("-NoProfile", "-Command", $command))
-    }
-    finally {
-        if ($hadNonInteractive) {
-            $env:CODEX_NON_INTERACTIVE = $previousNonInteractive
-        }
-        else {
-            Remove-Item Env:CODEX_NON_INTERACTIVE -ErrorAction SilentlyContinue
-        }
-    }
+    $policyArguments = if ($BypassExecutionPolicy) { @("-ExecutionPolicy", "Bypass") } else { @() }
+    Invoke-NativeCommand -FilePath $powerShellPath -Arguments ($policyArguments + @("-NoProfile", "-Command", $command))
 }
 
 function Confirm-Application {
@@ -639,39 +477,6 @@ function Confirm-Application {
     $command = Get-ApplicationCommand $CommandName
     if (-not $command) {
         throw "$DisplayName was installed, but '$CommandName' is not available on PATH."
-    }
-    Write-Host (Invoke-Utf8NativeCapture -FilePath $command.Source -Arguments @("--version"))
-}
-
-function Test-PiApplication {
-    param($Command)
-
-    try {
-        $helpOutput = (& $Command.Source --help 2>$null | Out-String)
-    }
-    catch {
-        return $false
-    }
-    return (
-        $LASTEXITCODE -eq 0 -and
-        $helpOutput.Contains("--extension") -and
-        $helpOutput.Contains("--models")
-    )
-}
-
-function Confirm-PiApplication {
-    if ($DryRun) {
-        Write-Host "+ pi --help (verify --extension and --models support)"
-        Write-Host "+ pi --version"
-        return
-    }
-
-    $command = Get-ApplicationCommand "pi"
-    if (-not $command) {
-        throw "Pi was installed, but 'pi' is not available on PATH."
-    }
-    if (-not (Test-PiApplication $command)) {
-        throw "The 'pi' command at '$($command.Source)' is not a compatible Pi Coding Agent."
     }
     Write-Host (Invoke-Utf8NativeCapture -FilePath $command.Source -Arguments @("--version"))
 }
@@ -808,7 +613,7 @@ function Ensure-Rtk {
     Confirm-RtkApplication
 }
 
-function Configure-RtkForSelectedAgents {
+function Configure-RtkForClaude {
     if (-not $script:EnableRtkHeadroom) {
         return
     }
@@ -820,14 +625,8 @@ function Configure-RtkForSelectedAgents {
         Ensure-RtkClaudeConfigDirectory
         Invoke-RtkCommand -Arguments @("init", "--global", "--auto-patch")
     }
-    if ($script:InstallCodex) {
-        Invoke-RtkCommand -Arguments @("init", "--global", "--codex")
-    }
-    if ($script:InstallPi -and $script:PiAvailable) {
-        Invoke-RtkCommand -Arguments @("init", "--global", "--agent", "pi")
-    }
-    if ($script:InstallCline) {
-        Write-Host "Optional for each project: cd <project>; `$env:RTK_TELEMETRY_DISABLED='1'; rtk init --agent cline"
+    else {
+        Write-Host "RTK hook setup skipped: Claude Code was not selected."
     }
 }
 
@@ -856,24 +655,16 @@ function Ensure-Headroom {
     Invoke-NativeCommand -FilePath $script:HeadroomPath -Arguments @("mcp", "install", "--help")
 }
 
-function Configure-HeadroomForSelectedAgents {
-    # Headroom 0.40.0's OpenCode registrar uses the pre-v2 schema.
-    Write-Host "Headroom setup supports Claude Code, Codex, and Grok. Other selected agents are skipped."
-    $agents = @()
-    if ($script:InstallClaudeCode) { $agents += "claude" }
-    if ($script:InstallCodex) { $agents += "codex" }
-    if ($script:InstallGrok) { $agents += "grok" }
-    if ($agents.Count -eq 0) {
-        Write-Host "Headroom registration skipped: no supported agents selected."
+function Configure-HeadroomForClaude {
+    if (-not $script:InstallClaudeCode) {
+        Write-Host "Headroom registration skipped: Claude Code was not selected."
         return
     }
     $previousPath = $env:PATH
     try {
         # Upstream resolves the server executable from PATH.
         $env:PATH = (Split-Path -Parent $script:HeadroomPath) + [IO.Path]::PathSeparator + $env:PATH
-        foreach ($agent in $agents) {
-            Invoke-NativeCommand -FilePath $script:HeadroomPath -Arguments @("mcp", "install", "--agent", $agent)
-        }
+        Invoke-NativeCommand -FilePath $script:HeadroomPath -Arguments @("mcp", "install", "--agent", "claude")
     }
     finally {
         $env:PATH = $previousPath
@@ -893,61 +684,13 @@ function Ensure-ClaudeCode {
     Confirm-Application -CommandName "claude" -DisplayName "Claude Code"
 }
 
-function Ensure-Codex {
-    if (Get-ApplicationCommand "codex") {
-        $script:InstallStepOutcome = "Reused"
-        Write-Host "Codex already found on PATH; verifying it."
-    }
-    else {
-        Invoke-DownloadedPowerShellInstaller -Url $CodexInstallUrl -Name "Codex" -NonInteractive
-        Add-KnownBinDirectories
-    }
-
-    Confirm-Application -CommandName "codex" -DisplayName "Codex"
-}
-
-function Ensure-Pi {
-    $script:PiAvailable = $false
-    Add-NpmBinDirectories
-    $existingPi = Get-ApplicationCommand "pi"
-    if ($existingPi -and ($DryRun -or (Test-PiApplication $existingPi))) {
-        $script:InstallStepOutcome = "Reused"
-        Write-Host "Pi already found on PATH; verifying it."
-    }
-    else {
-        if ($existingPi) {
-            Write-Host "The existing 'pi' command at '$($existingPi.Source)' is not Pi Coding Agent; installing Pi."
-        }
-        Invoke-DownloadedPowerShellInstaller -Url $PiInstallUrl -Name "Pi"
-        Add-NpmBinDirectories
-
-        if (-not $DryRun) {
-            $currentPi = Get-ApplicationCommand "pi"
-            $unchangedIncompatiblePi = (
-                $currentPi -and
-                $existingPi -and
-                $currentPi.Source -eq $existingPi.Source -and
-                -not (Test-PiApplication $currentPi)
-            )
-            if ((-not $currentPi) -or $unchangedIncompatiblePi) {
-                $script:InstallStepOutcome = "Skipped"
-                Write-Host "Pi was not installed; continuing without it."
-                return
-            }
-        }
-    }
-
-    Confirm-PiApplication
-    $script:PiAvailable = $true
-}
-
 function Convert-SemanticVersionOutput {
     param([string] $Output)
 
     if ([string]::IsNullOrWhiteSpace($Output)) {
         return ""
     }
-    if ($Output -match '(?m)^\s*(?:(?:uv|opencode|cline|dsh|node)(?:\s+version)?\s+|Hermes Agent\s+v?|v)?(?<version>\d+\.\d+\.\d+(?:[-+][0-9A-Za-z][0-9A-Za-z.-]*)?)(?:\s+\([^\r\n]*\))?\s*$') {
+    if ($Output -match '(?m)^\s*(?:uv\s+|v)?(?<version>\d+\.\d+\.\d+(?:[-+][0-9A-Za-z][0-9A-Za-z.-]*)?)(?:\s+\([^\r\n]*\))?\s*$') {
         return $Matches["version"]
     }
     return ""
@@ -973,442 +716,6 @@ function Test-SupportedStableVersion {
     return ([version] $normalizedVersion) -ge ([version] $normalizedMinimum)
 }
 
-function Read-OpenCodeVersionOutput {
-    param([string] $OpenCodePath)
-
-    $temporaryRoot = Join-Path ([IO.Path]::GetTempPath()) ("fcc-opencode-version-" + [guid]::NewGuid().ToString("N"))
-    $stdoutPath = Join-Path $temporaryRoot "stdout.txt"
-    $stderrPath = Join-Path $temporaryRoot "stderr.txt"
-    $process = $null
-    try {
-        New-Item -ItemType Directory -Path $temporaryRoot | Out-Null
-        $process = Start-Process -FilePath $OpenCodePath -ArgumentList @("--version") -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
-        # Windows PowerShell needs the handle retained to report the exit code.
-        [void] $process.Handle
-        if (-not $process.WaitForExit(10000)) {
-            & "$env:SYSTEMROOT\System32\taskkill.exe" /PID $process.Id /T /F *> $null
-            [void] $process.WaitForExit(5000)
-            throw "OpenCode version probe timed out at '$OpenCodePath'."
-        }
-        if ($process.ExitCode -ne 0) {
-            throw "OpenCode version probe failed at '$OpenCodePath' (exit code $($process.ExitCode))."
-        }
-        return [IO.File]::ReadAllText($stdoutPath)
-    }
-    finally {
-        if ($null -ne $process) { $process.Dispose() }
-        Remove-Item -LiteralPath $temporaryRoot -Recurse -Force -ErrorAction SilentlyContinue
-    }
-}
-
-function Get-OpenCodeVersion {
-    param([string] $OpenCodePath)
-
-    $output = Read-OpenCodeVersionOutput $OpenCodePath
-    if ($output -match '(?m)^\s*(?:opencode(?:\s+version)?\s+)?v?(?<version>\d+\.\d+\.\d+(?:\+[0-9A-Za-z.-]+)?)\s*$') {
-        return $Matches["version"]
-    }
-    return ""
-}
-
-function Get-OpenCodeRtkPlugin {
-    $pluginPath = Join-Path $env:USERPROFILE ".config\opencode\plugins\rtk.ts"
-    try {
-        $plugin = Get-Item -LiteralPath $pluginPath -Force -ErrorAction Stop
-    }
-    catch [System.Management.Automation.ItemNotFoundException] {
-        return $null
-    }
-    if ($plugin.PSIsContainer -or ($plugin.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-        throw "Disable or migrate the RTK plugin at '$pluginPath' manually, then rerun the installer."
-    }
-    # These include the backup's parent; a junction must not redirect either move.
-    foreach ($relativePath in @(".config", ".config\opencode", ".config\opencode\plugins")) {
-        $parent = Get-Item -LiteralPath (Join-Path $env:USERPROFILE $relativePath) -Force -ErrorAction Stop
-        if ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint) {
-            throw "The RTK plugin directory is linked: '$($parent.FullName)'. Disable or migrate it manually, then rerun the installer."
-        }
-    }
-    $sha256 = [Security.Cryptography.SHA256]::Create()
-    try {
-        $hash = [BitConverter]::ToString($sha256.ComputeHash([IO.File]::ReadAllBytes($pluginPath))).Replace("-", "").ToLowerInvariant()
-    }
-    finally {
-        $sha256.Dispose()
-    }
-    if ($hash -ne "6530c131946c84892f9522abd68d4e513e1e658d8ddbad1f59388c86ebbcb6bb") {
-        throw "The RTK plugin at '$pluginPath' was modified or is unrecognized. Disable or migrate it manually, then rerun the installer."
-    }
-    return $pluginPath
-}
-
-function Get-OpenCodeWindowsAssetName {
-    $architecture = $env:PROCESSOR_ARCHITEW6432
-    if ([string]::IsNullOrWhiteSpace($architecture)) {
-        $architecture = $env:PROCESSOR_ARCHITECTURE
-    }
-    if ([string]::IsNullOrWhiteSpace($architecture)) {
-        $architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
-    }
-
-    switch ($architecture.ToUpperInvariant()) {
-        "ARM64" { return "opencode-windows-arm64.zip" }
-        "AMD64" { return "opencode-windows-x64-baseline.zip" }
-        "X64" { return "opencode-windows-x64-baseline.zip" }
-        "X86_64" { return "opencode-windows-x64-baseline.zip" }
-        default { throw "OpenCode does not provide a supported Windows release for architecture '$architecture'." }
-    }
-}
-
-function Assert-NoOpenCodeProcessesRunning {
-    if (@(Get-Process -Name opencode,opencode2 -ErrorAction SilentlyContinue).Count -gt 0) {
-        throw "Close OpenCode before replacing its executable or RTK plugin, then rerun the installer."
-    }
-}
-
-function Install-OpenCode {
-    $assetName = Get-OpenCodeWindowsAssetName
-    $installDirectory = Join-Path $env:USERPROFILE ".opencode\bin"
-    if ($DryRun) {
-        Write-Host "+ resolve latest stable OpenCode 2 and download $assetName"
-        Write-Host "+ extract and install opencode.exe to $(Format-Argument $installDirectory)"
-        return
-    }
-
-    $release = Invoke-RestMethod -Uri "https://opencode.ai/update/api/latest/cli/npm" -ErrorAction Stop
-    if ($release.version -isnot [string] -or $release.version -notmatch '^2\.\d+\.\d+$') {
-        throw "The OpenCode release channel did not return a stable OpenCode 2 version."
-    }
-    $archiveUrl = "$OpenCodeReleaseBaseUrl/$($release.version)/$assetName"
-
-    $temporaryRoot = Join-Path ([IO.Path]::GetTempPath()) ("fcc-opencode-" + [guid]::NewGuid().ToString("N"))
-    $archivePath = Join-Path $temporaryRoot $assetName
-    $extractPath = Join-Path $temporaryRoot "extracted"
-    $temporaryInstallPath = Join-Path $installDirectory (".opencode-" + [guid]::NewGuid().ToString("N") + ".exe")
-    try {
-        New-Item -ItemType Directory -Path $temporaryRoot | Out-Null
-        Write-Host "+ irm $archiveUrl -OutFile $(Format-Argument $archivePath)"
-        Invoke-RestMethod -Uri $archiveUrl -OutFile $archivePath -ErrorAction Stop
-        if ((-not (Test-Path -LiteralPath $archivePath -PathType Leaf)) -or ((Get-Item -LiteralPath $archivePath).Length -eq 0)) {
-            throw "The OpenCode release archive was empty."
-        }
-
-        Expand-Archive -LiteralPath $archivePath -DestinationPath $extractPath
-        $executables = @(Get-ChildItem -LiteralPath $extractPath -Recurse -File -Filter "opencode.exe")
-        if ($executables.Count -ne 1) {
-            throw "The OpenCode release archive did not contain exactly one opencode.exe."
-        }
-        $version = Get-OpenCodeVersion $executables[0].FullName
-        if (($version -replace '\+.*$', '') -ne $release.version) {
-            throw "The OpenCode archive did not contain the selected stable version $($release.version)."
-        }
-
-        New-Item -ItemType Directory -Force -Path $installDirectory | Out-Null
-        Copy-Item -LiteralPath $executables[0].FullName -Destination $temporaryInstallPath
-        if ((-not (Test-Path -LiteralPath $temporaryInstallPath -PathType Leaf)) -or ((Get-Item -LiteralPath $temporaryInstallPath).Length -eq 0)) {
-            throw "The extracted OpenCode executable was empty."
-        }
-        Assert-NoOpenCodeProcessesRunning
-        Move-Item -LiteralPath $temporaryInstallPath -Destination (Join-Path $installDirectory "opencode.exe") -Force
-    }
-    finally {
-        Remove-Item -LiteralPath $temporaryInstallPath -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $temporaryRoot -Recurse -Force -ErrorAction SilentlyContinue
-    }
-}
-
-function Get-LatestOpenCodeV1 {
-    $metadataPath = [IO.Path]::GetTempFileName()
-    try {
-        Invoke-RestMethod -Uri "https://registry.npmjs.org/-/package/opencode-ai/dist-tags" -OutFile $metadataPath -TimeoutSec 10 -ErrorAction Stop
-        $text = [IO.File]::ReadAllText($metadataPath)
-        if ([regex]::Matches($text, '"latest"\s*:').Count -ne 1) {
-            throw "The registry must contain exactly one latest tag."
-        }
-        $version = ($text | ConvertFrom-Json -ErrorAction Stop).latest
-        if ($version -isnot [string] -or $version -notmatch '^1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' -or [version] $version -lt [version] "1.19.0") {
-            throw "The latest tag must be a stable v1 release at or above 1.19.0."
-        }
-        return $version
-    }
-    catch {
-        throw "Could not discover the latest OpenCode 1 release: $($_.Exception.Message) Upgrade OpenCode manually, then rerun the installer."
-    }
-    finally {
-        Remove-Item -LiteralPath $metadataPath -Force -ErrorAction SilentlyContinue
-    }
-}
-
-function Invoke-OpenCodeUpgrade {
-    param([string] $OpenCodePath, [string] $Target)
-
-    Assert-NoOpenCodeProcessesRunning
-    $savedPath = $env:Path
-    $savedVersion = $env:VERSION
-    try {
-        $env:VERSION = $null
-        if ($script:OriginalOpenCode -and $script:OriginalOpenCodeSearchPath) {
-            # Installer-added directories must not hide a failed upgrade behind another copy.
-            $env:Path = $script:OriginalOpenCodeSearchPath
-        }
-        Invoke-NativeCommand -FilePath $OpenCodePath -Arguments @("upgrade", $Target) | Out-Host
-        $command = Get-ApplicationCommand "opencode"
-        if (-not $command) { throw "OpenCode is missing from PATH." }
-        $version = Get-OpenCodeVersion $command.Source
-        if ($Target -eq "--major" -and $version -notmatch '^2\.') {
-            throw "Found '$version' at '$($command.Source)' instead of stable OpenCode 2."
-        }
-        return [pscustomobject] @{ Command = $command; Version = $version }
-    }
-    catch {
-        throw "OpenCode upgrade $Target failed: $($_.Exception.Message) Finish the official upgrade manually, then rerun the installer."
-    }
-    finally {
-        $env:Path = $savedPath
-        $env:VERSION = $savedVersion
-    }
-}
-
-function Get-OpenCodeInstallState {
-    $command = if ($script:OriginalOpenCode) { $script:OriginalOpenCode } else { Get-ApplicationCommand "opencode" }
-    $nativePath = Join-Path $env:USERPROFILE ".opencode\bin\opencode.exe"
-    $action = "install"
-    $version = ""
-    if ($command) {
-        $version = Get-OpenCodeVersion $command.Source
-        if ($version -match '^2\.') {
-            $action = "reuse"
-        }
-        elseif ($version -match '^1\.') {
-            $action = "upgrade"
-        }
-        else {
-            throw "OpenCode at '$($command.Source)' is not a recognized stable v1 or v2. Correct that installation, then rerun the installer. See https://opencode.ai/v2/docs/migrate-v1/"
-        }
-    }
-    $pluginPath = Get-OpenCodeRtkPlugin
-    if ($action -ne "reuse" -or $pluginPath) {
-        Assert-NoOpenCodeProcessesRunning
-    }
-    if ($action -eq "install") {
-        foreach ($target in @((Join-Path $env:USERPROFILE ".opencode"), (Split-Path -Parent $nativePath), $nativePath)) {
-            $item = Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
-            if ($null -ne $item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-                throw "OpenCode installation path is linked: '$target'. Migrate it manually."
-            }
-        }
-    }
-    return [pscustomobject] @{ Action = $action; Command = $command; Version = $version; PluginPath = $pluginPath }
-}
-
-function Ensure-OpenCode {
-    $command = if ($script:OriginalOpenCode) { $script:OriginalOpenCode } else { Get-ApplicationCommand "opencode" }
-    $nativePath = Join-Path $env:USERPROFILE ".opencode\bin\opencode.exe"
-    if ($DryRun) {
-        Write-Host "+ opencode --version"
-        Write-Host "Install stable OpenCode 2 if absent; retain stable v2."
-        Write-Host "For v1 below 1.19.0: discover latest stable v1 and run opencode upgrade <latest-v1>, then verify."
-        Write-Host "For remaining stable v1 at or above 1.19.0: run opencode upgrade --major, then verify stable v2."
-        Write-Host "Check and back up the recognized old OpenCode RTK plugin if present."
-        if (-not $command) { Install-OpenCode }
-        return
-    }
-
-    $state = Get-OpenCodeInstallState
-    $pluginPath = $state.PluginPath
-    if ($state.Action -eq "install") {
-        Install-OpenCode
-        Add-KnownBinDirectories
-        if ((Get-OpenCodeVersion $nativePath) -notmatch '^2\.') {
-            throw "The OpenCode installer did not install stable OpenCode 2 at '$nativePath'."
-        }
-    }
-    elseif ($state.Action -eq "upgrade") {
-        $command = $state.Command
-        $version = $state.Version
-        if ([version] ($version -replace '\+.*$', '') -lt [version] "1.19.0") {
-            $target = Get-LatestOpenCodeV1
-            $upgraded = Invoke-OpenCodeUpgrade -OpenCodePath $command.Source -Target $target
-            $command = $upgraded.Command
-            $version = $upgraded.Version
-            if ($version -notmatch '^2\.' -and ($version -replace '\+.*$', '') -ne $target) {
-                throw "OpenCode upgrade $target left '$version' at '$($command.Source)'. Finish the official upgrade manually, then rerun the installer."
-            }
-        }
-        if ($version -match '^1\.') {
-            $null = Invoke-OpenCodeUpgrade -OpenCodePath $command.Source -Target "--major"
-        }
-    }
-    else {
-        if (-not $pluginPath) { $script:InstallStepOutcome = "Reused" }
-    }
-    # Check the command selected after the installer's PATH additions.
-    $command = Get-ApplicationCommand "opencode"
-    if (-not $command) { throw "OpenCode is not available on PATH after installation." }
-    $version = Get-OpenCodeVersion $command.Source
-    if ($version -notmatch '^2\.') {
-        throw "OpenCode at '$($command.Source)' is not stable OpenCode 2 (found '$version'). Correct PATH or finish the official upgrade manually, then rerun the installer."
-    }
-    Write-Host "Verified OpenCode $version at '$($command.Source)'."
-    if ($pluginPath) {
-        $pluginPath = Get-OpenCodeRtkPlugin
-        if (-not $pluginPath) { return }
-        $backupPath = Join-Path (Split-Path -Parent (Split-Path -Parent $pluginPath)) ("rtk-v1-" + [guid]::NewGuid().ToString("N") + ".bak")
-        Assert-NoOpenCodeProcessesRunning
-        Move-Item -LiteralPath $pluginPath -Destination $backupPath -ErrorAction Stop
-        Write-Host "OpenCode 2 RTK support is unavailable; the old plugin was saved at '$backupPath'."
-    }
-}
-
-function Ensure-Cline {
-    Add-NpmBinDirectories
-
-    $command = Get-ApplicationCommand "cline"
-    if ($command) {
-        $script:InstallStepOutcome = "Reused"
-        Write-Host "Cline already found on PATH; verifying it."
-    }
-    else {
-        $npm = Get-ApplicationCommand "npm"
-        if (-not $npm) {
-            throw "Cline installation requires npm. Install Node.js from https://nodejs.org/en/download, then rerun the installer."
-        }
-        Invoke-NativeCommand -FilePath $npm.Source -Arguments @("install", "-g", "cline")
-        Add-NpmBinDirectories
-    }
-
-    Confirm-Application -CommandName "cline" -DisplayName "Cline"
-}
-
-function Confirm-HermesArchitecture {
-    $architecture = $env:PROCESSOR_ARCHITEW6432
-    if ([string]::IsNullOrWhiteSpace($architecture)) {
-        $architecture = $env:PROCESSOR_ARCHITECTURE
-    }
-    if ([string]::IsNullOrWhiteSpace($architecture)) {
-        $architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
-    }
-    if ($architecture.ToUpperInvariant() -notin @("ARM64", "AMD64", "X64", "X86_64")) {
-        throw "Hermes Agent does not provide a supported Windows release for architecture '$architecture'."
-    }
-}
-
-function Install-Hermes {
-    Confirm-HermesArchitecture
-    Invoke-DownloadedPowerShellInstaller `
-        -Url $HermesInstallUrl `
-        -Name "Hermes Agent" `
-        -ReportsFailureInLastExitCode `
-        -ScriptArguments @("-NonInteractive")
-    Add-KnownBinDirectories
-}
-
-function Ensure-Hermes {
-    $command = Get-ApplicationCommand "hermes"
-    if ($command) {
-        $script:InstallStepOutcome = "Reused"
-        Write-Host "Hermes Agent already found on PATH; verifying it."
-    }
-    else {
-        Install-Hermes
-    }
-
-    Confirm-Application -CommandName "hermes" -DisplayName "Hermes Agent"
-}
-
-function Install-Grok {
-    Invoke-DownloadedPowerShellInstaller -Url $GrokInstallUrl -Name "Grok Build"
-    Add-KnownBinDirectories
-}
-
-function Ensure-Grok {
-    $command = Get-ApplicationCommand "grok"
-    if ($command) {
-        $script:InstallStepOutcome = "Reused"
-        Write-Host "Grok Build already found on PATH; verifying it."
-    }
-    else {
-        Install-Grok
-    }
-
-    Confirm-Application -CommandName "grok" -DisplayName "Grok Build"
-}
-
-function Get-AgyVersion {
-    param([string] $AgyPath)
-
-    $output = Invoke-Utf8NativeCapture -FilePath $AgyPath -Arguments @("--version")
-    if ($output -notmatch '^\s*(?<version>\d+\.\d+\.\d+(?:\+[0-9A-Za-z.-]+)?)\s*$') {
-        throw "Antigravity CLI is present, but 'agy --version' did not return a stable semantic version."
-    }
-    return $Matches['version']
-}
-
-function Ensure-Agy {
-    Add-KnownBinDirectories
-    $command = Get-ApplicationCommand "agy"
-    if ($DryRun) {
-        if ($command) {
-            Write-Host "+ agy --version"
-            Write-Host "Antigravity CLI >=$AgyMinimumVersion will be preserved; an older version will be upgraded with agy update."
-        }
-        else {
-            Invoke-DownloadedPowerShellInstaller -Url $AgyInstallUrl -Name "Antigravity CLI"
-            Write-Host "+ agy --version"
-        }
-        return
-    }
-    if ($command) {
-        $version = Get-AgyVersion $command.Source
-        if (Test-SupportedStableVersion $version $AgyMinimumVersion) {
-            $script:InstallStepOutcome = "Reused"
-            Write-Host "Antigravity CLI $version already satisfies >=$AgyMinimumVersion; leaving it unchanged."
-            return
-        }
-    }
-    if (@(Get-Process -Name agy -ErrorAction SilentlyContinue).Count -gt 0) {
-        throw "Close Antigravity CLI before replacing its executable, then rerun the installer."
-    }
-    if ($command) {
-        Invoke-NativeCommand -FilePath $command.Source -Arguments @("update")
-    }
-    else {
-        Invoke-DownloadedPowerShellInstaller -Url $AgyInstallUrl -Name "Antigravity CLI"
-        Add-KnownBinDirectories
-    }
-    $command = Get-ApplicationCommand "agy"
-    if (-not $command) {
-        throw "Antigravity CLI was installed, but 'agy' is not available on PATH."
-    }
-    $version = Get-AgyVersion $command.Source
-    if (-not (Test-SupportedStableVersion $version $AgyMinimumVersion)) {
-        throw "Antigravity CLI requires >=$AgyMinimumVersion; found $version after installation."
-    }
-    Write-Host "Verified Antigravity CLI $version."
-}
-
-function Install-Aider {
-    $uvPath = "uv"
-    if (-not $DryRun) {
-        $uvCommand = Get-ApplicationCommand "uv"
-        if (-not $uvCommand) {
-            throw "Aider installation requires the verified uv command, but it is not available on PATH."
-        }
-        $uvPath = $uvCommand.Source
-    }
-
-    Invoke-NativeCommand -FilePath $uvPath -Arguments @(
-        "tool",
-        "install",
-        "--force",
-        "--python",
-        "python3.12",
-        "--with",
-        "pip",
-        "aider-chat@latest"
-    )
-}
-
 function Add-UvToolBinDirectory {
     param([string] $UvPath)
 
@@ -1419,283 +726,6 @@ function Add-UvToolBinDirectory {
 
     Add-PathEntry $toolBin
     return $toolBin
-}
-
-function Ensure-Aider {
-    $command = Get-ApplicationCommand "aider"
-    if ((-not $command) -and (-not $DryRun)) {
-        $uvCommand = Get-ApplicationCommand "uv"
-        if (-not $uvCommand) {
-            throw "Aider installation requires the verified uv command, but it is not available on PATH."
-        }
-        $null = Add-UvToolBinDirectory -UvPath $uvCommand.Source
-        $command = Get-ApplicationCommand "aider"
-    }
-
-    if ($command) {
-        $script:InstallStepOutcome = "Reused"
-        Write-Host "Aider already found on PATH; verifying it."
-    }
-    else {
-        Install-Aider
-    }
-
-    Confirm-Application -CommandName "aider" -DisplayName "Aider"
-}
-
-function Ensure-Muse {
-    $script:MuseAvailable = $false
-    Invoke-DownloadedPowerShellInstaller -Url $MuseInstallUrl -Name "Muse Code"
-    Add-KnownBinDirectories
-    $commandName = "muse"
-    if (-not $DryRun) {
-        $command = Find-InstalledCodingAgent "muse"
-        if (-not $command) {
-            throw "Muse Code was installed, but 'muse' is not available on PATH."
-        }
-        $commandName = $command.Source
-    }
-    Confirm-Application -CommandName $commandName -DisplayName "Muse Code"
-    $script:MuseAvailable = $true
-}
-
-function Get-DshVersion {
-    param([string] $DshPath)
-
-    $output = Invoke-Utf8NativeCapture -FilePath $DshPath -Arguments @("--version")
-    if ($output -notmatch '(?m)^\s*(?:dsh\s+)?v?(?<version>(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)\s*$') {
-        throw "DeepSeek Harness is present, but 'dsh --version' did not return a semantic version."
-    }
-    return $Matches['version']
-}
-
-function Test-DshVersion {
-    param([string] $Version)
-
-    $versionParts = ($Version -replace '\+.*$', '') -split '-', 2
-    $minimumParts = $DshMinimumVersion -split '-', 2
-    if ($versionParts[0] -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') {
-        return $false
-    }
-    $preview = @()
-    if ($versionParts.Count -gt 1) {
-        $preview = @($versionParts[1] -split '\.')
-        foreach ($part in $preview) {
-            if ($part -notmatch '^[0-9A-Za-z-]+$' -or $part -match '^0[0-9]+$') { return $false }
-        }
-    }
-    $release = [version] $versionParts[0]
-    $minimum = [version] $minimumParts[0]
-    if ($release -ne $minimum) { return $release -gt $minimum }
-    if ($preview.Count -eq 0) { return $true }
-    $floor = @($minimumParts[1] -split '\.')
-    for ($index = 0; $index -lt [Math]::Min($preview.Count, $floor.Count); $index++) {
-        $part = $preview[$index]
-        $base = $floor[$index]
-        if ($part -ceq $base) { continue }
-        $numeric = $part -match '^[0-9]+$'
-        $baseNumeric = $base -match '^[0-9]+$'
-        if ($numeric -and $baseNumeric) {
-            if ($part.Length -ne $base.Length) { return $part.Length -gt $base.Length }
-        }
-        elseif ($numeric -ne $baseNumeric) { return $baseNumeric }
-        return [string]::CompareOrdinal($part, $base) -gt 0
-    }
-    return $preview.Count -ge $floor.Count
-}
-
-function Get-DshNodeVersion {
-    param([string] $NodePath)
-
-    $output = Invoke-Utf8NativeCapture -FilePath $NodePath -Arguments @("--version")
-    $version = Convert-SemanticVersionOutput $output
-    if ([string]::IsNullOrWhiteSpace($version)) {
-        throw "DeepSeek Harness requires a readable Node.js version."
-    }
-    return $version
-}
-
-function Test-DshNodeVersion {
-    param([string] $Version)
-
-    try {
-        $parsed = [version] (($Version -replace '^v', '') -replace '[-+].*$', '')
-    }
-    catch {
-        return $false
-    }
-    return (
-        (($parsed.Major -eq 22) -and ($parsed.Minor -ge 19)) -or
-        ($parsed.Major -ge 24)
-    )
-}
-
-function Test-DshToolchain {
-    $node = Get-ApplicationCommand "node"
-    $npm = Get-ApplicationCommand "npm"
-    if ((-not $node) -or (-not $npm)) {
-        return $false
-    }
-    try {
-        return (Test-DshNodeVersion -Version (Get-DshNodeVersion $node.Source))
-    }
-    catch {
-        return $false
-    }
-}
-
-function Confirm-DshToolchain {
-    $node = Get-ApplicationCommand "node"
-    if (-not $node) {
-        throw "DeepSeek Harness requires Node.js ^22.19.0 or >=24.0.0 and npm. Install Node.js, then rerun the installer."
-    }
-    $npm = Get-ApplicationCommand "npm"
-    if (-not $npm) {
-        throw "DeepSeek Harness requires npm. Install npm, then rerun the installer."
-    }
-    $version = Get-DshNodeVersion $node.Source
-    if (-not (Test-DshNodeVersion $version)) {
-        throw "DeepSeek Harness requires Node.js ^22.19.0 or >=24.0.0; found Node.js $version."
-    }
-    return $npm.Source
-}
-
-function Confirm-DshApplication {
-    if ($DryRun) {
-        Write-Host "+ dsh --version"
-        return
-    }
-
-    $command = Get-ApplicationCommand "dsh"
-    if (-not $command) {
-        throw "DeepSeek Harness was installed, but 'dsh' is not available on PATH."
-    }
-    $version = Get-DshVersion $command.Source
-    if (-not (Test-DshVersion $version)) {
-        throw "DeepSeek Harness requires >=$DshMinimumVersion; found $version after installation."
-    }
-    Write-Host "Verified DeepSeek Harness $version."
-}
-
-function Install-Dsh {
-    $npmPath = Confirm-DshToolchain
-    Invoke-NativeCommand -FilePath $npmPath -Arguments @("install", "-g", $DshPackage)
-    Add-NpmBinDirectories
-}
-
-function Ensure-Dsh {
-    Add-NpmBinDirectories
-
-    if ($DryRun) {
-        if (Get-ApplicationCommand "dsh") {
-            Write-Host "+ dsh --version"
-            Write-Host "DeepSeek Harness >=$DshMinimumVersion will be preserved; an older version will be upgraded to latest."
-        }
-        else {
-            $node = Get-ApplicationCommand "node"
-            $npm = Get-ApplicationCommand "npm"
-            if ((-not $node) -or (-not $npm)) {
-                throw "DeepSeek Harness requires Node.js ^22.19.0 or >=24.0.0 and npm. Install Node.js, then rerun the installer."
-            }
-            $npmPath = $npm.Source
-            Write-Host "+ $(Format-Command -FilePath $npmPath -Arguments @('install', '-g', $DshPackage))"
-        }
-        Confirm-DshApplication
-        return
-    }
-
-    [void] (Confirm-DshToolchain)
-    $command = Get-ApplicationCommand "dsh"
-    if ($command) {
-        $version = Get-DshVersion $command.Source
-        if (Test-DshVersion $version) {
-            $script:InstallStepOutcome = "Reused"
-            Write-Host "DeepSeek Harness $version already satisfies >=$DshMinimumVersion; leaving it unchanged."
-            return
-        }
-        Write-Host "DeepSeek Harness requires >=$DshMinimumVersion; upgrading $version to latest."
-    }
-
-    Install-Dsh
-    Confirm-DshApplication
-}
-
-function Confirm-SelectedPrerequisites {
-    if ($DryRun) { return }
-    # Pi can bootstrap Node/npm before the dependent agents are installed.
-    $installingPi = $script:InstallPi -and -not (Find-InstalledCodingAgent "pi")
-    if (-not $installingPi) {
-        if ($script:InstallDsh) { [void] (Confirm-DshToolchain) }
-        if ($script:InstallCline -and -not (Get-ApplicationCommand "cline") -and -not (Get-ApplicationCommand "npm")) {
-            throw "Cline installation requires npm. Install Node.js from https://nodejs.org/en/download, then rerun the installer."
-        }
-    }
-    if ($script:InstallHermes -and -not (Get-ApplicationCommand "hermes")) { Confirm-HermesArchitecture }
-    if ($script:InstallOpenCode) {
-        $state = Get-OpenCodeInstallState
-        if ($state.Action -eq "install") { [void] (Get-OpenCodeWindowsAssetName) }
-    }
-}
-
-function Ensure-SelectedCodingAgents {
-    if ($script:InstallClaudeCode) {
-        Start-InstallStep "Claude Code" "Ensuring Claude Code is installed"
-        Ensure-ClaudeCode
-    }
-
-    if ($script:InstallCodex) {
-        Start-InstallStep "Codex" "Ensuring Codex is installed"
-        Ensure-Codex
-    }
-
-    if ($script:InstallPi) {
-        Start-InstallStep "Pi" "Checking or installing Pi"
-        Ensure-Pi
-    }
-
-    if ($script:InstallOpenCode) {
-        Start-InstallStep "OpenCode" "Ensuring OpenCode is installed"
-        Ensure-OpenCode
-    }
-
-    if ($script:InstallCline) {
-        Start-InstallStep "Cline" "Ensuring Cline CLI is installed"
-        Ensure-Cline
-    }
-
-    if ($script:InstallHermes) {
-        Start-InstallStep "Hermes" "Ensuring Hermes Agent is installed"
-        Ensure-Hermes
-    }
-
-    if ($script:InstallDsh) {
-        Start-InstallStep "DeepSeek Harness" "Ensuring DeepSeek Harness is installed"
-        Ensure-Dsh
-    }
-
-    if ($script:InstallGrok) {
-        Start-InstallStep "Grok" "Ensuring Grok Build is installed"
-        Ensure-Grok
-    }
-
-    if ($script:InstallMuse) {
-        Start-InstallStep "Muse" "Ensuring Muse Code is installed"
-        Ensure-Muse
-    }
-
-    if ($script:InstallAider) {
-        Start-InstallStep "Aider" "Ensuring Aider is installed"
-        Ensure-Aider
-    }
-
-    if ($script:InstallAgy) {
-        Start-InstallStep "Antigravity CLI" "Ensuring Antigravity CLI is installed"
-        Ensure-Agy
-    }
-
-    if ((-not $script:InstallClaudeCode) -and (-not $script:InstallCodex) -and (-not $script:PiAvailable) -and (-not $script:InstallOpenCode) -and (-not $script:InstallCline) -and (-not $script:InstallHermes) -and (-not $script:InstallDsh) -and (-not $script:InstallGrok) -and (-not $script:MuseAvailable) -and (-not $script:InstallAider) -and (-not $script:InstallAgy)) {
-        throw "No selected coding agent was installed. Re-run the installer and choose at least one."
-    }
 }
 
 function Get-UvVersion {
@@ -1802,7 +832,7 @@ function Ensure-Uv {
 
 function Get-PackageSpec {
     # This fork is not on PyPI: install the release tag straight from GitHub.
-    $spec = if ($VoiceLocal) { "relay-code[voice_local]" } else { "relay-code" }
+    $spec = "relay-code"
     # The wheel attached to the GitHub release includes the macOS launcher.
     $version = if ($FccInstallVersion) { $FccInstallVersion } else { "<selected-release>" }
     $spec += " @ https://github.com/your-github-user/relay-code/releases/download/v$version/relay_code-$version-py3-none-any.whl"
@@ -1820,9 +850,6 @@ function Install-FreeClaudeCode {
         "--python",
         $PythonRequest
     )
-    if (-not [string]::IsNullOrWhiteSpace($TorchBackend)) {
-        $arguments += @("--torch-backend", $TorchBackend)
-    }
     $arguments += $packageSpec
 
     $uvPath = "uv"
@@ -1876,7 +903,7 @@ function Configure-AndConfirmFreeClaudeCode {
     if ($DryRun) {
         Write-Host "+ uv tool update-shell"
         Write-Host "+ uv tool dir --bin"
-        Write-Host "+ verify fcc-desktop, fcc-server, fcc-claude, fcc-codex, fcc-pi, fcc-opencode, fcc-cline, fcc-hermes, fcc-dsh, fcc-grok, fcc-muse, fcc-aider, and fcc-agy in the uv tool bin directory"
+        Write-Host "+ verify fcc-desktop, fcc-server, fcc-claude, fcc-doctor, and fcc-update in the uv tool bin directory"
         Write-Host "+ fcc-server --version"
         Export-FccDesktopIcon `
             -DesktopCommand "<uv-tool-bin>\fcc-desktop.exe" `
@@ -1899,7 +926,7 @@ function Configure-AndConfirmFreeClaudeCode {
         [IO.Path]::AltDirectorySeparatorChar
     )
     $installedCommands = @{}
-    foreach ($commandName in @("fcc-desktop", "fcc-server", "fcc-claude", "fcc-codex", "fcc-pi", "fcc-opencode", "fcc-cline", "fcc-hermes", "fcc-dsh", "fcc-grok", "fcc-muse", "fcc-aider", "fcc-agy", "fcc-doctor", "fcc-update.cmd")) {
+    foreach ($commandName in @("fcc-desktop", "fcc-server", "fcc-claude", "fcc-doctor", "fcc-update.cmd")) {
         $command = Get-ApplicationCommand $commandName
         if (-not $command) {
             throw "Relay Code installation did not create '$commandName'."
@@ -1999,37 +1026,7 @@ function Show-InstallerNextSteps {
     if ($script:InstallClaudeCode) {
         Write-Host "Run Claude Code with: fcc-claude"
     }
-    if ($script:InstallCodex) {
-        Write-Host "Run Codex with: fcc-codex"
-    }
-    if ($script:PiAvailable) {
-        Write-Host "Run Pi with: fcc-pi"
-    }
-    if ($script:InstallOpenCode) {
-        Write-Host "Run OpenCode with: fcc-opencode"
-    }
-    if ($script:InstallCline) {
-        Write-Host "Run Cline with: fcc-cline"
-    }
-    if ($script:InstallHermes) {
-        Write-Host "Run Hermes Agent with: fcc-hermes"
-    }
-    if ($script:InstallDsh) {
-        Write-Host "Run DeepSeek Harness with: fcc-dsh"
-    }
-    if ($script:InstallGrok) {
-        Write-Host "Run Grok Build with: fcc-grok"
-    }
-    if ($script:MuseAvailable) {
-        Write-Host "Run Muse Code with: fcc-muse"
-    }
-    if ($script:InstallAider) {
-        Write-Host "Run Aider with: fcc-aider"
-    }
-    if ($script:InstallAgy) {
-        Write-Host "Run Antigravity CLI with: fcc-agy"
-    }
-
+    Write-Host "Connect Claude Desktop, VS Code, or JetBrains from the Relay Code Admin UI."
 }
 
 function Get-InstalledFccVersion {
@@ -2190,10 +1187,6 @@ if ($FccInstallVersion -and $FccInstallVersion -cnotmatch $FccReleasePattern) {
     throw "FCC_INSTALL_VERSION must be a canonical major.minor.patch release."
 }
 
-if ((-not [string]::IsNullOrWhiteSpace($TorchBackend)) -and (-not $VoiceLocal)) {
-    throw "-TorchBackend requires -VoiceLocal."
-}
-
 if (-not $DryRun) {
     # A public pin requests a release; only the consumed marker skips dispatch.
     $installerRelease = [Environment]::GetEnvironmentVariable("_FCC_INSTALLER_RELEASE")
@@ -2226,44 +1219,17 @@ $installSucceeded = $false
 $installError = $null
 try {
     Start-InstallStep "Preflight"
-    # Preserve the user's winning command before adding installer search paths.
-    $script:OriginalOpenCode = Get-ApplicationCommand "opencode"
-    $script:OriginalOpenCodeSearchPath = $env:Path
     Add-KnownBinDirectories
-    $script:InstallCline = [bool] ((Get-ApplicationCommand "cline") -or (Get-ApplicationCommand "npm"))
     Write-Step "Checking for running Relay Code processes"
     Assert-NoFccProcessesRunning
 
-    if (-not (Test-InteractiveInstaller)) {
-        $hasDsh = [bool] (Get-ApplicationCommand "dsh")
-        $hasDryRunToolchain = [bool] (
-            $DryRun -and
-            (Get-ApplicationCommand "node") -and
-            (Get-ApplicationCommand "npm")
-        )
-        $script:InstallDsh = $hasDsh -or $hasDryRunToolchain -or (Test-DshToolchain)
-    }
-
     if (Test-InteractiveInstaller) {
-        Write-Step "Choosing coding agents"
-        Select-CodingAgents
+        Write-Step "Choosing installer options"
+        Select-InstallerOptions
     }
 
     $script:InstallSteps["uv"] = "Not attempted"
-    $selectedAgents = @()
-    foreach ($choice in @(
-        @("Claude Code", $script:InstallClaudeCode), @("Codex", $script:InstallCodex),
-        @("Pi", $script:InstallPi), @("OpenCode", $script:InstallOpenCode),
-        @("Cline", $script:InstallCline), @("Hermes", $script:InstallHermes),
-        @("DeepSeek Harness", $script:InstallDsh), @("Grok", $script:InstallGrok),
-        @("Muse", $script:InstallMuse), @("Aider", $script:InstallAider),
-        @("Antigravity CLI", $script:InstallAgy)
-    )) {
-        if ($choice[1]) {
-            $script:InstallSteps[$choice[0]] = "Not attempted"
-            $selectedAgents += $choice[0]
-        }
-    }
+    if ($script:InstallClaudeCode) { $script:InstallSteps["Claude Code"] = "Not attempted" }
     foreach ($name in @("FCC package", "PATH configuration", "FCC verification", "Desktop integration")) {
         $script:InstallSteps[$name] = "Not attempted"
     }
@@ -2275,19 +1241,18 @@ try {
 
     Write-Host "`nInstallation plan:"
     Write-Host "  Install or update Relay Code."
-    Write-Host "  Verify or install: $($selectedAgents -join ', ')."
-    if ($VoiceLocal) { Write-Host "  Include local voice support." }
-    if ($TorchBackend) { Write-Host "  PyTorch backend: $TorchBackend" }
-    if ($script:EnableRtkHeadroom) { Write-Host "  Run RTK + Headroom setup for supported selected agents." }
+    if ($script:InstallClaudeCode) { Write-Host "  Verify or install: Claude Code." }
+    if ($script:EnableRtkHeadroom) { Write-Host "  Run RTK + Headroom setup for Claude Code." }
     Write-Host "Press Ctrl+C to cancel. You can rerun the installer afterward."
     $script:InstallStageCount = $script:InstallSteps.Count - 1
-
-    Confirm-SelectedPrerequisites
 
     Start-InstallStep "uv" "Ensuring uv $MinUvVersion or newer is installed"
     Ensure-Uv
 
-    Ensure-SelectedCodingAgents
+    if ($script:InstallClaudeCode) {
+        Start-InstallStep "Claude Code" "Ensuring Claude Code is installed"
+        Ensure-ClaudeCode
+    }
 
     Start-InstallStep "FCC package" "Installing or updating Relay Code"
     Install-FreeClaudeCode
@@ -2298,9 +1263,9 @@ try {
         Start-InstallStep "Headroom verification"
         Ensure-Headroom
         Start-InstallStep "RTK configuration"
-        Configure-RtkForSelectedAgents
+        Configure-RtkForClaude
         Start-InstallStep "Headroom configuration"
-        Configure-HeadroomForSelectedAgents
+        Configure-HeadroomForClaude
     }
     Complete-InstallStep
     $installSucceeded = $true

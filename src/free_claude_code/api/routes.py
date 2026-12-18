@@ -6,7 +6,6 @@ from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
-from loguru import logger
 from pydantic import ValidationError
 
 from free_claude_code.application.errors import ApplicationError, InvalidRequestError
@@ -47,7 +46,6 @@ from .model_catalog import (
     ModelCatalogView,
     ModelsListResponse,
     build_models_list_response,
-    build_muse_models_list_response,
 )
 from .ports import ApiServices
 from .request_errors import ordinary_application_error_response
@@ -422,42 +420,3 @@ async def list_models(
         snapshot,
         view=view or x_fcc_model_view or ModelCatalogView.CLAUDE,
     )
-
-
-@router.get(
-    "/muse-code/models",
-    response_model=ModelsListResponse,
-    response_model_exclude_none=True,
-)
-async def list_muse_models(
-    services: ApiServices = Depends(get_services),
-    _auth=Depends(require_proxy_auth),
-):
-    """List the direct Responses models expected by Muse Code."""
-    trace_event(stage="ingress", event="free_claude_code.api.models.list", source="api")
-    snapshot = services.requests.catalog_snapshot()
-    return build_muse_models_list_response(snapshot.settings, snapshot)
-
-
-@router.post("/stop")
-async def stop_cli(
-    services: ApiServices = Depends(get_services),
-    _auth=Depends(require_proxy_auth),
-):
-    """Stop all CLI sessions and pending tasks."""
-    result = await services.tasks.stop_all()
-    if result is None:
-        raise HTTPException(status_code=503, detail="Messaging system not initialized")
-    if result.source is not None:
-        logger.info("STOP_CLI: source={} cancelled_count=N/A", result.source)
-        return {"status": "stopped", "source": result.source}
-
-    count = result.cancelled_count or 0
-    trace_event(
-        stage="ingress",
-        event="free_claude_code.api.cli.stop_via_messaging_workflow",
-        source="api",
-        cancelled_nodes=count,
-    )
-    logger.info("STOP_CLI: source=messaging_workflow cancelled_count={}", count)
-    return {"status": "stopped", "cancelled_count": count}

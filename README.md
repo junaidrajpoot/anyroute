@@ -15,7 +15,7 @@
 [![Formatter: Ruff](https://img.shields.io/badge/Formatter-ruff-bf4b00.svg?style=for-the-badge)](https://github.com/astral-sh/ruff)
 [![Logging: Loguru](https://img.shields.io/badge/logging-loguru-00695c.svg?style=for-the-badge)](https://github.com/Delgan/loguru)
 
-[Quick Start](#quick-start) · [Providers](#choose-a-provider) · [Integrations](#integrations) · [API](#use-the-api-directly) · [Phone](#use-from-your-phone) · [Manage](#manage-your-installation)
+[Quick Start](#quick-start) · [Providers](#choose-a-provider) · [Integrations](#integrations) · [API](#use-the-api-directly) · [Manage](#manage-your-installation)
 
 </div>
 
@@ -29,16 +29,17 @@
 
 ## Features
 
-- Route any supported harness to models from any supported provider.
-- 12 supported harnesses: [Claude Code](https://code.claude.com/docs/en/overview), [Codex](https://github.com/openai/codex), [Pi](https://github.com/earendil-works/pi), [OpenCode](https://github.com/anomalyco/opencode), [Cline](https://github.com/cline/cline), [Hermes](https://github.com/NousResearch/hermes-agent), [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness), [Grok Build](https://github.com/xai-org/grok-build), [Muse Code](https://research.meta.ai/blog/introducing-muse-code-and-muse-spark-1-2/), [Aider](https://aider.chat/), [Antigravity CLI](https://antigravity.google/docs/getting-started/), or [VS Code Chat](https://code.visualstudio.com/).
-  - Preserved native streaming, tool use, and interleaved thinking for maximum performance.
-  - For Claude Code, route [Fable](https://www.anthropic.com/claude/fable), [Opus](https://www.anthropic.com/claude/opus), [Sonnet](https://www.anthropic.com/claude/sonnet), and [Haiku](https://www.anthropic.com/claude/haiku) to supported models.
-- Use any model through any of four APIs: [Anthropic Messages](https://platform.claude.com/docs/en/api/messages) (`/v1/messages`), [OpenAI Chat Completions](https://platform.openai.com/docs/api-reference/chat/create) (`/v1/chat/completions`), [OpenAI Responses](https://platform.openai.com/docs/api-reference/responses/create) (`/v1/responses`), or [Gemini](https://ai.google.dev/api/generate-content) (`generateContent`). See [Use The API Directly](#use-the-api-directly).
+- Run [Claude Code](https://code.claude.com/docs/en/overview) on models from any supported provider.
+  - Route [Fable](https://www.anthropic.com/claude/fable), [Opus](https://www.anthropic.com/claude/opus), [Sonnet](https://www.anthropic.com/claude/sonnet), and [Haiku](https://www.anthropic.com/claude/haiku) to the models you choose, or send everything to one model.
+  - Native streaming, tool use, and interleaved thinking are preserved.
+  - Pick FCC models from Claude Code's native `/model` picker.
+- Use Claude Code wherever you work:
+  - The terminal, with `fcc-claude`.
+  - The [Claude Desktop](https://claude.ai/download) app.
+  - The Claude Code extensions for [VS Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code) and [JetBrains](https://www.jetbrains.com/) (Claude Agent over ACP).
 - 61 supported providers, including free, paid, subscription, and local providers.
   - 1.3B+ free tokens per month.
   - FCC follows provider TOS and removes integrations if they stop being allowed.
-- Use through the terminal, desktop apps ([Codex App](https://learn.chatgpt.com/docs/app), [Claude Desktop](https://claude.ai/download), and [DeepSeek Desktop](https://github.com/deepseek-ai/deepseek-harness)), IDE extensions ([VS Code](https://code.visualstudio.com/) and [JetBrains](https://www.jetbrains.com/)), [your phone](#use-from-your-phone) ([Discord](https://discord.com/) and [Telegram](https://telegram.org/)), or your browser through native Code sessions.
-  - Voice notes supported for Discord and Telegram using local [Whisper](https://github.com/openai/whisper) or [NVIDIA NIM](https://docs.nvidia.com/nim/speech/latest/asr/deploy-asr-models/whisper.html).
 - Up to 90% lower token usage using [RTK](https://github.com/rtk-ai/rtk) and [Headroom](https://github.com/headroomlabs-ai/headroom).
 - State-of-the-art reliability features so you can keep coding through provider outages:
   - Automatic retries.
@@ -46,17 +47,14 @@
   - Configurable concurrency control.
   - Automatic model/provider fallback.
   - Automatic multi-API key fallback.
+- Other tools and SDKs can also call FCC through [Anthropic Messages](https://platform.claude.com/docs/en/api/messages) (`/v1/messages`), [OpenAI Chat Completions](https://platform.openai.com/docs/api-reference/chat/create) (`/v1/chat/completions`), [OpenAI Responses](https://platform.openai.com/docs/api-reference/responses/create) (`/v1/responses`), or [Gemini](https://ai.google.dev/api/generate-content) (`generateContent`). See [Use The API Directly](#use-the-api-directly).
+- Runs on Windows, macOS, and Linux, with a tray / menu-bar app on Windows and macOS.
 
 Free-tier availability and limits are controlled by each provider and may change.
 
 <div align="center">
   <img src="assets/pic.png" alt="Claude Code running with Relay Code" width="700">
   <p><em>Claude Code running with FCC.</em></p>
-</div>
-
-<div align="center">
-  <img src="assets/browser-code-session.png" alt="Native Codex browser session in FCC, showing model controls and a repository exploration" width="700">
-  <p><em>A native Codex session in FCC's browser UI.</em></p>
 </div>
 
 ## Quick Start
@@ -77,7 +75,7 @@ Windows PowerShell:
 & ([scriptblock]::Create((irm "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/install.ps1")))
 ```
 
-When prompted, choose at least one coding agent and optionally enable [RTK](https://github.com/rtk-ai/rtk) + [Headroom](https://github.com/headroomlabs-ai/headroom) token optimization for supported agents.
+The installer sets up Relay Code and Claude Code. When prompted, you can optionally enable [RTK](https://github.com/rtk-ai/rtk) + [Headroom](https://github.com/headroomlabs-ai/headroom) token optimization for Claude Code.
 
 ### 2. Start FCC
 
@@ -118,75 +116,15 @@ in Admin.
   <img src="assets/admin-page.png" alt="Relay Code Admin UI" width="700">
 </div>
 
-### 4. Run Your Coding Agent
-
-Claude Code:
+### 4. Run Claude Code
 
 ```bash
 fcc-claude
 ```
 
-Codex:
-
-```bash
-fcc-codex
-```
-
-Pi:
-
-```bash
-fcc-pi
-```
-
-OpenCode 2:
-
-```bash
-fcc-opencode
-```
-
-Cline:
-
-```bash
-fcc-cline
-```
-
-Hermes:
-
-```bash
-fcc-hermes
-```
-
-DeepSeek Harness Web:
-
-```bash
-fcc-dsh
-```
-
-Grok Build:
-
-```bash
-fcc-grok
-```
-
-Muse Code:
-
-```bash
-fcc-muse
-```
-
-Aider:
-
-```bash
-fcc-aider
-```
-
-Antigravity CLI:
-
-```bash
-fcc-agy
-```
-
-Other clients and SDKs can call FCC directly. See [Use The API Directly](#use-the-api-directly).
+`fcc-claude` starts FCC if needed and launches Claude Code pointed at it. To use
+the Claude Desktop app or the VS Code / JetBrains extensions instead, see
+[Integrations](#integrations). Other tools and SDKs can call FCC directly. See [Use The API Directly](#use-the-api-directly).
 
 <a id="model-picker"></a>
 
@@ -205,7 +143,7 @@ Other clients and SDKs can call FCC directly. See [Use The API Directly](#use-th
 4. Click **Apply**.
 
 Optional: add an ordered **Fallback Models** list under **Model Config**. It
-applies to every connected client. A failed request may reach and consume usage
+applies to every Claude Code surface and API client. A failed request may reach and consume usage
 from more than one provider before succeeding.
 
 Provider modals support numbered API keys. Use **Add key**, remove rows, or drag their handles to reorder them. FCC uses key 1.
@@ -287,7 +225,7 @@ For another API endpoint, open **Providers → Custom providers → Add provider
 
 - OpenAI / ChatGPT uses your ChatGPT subscription rather than an API key. Connect from
   **Providers → OAuth providers → OpenAI / ChatGPT → Connect** in the Admin UI
-  and finish signing in through your browser. Restart an already-running agent after connecting.
+  and finish signing in through your browser. Restart an already-running Claude Code session after connecting.
 - Anthropic uses a separately billed API key. Add it under
   **Providers → Cloud providers → Anthropic → Configure**, then choose a discovered
   model. Multi-workspace keys also require `ANTHROPIC_WORKSPACE_ID`.
@@ -299,7 +237,7 @@ For another API endpoint, open **Providers → Custom providers → Add provider
   on PATH, then choose **Providers → OAuth providers → GitHub Copilot → Connect**.
   Finish signing in, then select a `github_copilot/<model-id>` from the model picker.
   Available models and quotas depend on your subscription and organization policies.
-  Restart an already-running agent after connecting.
+  Restart an already-running Claude Code session after connecting.
 - Azure OpenAI uses the deployment names from your resource. Set
   `AZURE_OPENAI_BASE_URL` to its complete v1 endpoint, such as
   `https://YOUR-RESOURCE-NAME.openai.azure.com/openai/v1/`, and select a
@@ -390,19 +328,16 @@ Open **Admin UI → Model Config → Model Routing** and choose an effort beside
 
 ## Integrations
 
-FCC launchers automatically start the server.
+`fcc-claude` automatically starts the server.
 
-For editor and app integrations, install the client, start FCC, then open
-**Admin UI → Integrations** and click **Connect** on its card.
+For the Claude Desktop app and editor extensions, install the client, start FCC,
+then open **Admin UI → Integrations** and click **Connect** on its card.
 
 - **Claude Code in VS Code**: Install the [Claude Code extension](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code).
-- **VS Code Chat**: Install the latest [VS Code](https://code.visualstudio.com/), connect, and select an FCC model in its built-in Chat model picker.
 - **Claude Desktop**: Install [Claude Desktop](https://claude.ai/download). Fully quit it before connecting or disconnecting, then reopen it. Disconnect returns to normal Claude sign-in.
-- **Codex in VS Code and App**: Install the [Codex extension](https://marketplace.visualstudio.com/items?itemName=openai.chatgpt) or Codex App.
-- **DeepSeek Harness Desktop**: Install and open the app once before connecting. Start a new session to use FCC models.
 - **Claude Code in JetBrains ACP**: Install Claude Agent in JetBrains AI Assistant and start it once, then click **Connect** in FCC. Reopen the IDE, select **Claude Code (FCC)**, and start a new chat. After JetBrains updates the agent, restart FCC before starting a new chat. Requires a local IDE in its standard installation locations.
 
-Reload VS Code or restart the app/IDE after connecting. In Codex and Claude Desktop, select an FCC
+Reload VS Code or restart the app/IDE after connecting. In Claude Desktop, select an FCC
 model from the model picker. Reload or restart the client when FCC reports updated settings. Use
 **Disconnect** on the same card to remove the integration.
 
@@ -417,7 +352,8 @@ are configuring.
 
 ## Use The API Directly
 
-Any client or SDK for these APIs can call FCC. Set the base URL to
+Claude Code is the supported client, but any client or SDK for these APIs can
+call FCC. Set the base URL to
 `http://127.0.0.1:8082/v1` for OpenAI clients and `http://127.0.0.1:8082` for
 Anthropic and Gemini clients.
 Every FCC model works on every endpoint. If Proxy
@@ -471,89 +407,6 @@ Responses replies always stream. To stream Messages or Chat Completions replies,
 `"stream": true`. For Gemini, call `:streamGenerateContent?alt=sse` instead of
 `:generateContent`.
 
-<a id="use-from-your-phone"></a>
-<a id="optional-integrations"></a>
-
-## Use From Your Phone
-
-Run coding tasks from Discord or Telegram, and send voice notes. Configure them
-in **Admin UI → Messaging**, then click **Apply**.
-
-<details>
-<summary><strong>Discord bot</strong></summary>
-
-1. Create a bot in the [Discord Developer Portal](https://discord.com/developers/applications).
-2. Enable **Message Content Intent** and invite it with read, send,
-   message-history, and **Manage Messages** permissions so `/clear` can remove
-   user prompts.
-3. Set **Messaging Platform** to **discord**.
-4. Enter **Discord Bot Token**, **Allowed Discord Channels**, and an absolute **Allowed Directory**.
-5. Apply the settings and restart the server if requested.
-
-</details>
-
-<details>
-<summary><strong>Telegram bot</strong></summary>
-
-1. Create a bot with [@BotFather](https://t.me/BotFather).
-2. Get your numeric user ID from [@userinfobot](https://t.me/userinfobot).
-   In groups, grant the bot permission to delete messages.
-3. Set **Messaging Platform** to **telegram**.
-4. Enter **Telegram Bot Token**, **Allowed Telegram User ID**, and an absolute **Allowed Directory**.
-   The bot ignores everyone until the user ID is set.
-5. Apply the settings and restart the server if requested.
-
-</details>
-
-### Messaging commands
-
-| Usage | Behavior |
-| --- | --- |
-| `/stats` | Show session state. |
-| Standalone `/stop` | Cancel all work. |
-| Reply with `/stop` | Cancel only the selected request while other queued requests continue. |
-| Standalone `/clear` | Clear all FCC conversations and their messages in this chat. |
-| Reply with `/clear` | Delete the selected message and the chain of replies to it. Keep other conversations. |
-
-<details>
-<summary><strong>Voice notes</strong></summary>
-
-NVIDIA NIM transcription support is included in every installation. In **Admin UI → Messaging → Voice**, enable voice notes, select `nvidia_nim`, and choose a supported model. Configure your **NVIDIA NIM API key** on the Providers page.
-
-For local Whisper on CPU or CUDA, re-run the installer with the local voice option:
-
-macOS/Linux:
-
-Local Whisper on CPU or CUDA:
-
-```bash
-curl -fsSL "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/install.sh" | sh -s -- --voice-local
-```
-
-Local Whisper with CUDA 13.0:
-
-```bash
-curl -fsSL "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/install.sh" | sh -s -- --voice-local --torch-backend cu130
-```
-
-Windows PowerShell:
-
-Local Whisper on CPU or CUDA:
-
-```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/install.ps1"))) -VoiceLocal
-```
-
-Local Whisper with CUDA 13.0:
-
-```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/install.ps1"))) -VoiceLocal -TorchBackend cu130
-```
-
-After installing local support, restart `fcc-server`. In **Admin UI → Messaging → Voice**, enable voice notes, select `cpu` or `cuda`, and choose the Whisper model. Local gated models need `HUGGINGFACE_API_KEY`.
-
-</details>
-
 ## Manage Your Installation
 
 Run `fcc-server --version` to check the installed version without starting FCC.
@@ -572,24 +425,6 @@ If `fcc-update` is unavailable or fails, try running the [install command](#inst
 
 To reinstall FCC or change optional components while already up to date, run the [installer](#install) directly.
 
-For local voice support, include `--voice-local` (macOS/Linux) or `-VoiceLocal` (Windows), plus your `--torch-backend` or `-TorchBackend` option if used.
-
-### Muse Code on native Windows
-
-To install or update only Muse Code:
-
-```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/install-muse.ps1")))
-```
-
-To remove the Muse Code copy installed by FCC, keeping its data:
-
-```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/your-github-user/relay-code/main/scripts/uninstall-muse.ps1")))
-```
-
-Uninstalling FCC leaves Muse Code installed.
-
 ### Uninstall
 
 Stop every running FCC command and quit connected desktop/editor apps before uninstalling.
@@ -602,7 +437,7 @@ Stop every running FCC command and quit connected desktop/editor apps before uni
 **Keeps**
 
 - uv and Python
-- Your coding agents, RTK, and Headroom
+- Claude Code, RTK, and Headroom
 
 macOS/Linux:
 

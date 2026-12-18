@@ -1,15 +1,14 @@
 """Test-only instrumentation installed in a disposable FCC environment."""
 
-import asyncio
 import multiprocessing
 import os
 import sys
 import traceback
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from importlib import import_module
 from multiprocessing.queues import Queue
 from pathlib import Path
-from typing import Never, Protocol
+from typing import Protocol
 from unittest.mock import patch
 
 from free_claude_code.core.json_types import JsonObject
@@ -35,14 +34,6 @@ def _spawned_child(queue: Queue[dict[str, str | None]]):
 
 
 def subprocess_checks() -> JsonObject:
-    from free_claude_code.runtime.folder_picker import NativeFolderPicker
-
-    expected = str(Path.home())
-    os.environ["FCC_NATIVE_DIALOG_RESULT"] = expected
-    try:
-        selected = asyncio.run(NativeFolderPicker().pick_folder(expected))
-    finally:
-        del os.environ["FCC_NATIVE_DIALOG_RESULT"]
     context = multiprocessing.get_context("spawn")
     queue: Queue[dict[str, str | None]] = context.Queue()
     child = context.Process(target=_spawned_child, args=(queue,))
@@ -57,7 +48,7 @@ def subprocess_checks() -> JsonObject:
             child.join()
         queue.close()
         queue.join_thread()
-    return {"folder": selected, "child": result}
+    return {"child": result}
 
 
 def install():
@@ -66,20 +57,6 @@ def install():
     if not case or _installed:
         return
     _installed = True
-    if "FCC_NATIVE_DIALOG_RESULT" in os.environ:
-        original_exec = os.execv
-
-        def dialog_exec(
-            path: str | bytes | os.PathLike[str] | os.PathLike[bytes],
-            argv: Sequence[str | bytes],
-            /,
-        ) -> Never:
-            if path == "/usr/bin/osascript":
-                print(os.environ["FCC_NATIVE_DIALOG_RESULT"], flush=True)
-                raise SystemExit(0)
-            original_exec(path, tuple(argv))
-
-        patch.object(os, "execv", dialog_exec).start()
     identity = import_module("fcc_identity_probe")
     if case == "identity":
         from free_claude_code.cli import desktop_entrypoint

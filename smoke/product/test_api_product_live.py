@@ -24,7 +24,6 @@ def test_api_basic_conversation_e2e(smoke_config: SmokeConfig) -> None:
         name="product-api-basic",
         env_overrides={
             "MODEL": provider_model.full_model,
-            "MESSAGING_PLATFORM": "none",
         },
     ).run() as server:
         turn = ConversationDriver(server, smoke_config).ask(
@@ -109,15 +108,3 @@ def test_api_error_shape_e2e(
     payload = response_object(response)
     assert payload["type"] == "error"
     assert object_payload(payload["error"])["type"] == "invalid_request_error"
-
-
-def test_api_stop_e2e(
-    smoke_server: RunningServer, smoke_headers: dict[str, str]
-) -> None:
-    response = httpx.post(
-        f"{smoke_server.base_url}/stop",
-        headers=smoke_headers,
-        timeout=5,
-    )
-    assert response.status_code == 503
-    assert response.json()["detail"] == "Messaging system not initialized"

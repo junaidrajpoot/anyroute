@@ -42,7 +42,6 @@ def smoke_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         root=Path(__file__).resolve().parents[2],
         results_dir=tmp_path / "results",
         live=True,
-        interactive=False,
         targets=frozenset(),
         provider_matrix=frozenset(),
         timeout_s=10,
@@ -69,7 +68,6 @@ def probe_command():
             settings = get_settings()
             print(json.dumps({
                 'config': str(paths.config_dir_path()),
-                'database': str(paths.fcc_database_path()),
                 'owner': str(paths.server_owner_lock_path()),
                 'auth': str(paths.openai_auth_path()),
                 'auth_lock': str(paths.openai_auth_lock_path()),
@@ -122,7 +120,6 @@ def test_smoke_servers_isolate_runtime_and_share_original_auth(
             ) as second:
                 two = snapshot(second)
                 assert one["config"] != two["config"] != str(source)
-                assert one["database"] != two["database"]
                 assert (
                     one["owner"] != two["owner"] != str(paths.server_owner_lock_path())
                 )

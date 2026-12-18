@@ -7,17 +7,22 @@ import sys
 import threading
 import time
 from concurrent.futures import Future
+from dataclasses import dataclass
 
 import pytest
 
-from e2e.code_support import CodeControl
+
+@dataclass
+class ServerLoop:
+    """The browser-test server's event loop, once its thread starts serving."""
+
+    loop: asyncio.AbstractEventLoop | None = None
 
 
-def _task_snapshot(control: CodeControl) -> str:
-    jobs = control.service._jobs
-    lines = [f"Code jobs: {sum(not job.done() for job in jobs)}"]
+def _task_snapshot(control: ServerLoop) -> str:
+    lines = []
     for task in asyncio.all_tasks():
-        lines.append(f"Task {task.get_name()} (Code job: {task in jobs}):")
+        lines.append(f"Task {task.get_name()}:")
         current = task.get_coro()
         while inspect.iscoroutine(current) or inspect.isgenerator(current):
             frame = (
@@ -37,7 +42,7 @@ def _task_snapshot(control: CodeControl) -> str:
 
 def join_server(
     thread: threading.Thread,
-    control: CodeControl,
+    control: ServerLoop,
     request: pytest.FixtureRequest,
     *,
     diagnostic_after: float = 5,
