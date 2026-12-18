@@ -69,14 +69,14 @@ $FccCommands = @(
     "fcc-doctor",
     "fcc-update",
     "fcc-init",
-    "relay-code"
+    "anyroute"
 )
 
 function Show-Usage {
     @"
 Usage: install.ps1 [options]
 
-Installs or updates Relay Code and installs or verifies Claude Code.
+Installs or updates AnyRoute CC and installs or verifies Claude Code.
 
 Options:
   -RtkHeadroom           Install and configure RTK + Headroom token optimization.
@@ -115,7 +115,7 @@ function Initialize-InstallLog {
         $directory = Join-Path $env:USERPROFILE ".fcc\logs"
         [void] [IO.Directory]::CreateDirectory($directory)
         $script:InstallLog = Join-Path $directory ("install-$(Get-Date -Format yyyyMMdd-HHmmss)-$([guid]::NewGuid().ToString('N')).log")
-        Write-InstallLog "Starting Relay Code installer"
+        Write-InstallLog "Starting AnyRoute CC installer"
     }
     catch {
         $script:InstallLogWarning = $true
@@ -160,7 +160,7 @@ function Get-InstallerRetryCommand {
     if ($script:InstallerPath -and (Test-Path -LiteralPath $script:InstallerPath -PathType Leaf)) {
         return $prefix + "& " + (Format-Command $script:InstallerPath $options)
     }
-    return $prefix + "& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/your-github-user/relay-code/$installerRef/scripts/install.ps1'))) " + (($options | ForEach-Object { Format-Argument $_ }) -join " ")
+    return $prefix + "& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/junaidrajpoot/anyroute/$installerRef/scripts/install.ps1'))) " + (($options | ForEach-Object { Format-Argument $_ }) -join " ")
 }
 
 function Show-InstallReport {
@@ -243,7 +243,7 @@ function Select-InstallerOptions {
             -Prompt "Install Claude Code for fcc-claude?" `
             -DefaultYes $true
         if (-not $script:InstallClaudeCode) {
-            Write-Host "Skipping Claude Code. Install it later to use fcc-claude; Claude Desktop and IDE extensions can still use Relay Code."
+            Write-Host "Skipping Claude Code. Install it later to use fcc-claude; Claude Desktop and IDE extensions can still use AnyRoute CC."
         }
     }
 
@@ -422,7 +422,7 @@ function Assert-NoFccProcessesRunning {
     }
 
     if ($running.Count -gt 0) {
-        throw "Relay Code is still running ($($running -join ', ')). Stop those processes, then rerun the installer."
+        throw "AnyRoute CC is still running ($($running -join ', ')). Stop those processes, then rerun the installer."
     }
 }
 
@@ -832,10 +832,10 @@ function Ensure-Uv {
 
 function Get-PackageSpec {
     # This fork is not on PyPI: install the release tag straight from GitHub.
-    $spec = "relay-code"
+    $spec = "anyroute"
     # The wheel attached to the GitHub release includes the macOS launcher.
     $version = if ($FccInstallVersion) { $FccInstallVersion } else { "<selected-release>" }
-    $spec += " @ https://github.com/your-github-user/relay-code/releases/download/v$version/relay_code-$version-py3-none-any.whl"
+    $spec += " @ https://github.com/junaidrajpoot/anyroute/releases/download/v$version/anyroute-$version-py3-none-any.whl"
     return $spec
 }
 
@@ -846,7 +846,7 @@ function Install-FreeClaudeCode {
         "tool",
         "install",
         "--refresh-package",
-        "relay-code",
+        "anyroute",
         "--python",
         $PythonRequest
     )
@@ -856,7 +856,7 @@ function Install-FreeClaudeCode {
     if (-not $DryRun) {
         $uvCommand = Get-ApplicationCommand "uv"
         if (-not $uvCommand) {
-            throw "uv is not available for the Relay Code installation."
+            throw "uv is not available for the AnyRoute CC installation."
         }
         $uvPath = $uvCommand.Source
     }
@@ -893,7 +893,7 @@ function Export-FccDesktopIcon {
         throw "Command failed with exit code ${exitCode}: $commandText"
     }
     if (-not (Test-Path -LiteralPath $IconPath -PathType Leaf)) {
-        throw "Relay Code did not export its Windows app icon to '$IconPath'."
+        throw "AnyRoute CC did not export its Windows app icon to '$IconPath'."
     }
 }
 
@@ -929,7 +929,7 @@ function Configure-AndConfirmFreeClaudeCode {
     foreach ($commandName in @("fcc-desktop", "fcc-server", "fcc-claude", "fcc-doctor", "fcc-update.cmd")) {
         $command = Get-ApplicationCommand $commandName
         if (-not $command) {
-            throw "Relay Code installation did not create '$commandName'."
+            throw "AnyRoute CC installation did not create '$commandName'."
         }
         $commandDirectory = ([IO.Path]::GetFullPath((Split-Path -Parent $command.Source))).TrimEnd(
             [IO.Path]::DirectorySeparatorChar,
@@ -980,8 +980,8 @@ function Install-FccDesktopShortcuts {
     )
 
     $shortcutPaths = @(
-        (Join-Path $env:USERPROFILE "Desktop\Relay Code.lnk"),
-        (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Relay Code.lnk")
+        (Join-Path $env:USERPROFILE "Desktop\AnyRoute CC.lnk"),
+        (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\AnyRoute CC.lnk")
     )
     foreach ($shortcutPath in $shortcutPaths) {
         Write-Host "+ create shortcut $(Format-Argument $shortcutPath) -> $(Format-Argument $DesktopCommand)"
@@ -1001,7 +1001,7 @@ function Install-FccDesktopShortcuts {
                 $isFccShortcut = $false
             }
             if (-not $isFccShortcut) {
-                Write-Host "A shortcut not managed by Relay Code already exists at $shortcutPath; leaving it unchanged."
+                Write-Host "A shortcut not managed by AnyRoute CC already exists at $shortcutPath; leaving it unchanged."
                 continue
             }
         }
@@ -1011,22 +1011,22 @@ function Install-FccDesktopShortcuts {
         $shortcut.TargetPath = $DesktopCommand
         $shortcut.WorkingDirectory = $env:USERPROFILE
         $shortcut.IconLocation = "$IconPath,0"
-        $shortcut.Description = "Run Relay Code in the background"
+        $shortcut.Description = "Run AnyRoute CC in the background"
         $shortcut.Save()
         if ($shortcutPath -eq $shortcutPaths[0]) { $script:DesktopReady = $true }
     }
 }
 
 function Show-InstallerNextSteps {
-    Write-Host "`nRelay Code is installed and verified."
+    Write-Host "`nAnyRoute CC is installed and verified."
     if ($script:DesktopReady) {
-        Write-Host "Open the Relay Code desktop shortcut to run it in the background."
+        Write-Host "Open the AnyRoute CC desktop shortcut to run it in the background."
     }
     Write-Host "For terminal use, start the proxy with: fcc-server"
     if ($script:InstallClaudeCode) {
         Write-Host "Run Claude Code with: fcc-claude"
     }
-    Write-Host "Connect Claude Desktop, VS Code, or JetBrains from the Relay Code Admin UI."
+    Write-Host "Connect Claude Desktop, VS Code, or JetBrains from the AnyRoute CC Admin UI."
 }
 
 function Get-InstalledFccVersion {
@@ -1042,7 +1042,7 @@ function Get-InstalledFccVersion {
         $listing = @(& $uv.Source tool list 2>$null)
         if ($LASTEXITCODE -ne 0) { return $null }
         foreach ($line in $listing) {
-            if ("$line" -cmatch '\Arelay-code v(\S+)') { return $Matches[1] }
+            if ("$line" -cmatch '\Aanyroute v(\S+)') { return $Matches[1] }
         }
         return $null
     }
@@ -1096,7 +1096,7 @@ function Invoke-SelectedReleaseInstaller {
 
     try {
         if (-not $FccInstallVersion) {
-            $releaseBase = "https://github.com/your-github-user/relay-code/releases"
+            $releaseBase = "https://github.com/junaidrajpoot/anyroute/releases"
             $response = Invoke-WebRequest -Uri "$releaseBase/latest" -UseBasicParsing -TimeoutSec 10 -MaximumRedirection 5
             $selectedUrl = if ($response.BaseResponse.PSObject.Properties['ResponseUri']) {
                 $response.BaseResponse.ResponseUri.AbsoluteUri
@@ -1106,7 +1106,7 @@ function Invoke-SelectedReleaseInstaller {
             $FccInstallVersion = $selectedUrl.Substring($prefix.Length)
             if ($FccInstallVersion -cnotmatch $FccReleasePattern) { throw "GitHub did not return a canonical FCC release version." }
         }
-        $text = Invoke-RestMethod -Uri "https://raw.githubusercontent.com/your-github-user/relay-code/v$FccInstallVersion/scripts/install.ps1" -TimeoutSec 10 -MaximumRedirection 5
+        $text = Invoke-RestMethod -Uri "https://raw.githubusercontent.com/junaidrajpoot/anyroute/v$FccInstallVersion/scripts/install.ps1" -TimeoutSec 10 -MaximumRedirection 5
         if ($text -isnot [string] -or [string]::IsNullOrWhiteSpace($text)) { throw "The installer for FCC $FccInstallVersion was empty or invalid." }
         $installer = [scriptblock]::Create($text)
     } catch {
@@ -1167,7 +1167,7 @@ function Read-ToolchainRequirements {
 }
 
 function Get-ReleaseToolchain {
-    $metadataUrl = "https://raw.githubusercontent.com/your-github-user/relay-code/v$FccInstallVersion/pyproject.toml"
+    $metadataUrl = "https://raw.githubusercontent.com/junaidrajpoot/anyroute/v$FccInstallVersion/pyproject.toml"
     $text = Invoke-RestMethod -Uri $metadataUrl -TimeoutSec 10 -MaximumRedirection 5 -ErrorAction Stop
     if ($text -isnot [string]) { throw "Invalid pyproject.toml response for FCC $FccInstallVersion." }
     return Read-ToolchainRequirements -Text $text
@@ -1220,7 +1220,7 @@ $installError = $null
 try {
     Start-InstallStep "Preflight"
     Add-KnownBinDirectories
-    Write-Step "Checking for running Relay Code processes"
+    Write-Step "Checking for running AnyRoute CC processes"
     Assert-NoFccProcessesRunning
 
     if (Test-InteractiveInstaller) {
@@ -1240,7 +1240,7 @@ try {
     }
 
     Write-Host "`nInstallation plan:"
-    Write-Host "  Install or update Relay Code."
+    Write-Host "  Install or update AnyRoute CC."
     if ($script:InstallClaudeCode) { Write-Host "  Verify or install: Claude Code." }
     if ($script:EnableRtkHeadroom) { Write-Host "  Run RTK + Headroom setup for Claude Code." }
     Write-Host "Press Ctrl+C to cancel. You can rerun the installer afterward."
@@ -1254,7 +1254,7 @@ try {
         Ensure-ClaudeCode
     }
 
-    Start-InstallStep "FCC package" "Installing or updating Relay Code"
+    Start-InstallStep "FCC package" "Installing or updating AnyRoute CC"
     Install-FreeClaudeCode
 
     Configure-AndConfirmFreeClaudeCode

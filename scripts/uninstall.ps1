@@ -9,7 +9,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$PackageName = "relay-code"
+$PackageName = "anyroute"
 $FccHomeDirname = ".fcc"
 $FccCommands = @(
     # Include retired entry points so older installations are fully stopped and removed.
@@ -29,7 +29,7 @@ $FccCommands = @(
     "fcc-doctor",
     "fcc-update",
     "fcc-init",
-    "relay-code"
+    "anyroute"
 )
 $script:UvPath = ""
 $script:UvToolBin = ""
@@ -38,7 +38,7 @@ function Show-Usage {
     @"
 Usage: uninstall.ps1 [options]
 
-Removes the Relay Code uv tool and deletes ~/.fcc/ after removal is verified.
+Removes the AnyRoute CC uv tool and deletes ~/.fcc/ after removal is verified.
 Does not remove uv, Claude Code, RTK, Headroom, the uv-managed Python runtime, or shared PATH entries.
 
 Options:
@@ -142,7 +142,7 @@ function Assert-NoFccProcessesRunning {
         }
     }
     if ($running.Count -gt 0) {
-        throw "Relay Code is still running ($($running -join ', ')). Stop those processes, then rerun uninstall."
+        throw "AnyRoute CC is still running ($($running -join ', ')). Stop those processes, then rerun uninstall."
     }
 }
 
@@ -156,7 +156,7 @@ function Initialize-UvContext {
 
     $uvCommand = Get-ApplicationCommand "uv"
     if (-not $uvCommand) {
-        throw "uv is required to remove the Relay Code tool. Install uv, then rerun this uninstaller; ~/.fcc was not deleted."
+        throw "uv is required to remove the AnyRoute CC tool. Install uv, then rerun this uninstaller; ~/.fcc was not deleted."
     }
     $script:UvPath = $uvCommand.Source
 
@@ -193,7 +193,7 @@ function Uninstall-FreeClaudeCode {
         return
     }
     if (Test-MissingUvToolError -Output $result.Output) {
-        Write-Host "Relay Code uv tool is already absent; verifying its entry points."
+        Write-Host "AnyRoute CC uv tool is already absent; verifying its entry points."
         return
     }
     if (-not [string]::IsNullOrWhiteSpace($result.Output)) {
@@ -233,7 +233,7 @@ function Disconnect-FccIntegrations {
 
 function Confirm-FccCommandsRemoved {
     if ($DryRun) {
-        Write-Host "+ verify all Relay Code entry points are absent from the uv tool bin directory"
+        Write-Host "+ verify all AnyRoute CC entry points are absent from the uv tool bin directory"
         return
     }
 
@@ -248,7 +248,7 @@ function Confirm-FccCommandsRemoved {
         }
     }
     if ($remaining.Count -gt 0) {
-        throw "Relay Code entry points remain after uv uninstall: $($remaining -join ', '); ~/.fcc was not deleted."
+        throw "AnyRoute CC entry points remain after uv uninstall: $($remaining -join ', '); ~/.fcc was not deleted."
     }
 }
 
@@ -287,8 +287,8 @@ function Test-FccDesktopShortcutTarget {
 
 function Remove-FccDesktopShortcuts {
     $shortcutPaths = @(
-        (Join-Path $env:USERPROFILE "Desktop\Relay Code.lnk"),
-        (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Relay Code.lnk")
+        (Join-Path $env:USERPROFILE "Desktop\AnyRoute CC.lnk"),
+        (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\AnyRoute CC.lnk")
     )
     $shell = New-Object -ComObject WScript.Shell
     foreach ($shortcutPath in $shortcutPaths) {
@@ -303,7 +303,7 @@ function Remove-FccDesktopShortcuts {
             $isFccShortcut = $false
         }
         if (-not $isFccShortcut) {
-            Write-Host "A shortcut not managed by Relay Code exists at $shortcutPath; leaving it unchanged."
+            Write-Host "A shortcut not managed by AnyRoute CC exists at $shortcutPath; leaving it unchanged."
             continue
         }
         Write-Host "+ Remove-Item -LiteralPath $(Format-Argument $shortcutPath) -Force"
@@ -347,25 +347,25 @@ if ($RemainingArgs.Count -gt 0) {
     throw "Unknown option: $($RemainingArgs -join ' ')"
 }
 if ([string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
-    throw "USERPROFILE is not set; cannot locate Relay Code data."
+    throw "USERPROFILE is not set; cannot locate AnyRoute CC data."
 }
 
-Write-Step "Checking for running Relay Code processes"
+Write-Step "Checking for running AnyRoute CC processes"
 Assert-NoFccProcessesRunning
 
-Write-Step "Locating the uv-managed Relay Code installation"
+Write-Step "Locating the uv-managed AnyRoute CC installation"
 Initialize-UvContext
 
 Write-Step "Disconnecting FCC editor/app integrations"
 Disconnect-FccIntegrations
 
-Write-Step "Removing the Relay Code uv tool"
+Write-Step "Removing the AnyRoute CC uv tool"
 Uninstall-FreeClaudeCode
 
-Write-Step "Verifying Relay Code entry points were removed"
+Write-Step "Verifying AnyRoute CC entry points were removed"
 Confirm-FccCommandsRemoved
 
-Write-Step "Removing Relay Code desktop shortcuts"
+Write-Step "Removing AnyRoute CC desktop shortcuts"
 Remove-FccDesktopShortcuts
 
 Write-Step "Purging FCC config and data from ~/.fcc"
@@ -376,6 +376,6 @@ if ($DryRun) {
     Write-Host "Dry run complete. No changes were made."
 }
 else {
-    Write-Host "Relay Code has been removed and verified."
+    Write-Host "AnyRoute CC has been removed and verified."
     Write-Host "uv, Claude Code, RTK, Headroom, the uv-managed Python runtime, and shared PATH entries were left installed."
 }

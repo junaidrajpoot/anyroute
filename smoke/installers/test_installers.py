@@ -29,7 +29,7 @@ UV_NEWER = ".".join(
     [*UV_MINIMUM.split(".")[:2], str(int(UV_MINIMUM.split(".")[2]) + 1)]
 )
 RELEASE_VERSION = "2.0.0"
-METADATA_URL = f"https://raw.githubusercontent.com/your-github-user/relay-code/v{RELEASE_VERSION}/pyproject.toml"
+METADATA_URL = f"https://raw.githubusercontent.com/junaidrajpoot/anyroute/v{RELEASE_VERSION}/pyproject.toml"
 
 FCC_COMMANDS = (
     "fcc-desktop",
@@ -48,7 +48,7 @@ FCC_COMMANDS = (
     "fcc-doctor",
     "fcc-update",
     "fcc-init",
-    "relay-code",
+    "anyroute",
 )
 
 CODING_AGENTS = ("claude",)
@@ -146,7 +146,7 @@ def test_install_sh_pins_selected_fcc_release(posix_harness: PosixHarness):
         "validate_args\ninstall_free_claude_code\ninstaller_path=''\nprint_installer_retry"
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    spec = "/v2.0.0/relay_code-2.0.0-py3-none-any.whl"
+    spec = "/v2.0.0/anyroute-2.0.0-py3-none-any.whl"
     assert any(call.endswith(spec) for call in posix_harness.calls())
     assert "/v2.0.0/scripts/install.sh" in result.stdout
     assert "FCC_INSTALL_VERSION=" in result.stdout
@@ -159,7 +159,7 @@ def test_install_ps1_pins_selected_fcc_release(powershell_harness: PowerShellHar
         "Install-FreeClaudeCode\n$script:InstallerPath = ''\nWrite-Output (Get-InstallerRetryCommand)"
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    spec = "/v2.0.0/relay_code-2.0.0-py3-none-any.whl"
+    spec = "/v2.0.0/anyroute-2.0.0-py3-none-any.whl"
     assert any(call.endswith(spec) for call in powershell_harness.calls())
     assert "/v2.0.0/scripts/install.ps1" in result.stdout
     assert "$env:FCC_INSTALL_VERSION = '2.0.0'" in result.stdout
@@ -225,7 +225,7 @@ def test_install_sh_update_compares_installed_fcc_with_selected_release(
             uv_bin / "uv",
             f"""#!/bin/sh
 [ "$*" = "tool list" ] || exit 35
-printf 'other-tool v9.9.9\\n- other\\nrelay-code v{installed}\\n- fcc-server\\n'
+printf 'other-tool v9.9.9\\n- other\\nanyroute v{installed}\\n- fcc-server\\n'
 """,
         )
     result = posix_harness.run_functions(
@@ -252,7 +252,7 @@ def test_install_ps1_update_compares_installed_fcc_with_selected_release(
             f"""@echo off
 if not "%~1 %~2"=="tool list" exit /b 35
 echo other-tool v9.9.9
-echo relay-code v{installed}
+echo anyroute v{installed}
 exit /b 0
 """,
         )
@@ -450,7 +450,7 @@ def _repo_root() -> Path:
 
 def _assert_uv_ready_without_fcc_install(calls: list[str]) -> None:
     assert "uv:--version" in calls
-    assert not any("--refresh-package relay-code" in call for call in calls)
+    assert not any("--refresh-package anyroute" in call for call in calls)
 
 
 def _write_executable(path: Path, text: str) -> None:
@@ -752,7 +752,7 @@ while [ "$#" -gt 0 ]; do
     shift
 done
 echo "download:$url" >> "$CALL_LOG"
-if [ "$url" = "https://raw.githubusercontent.com/your-github-user/relay-code/v${FCC_INSTALL_VERSION}/pyproject.toml" ]; then
+if [ "$url" = "https://raw.githubusercontent.com/junaidrajpoot/anyroute/v${FCC_INSTALL_VERSION}/pyproject.toml" ]; then
     [ "$FAIL_STEP" != "toolchain-download" ] || exit 41
     cat "$FAKE_FIXTURES/pyproject.toml"
     exit 0
@@ -846,7 +846,7 @@ if [ "$name" = "fcc-desktop" ] && [ "${1:-}" = "--install-macos-app" ]; then
     [ "$FAIL_STEP" = "macos-app-setup" ] && exit 37
 fi
 if [ "$name" = "fcc-server" ] && [ "${1:-}" = "--version" ]; then
-    echo "relay-code 3.5.18"
+    echo "anyroute 3.5.18"
 fi
 """,
     )
@@ -921,7 +921,7 @@ def test_install_sh_fresh_install_is_verified(posix_harness: PosixHarness) -> No
     result = posix_harness.run()
 
     assert result.returncode == 0, result.stderr
-    assert "Relay Code is installed and verified." in result.stdout
+    assert "AnyRoute CC is installed and verified." in result.stdout
     assert "Run Claude Code with: fcc-claude" in result.stdout
     calls = posix_harness.calls()
     assert calls.index("uv-install") < calls.index("uv:--version")
@@ -929,8 +929,8 @@ def test_install_sh_fresh_install_is_verified(posix_harness: PosixHarness) -> No
     assert calls.index("claude-install") < calls.index("claude:--version")
     assert any(
         call.startswith(
-            "uv:tool install --refresh-package relay-code "
-            f"--python {PYTHON_VERSION} relay-code @ "
+            "uv:tool install --refresh-package anyroute "
+            f"--python {PYTHON_VERSION} anyroute @ "
         )
         for call in calls
     )
@@ -1067,7 +1067,7 @@ def test_install_sh_stops_when_rtk_setup_fails(
     result = posix_harness.run("--rtk-headroom", fail_step=failure)
 
     assert result.returncode != 0
-    assert "Relay Code is installed and verified." in result.stdout
+    assert "AnyRoute CC is installed and verified." in result.stdout
     assert "fcc-server:--version" in posix_harness.calls()
     assert re.search(r"failed.*RTK configuration", result.stdout, re.IGNORECASE)
 
@@ -1084,7 +1084,7 @@ def test_install_sh_delegates_macos_bundle_to_installed_helper(
     assert calls.index("fcc-server:--version") < calls.index(
         "fcc-desktop:--install-macos-app"
     )
-    install = next(call for call in calls if "--refresh-package relay-code" in call)
+    install = next(call for call in calls if "--refresh-package anyroute" in call)
     assert "--managed-python" in install and "+gil" in install
 
 
@@ -1112,7 +1112,7 @@ def test_install_sh_macos_python_selection_overrides_only_its_preference(
     result = posix_harness.run_functions("install_free_claude_code")
     assert result.returncode == 0, result.stderr
     calls = posix_harness.calls()
-    install = next(call for call in calls if "--refresh-package relay-code" in call)
+    install = next(call for call in calls if "--refresh-package anyroute" in call)
     expected = []
     if system == "Darwin":
         expected.append(
@@ -1159,10 +1159,10 @@ def test_install_sh_stops_if_macos_bundle_setup_fails(
 
     assert result.returncode != 0
     assert "Command failed with exit code 37" in result.stderr
-    assert "Relay Code is installed and verified." in result.stdout
+    assert "AnyRoute CC is installed and verified." in result.stdout
     assert "Start the proxy with: fcc-server" in result.stdout
-    assert "Open Relay Code from Applications" not in result.stdout
-    assert not (posix_harness.root / "home" / "Desktop" / "Relay Code.app").exists()
+    assert "Open AnyRoute CC from Applications" not in result.stdout
+    assert not (posix_harness.root / "home" / "Desktop" / "AnyRoute CC.app").exists()
 
 
 @pytest.mark.parametrize("uv_version", (UV_MINIMUM, f"{UV_MINIMUM}+build.1", UV_NEWER))
@@ -1322,7 +1322,7 @@ def test_install_sh_stops_without_success_on_each_failure(
     result = posix_harness.run(fail_step=failure)
 
     assert result.returncode != 0
-    assert "Relay Code is installed and verified." not in result.stdout
+    assert "AnyRoute CC is installed and verified." not in result.stdout
     calls = posix_harness.calls()
     if failure == "path-update":
         failure_index = calls.index("uv:tool update-shell")
@@ -1350,7 +1350,7 @@ def test_install_sh_dry_run_never_executes_commands(
     assert result.returncode == 0, result.stderr
     assert posix_harness.calls() == []
     assert "Dry run complete. No changes were made." in result.stdout
-    assert "Relay Code is installed and verified." not in result.stdout
+    assert "AnyRoute CC is installed and verified." not in result.stdout
 
 
 def test_install_sh_rejects_broken_existing_client_without_replacing_it(
@@ -1414,7 +1414,7 @@ def test_install_sh_rechecks_for_fcc_process_before_tool_replacement(
     assert result.returncode != 0
     assert "fcc-server (PID 4242)" in result.stderr
     assert not any(
-        "--refresh-package relay-code" in call for call in posix_harness.calls()
+        "--refresh-package anyroute" in call for call in posix_harness.calls()
     )
 
 
@@ -1431,7 +1431,7 @@ def test_install_sh_ignores_similarly_named_process(
 @pytest.mark.parametrize(
     ("command_name", "process_args"),
     (
-        ("relay-code", "/home/user/.local/bin/relay-code"),
+        ("anyroute", "/home/user/.local/bin/anyroute"),
         ("fcc-server", "/usr/bin/python3 /home/user/.local/bin/fcc-server"),
     ),
 )
@@ -1733,7 +1733,7 @@ if "%FCC_NAME%"=="fcc-desktop" if "%1"=="--export-icon" (
     if not exist "%~dp2" mkdir "%~dp2"
     echo fake icon>"%~2"
 )
-if "%FCC_NAME%"=="fcc-server" if "%1"=="--version" echo relay-code 3.5.18
+if "%FCC_NAME%"=="fcc-server" if "%1"=="--version" echo anyroute 3.5.18
 exit /b 0
 """,
         encoding="utf-8",
@@ -1820,7 +1820,7 @@ function Invoke-RestMethod {
     [CmdletBinding()]
     param([string] $Uri, [string] $OutFile, [int] $TimeoutSec, [int] $MaximumRedirection)
     Add-Content -LiteralPath $env:CALL_LOG -Value "download:$Uri"
-    if ($Uri -eq "https://raw.githubusercontent.com/your-github-user/relay-code/v$env:FCC_INSTALL_VERSION/pyproject.toml") {
+    if ($Uri -eq "https://raw.githubusercontent.com/junaidrajpoot/anyroute/v$env:FCC_INSTALL_VERSION/pyproject.toml") {
         if ($env:FAIL_STEP -eq "toolchain-download") { throw "simulated metadata failure" }
         return [IO.File]::ReadAllText((Join-Path $env:FAKE_FIXTURES "pyproject.toml"))
     }
@@ -2066,7 +2066,7 @@ def test_install_ps1_fresh_install_is_verified(
     result = powershell_harness.run()
 
     assert result.returncode == 0, result.stderr
-    assert "Relay Code is installed and verified." in result.stdout
+    assert "AnyRoute CC is installed and verified." in result.stdout
     assert "Run Claude Code with: fcc-claude" in result.stdout
     calls = powershell_harness.calls()
     assert calls.index("uv-install") < calls.index("uv:--version")
@@ -2074,9 +2074,9 @@ def test_install_ps1_fresh_install_is_verified(
     assert calls.index("claude-install") < calls.index("claude:--version")
     assert any(
         call.startswith(
-            "uv:tool install --refresh-package relay-code "
+            "uv:tool install --refresh-package anyroute "
             f"--python cpython-{PYTHON_VERSION}-windows-x86_64-none "
-            "relay-code"
+            "anyroute"
         )
         for call in calls
     )
@@ -2091,7 +2091,7 @@ def test_install_ps1_fresh_install_is_verified(
     icon = home / ".fcc" / "app-icon.ico"
     assert icon.read_text(encoding="utf-8").strip() == "fake icon"
     assert calls[-1] == f'fcc-desktop:--export-icon "{icon}"'
-    desktop_shortcut = home / "Desktop" / "Relay Code.lnk"
+    desktop_shortcut = home / "Desktop" / "AnyRoute CC.lnk"
     assert desktop_shortcut.is_file()
     assert (
         _windows_shortcut_icon(
@@ -2107,7 +2107,7 @@ def test_install_ps1_fresh_install_is_verified(
         / "Windows"
         / "Start Menu"
         / "Programs"
-        / "Relay Code.lnk"
+        / "AnyRoute CC.lnk"
     ).is_file()
 
 
@@ -2248,11 +2248,11 @@ def test_install_ps1_stops_if_windows_icon_export_fails(
 
     assert result.returncode != 0
     assert "Command failed with exit code 56" in result.stderr
-    assert "Relay Code is installed and verified." in result.stdout
+    assert "AnyRoute CC is installed and verified." in result.stdout
     assert "start the proxy with: fcc-server" in result.stdout
-    assert "Open the Relay Code desktop shortcut" not in result.stdout
+    assert "Open the AnyRoute CC desktop shortcut" not in result.stdout
     home = Path(powershell_harness.env["USERPROFILE"])
-    assert not (home / "Desktop" / "Relay Code.lnk").exists()
+    assert not (home / "Desktop" / "AnyRoute CC.lnk").exists()
 
 
 def test_install_ps1_preserves_unowned_desktop_shortcut(
@@ -2260,7 +2260,7 @@ def test_install_ps1_preserves_unowned_desktop_shortcut(
 ) -> None:
     powershell_harness.add_uv(UV_MINIMUM)
     desktop_shortcut = (
-        Path(powershell_harness.env["USERPROFILE"]) / "Desktop" / "Relay Code.lnk"
+        Path(powershell_harness.env["USERPROFILE"]) / "Desktop" / "AnyRoute CC.lnk"
     )
     unrelated_target = powershell_harness.root / "unrelated.cmd"
     unrelated_target.write_text("@echo off\n", encoding="utf-8")
@@ -2276,9 +2276,9 @@ def test_install_ps1_preserves_unowned_desktop_shortcut(
     )
 
     assert result.returncode == 0, result.stderr
-    assert "not managed by Relay Code" in result.stdout
+    assert "not managed by AnyRoute CC" in result.stdout
     assert desktop_shortcut.read_bytes() == original_shortcut
-    assert "Open the Relay Code desktop shortcut" not in result.stdout
+    assert "Open the AnyRoute CC desktop shortcut" not in result.stdout
     assert "start the proxy with: fcc-server" in result.stdout
 
 
@@ -2465,7 +2465,7 @@ def test_install_ps1_stops_without_success_on_each_failure(
         assert "Installer scenario completed." not in result.stdout
 
     assert result.returncode != 0
-    assert "Relay Code is installed and verified." not in result.stdout
+    assert "AnyRoute CC is installed and verified." not in result.stdout
     calls = powershell_harness.calls()
     if failure == "path-update":
         failure_index = calls.index("uv:tool update-shell")
@@ -2493,7 +2493,7 @@ def test_install_ps1_dry_run_never_executes_commands(
     assert result.returncode == 0, result.stderr
     assert powershell_harness.calls() == []
     assert "Dry run complete. No changes were made." in result.stdout
-    assert "Relay Code is installed and verified." not in result.stdout
+    assert "AnyRoute CC is installed and verified." not in result.stdout
 
 
 def test_install_ps1_rejects_broken_existing_client_without_replacing_it(
@@ -2560,7 +2560,7 @@ def test_install_ps1_rechecks_for_fcc_process_before_tool_replacement(
     assert result.returncode != 0
     assert "fcc-server (PID 4242)" in result.stderr
     assert not any(
-        "--refresh-package relay-code" in call for call in powershell_harness.calls()
+        "--refresh-package anyroute" in call for call in powershell_harness.calls()
     )
 
 
@@ -2585,7 +2585,7 @@ def test_installers_use_native_clients_and_single_python_selection() -> None:
         assert "git+" not in text
         assert "git --version" not in text
         assert (
-            "https://github.com/your-github-user/relay-code/archive/refs/heads/main.zip"
+            "https://github.com/junaidrajpoot/anyroute/archive/refs/heads/main.zip"
             not in text
         )
         assert "--refresh-package" in text
@@ -2725,8 +2725,8 @@ def _assert_installer_recovers_after_verification_failure(
 
     assert failed.returncode != 0
     assert not any(call.startswith("rtk:init") for call in harness.calls())
-    assert not (home / "Desktop" / "Relay Code.lnk").exists()
-    assert "Relay Code is installed and verified." not in failed.stdout
+    assert not (home / "Desktop" / "AnyRoute CC.lnk").exists()
+    assert "AnyRoute CC is installed and verified." not in failed.stdout
     assert re.search(r"completed.*FCC package", failed.stdout, re.IGNORECASE)
     assert re.search(r"failed.*FCC verification", failed.stdout, re.IGNORECASE)
     assert re.search(r"not attempted.*RTK", failed.stdout, re.IGNORECASE)
@@ -2744,7 +2744,7 @@ def _assert_installer_recovers_after_verification_failure(
     recovered = harness.run(*options)
 
     assert recovered.returncode == 0, recovered.stderr
-    assert "Relay Code is installed and verified." in recovered.stdout
+    assert "AnyRoute CC is installed and verified." in recovered.stdout
     retry_calls = harness.calls()[calls_before_retry:]
     assert "claude-install" not in retry_calls
     verification = retry_calls.index("fcc-server:--version")
@@ -2913,7 +2913,7 @@ def test_install_ps1_preview_creates_no_log_or_probe(
     assert powershell_harness.calls() == []
     assert not (Path(powershell_harness.env["USERPROFILE"]) / ".fcc/logs").exists()
     if option == "-DryRun":
-        assert "releases/download/v<selected-release>/relay_code-" in result.stdout
+        assert "releases/download/v<selected-release>/anyroute-" in result.stdout
 
 
 @pytest.mark.parametrize("option", ["--help", "--dry-run"])
@@ -2927,7 +2927,7 @@ def test_install_sh_preview_creates_no_log_or_probe(
     assert posix_harness.calls() == []
     assert not (Path(posix_harness.env["HOME"]) / ".fcc/logs").exists()
     if option == "--dry-run":
-        assert "releases/download/v<selected-release>/relay_code-" in result.stdout
+        assert "releases/download/v<selected-release>/anyroute-" in result.stdout
 
 
 def test_install_sh_piped_failure_retries_downloaded_installer(
@@ -2942,7 +2942,7 @@ def test_install_sh_piped_failure_retries_downloaded_installer(
         line for line in result.stdout.splitlines() if line.startswith("Retry:")
     )
     assert (
-        f"https://raw.githubusercontent.com/your-github-user/relay-code/v{RELEASE_VERSION}/scripts/install.sh"
+        f"https://raw.githubusercontent.com/junaidrajpoot/anyroute/v{RELEASE_VERSION}/scripts/install.sh"
         in retry
     )
     assert f"| FCC_INSTALL_VERSION='{RELEASE_VERSION}' sh -s --" in retry
@@ -3001,7 +3001,7 @@ def _assert_installer_keeps_launch_instructions_after_rtk_failure(
         "-RtkHeadroom" if windows else "--rtk-headroom", fail_step="rtk-init-claude"
     )
     assert result.returncode != 0
-    assert "Relay Code is installed and verified." in result.stdout
+    assert "AnyRoute CC is installed and verified." in result.stdout
     assert "Run Claude Code with: fcc-claude" in result.stdout
     assert "Failed: RTK configuration" in result.stdout
     assert "Retry:" in result.stdout

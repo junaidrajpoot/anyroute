@@ -95,7 +95,7 @@ _PROVIDER_IDS = tuple(PROVIDER_CATALOG)
 
 def test_web_tool_user_agent_reports_installed_package_version() -> None:
     assert {
-        "User-Agent": (f"Mozilla/5.0 compatible; relay-code/{package_version()}")
+        "User-Agent": (f"Mozilla/5.0 compatible; anyroute/{package_version()}")
     } == web_tool_constants.WEB_TOOL_HTTP_HEADERS
 
 

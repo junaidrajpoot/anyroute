@@ -3,7 +3,7 @@ requires = ["hatchling", "hatch-vcs>=0.5.0"]
 build-backend = "hatchling.build"
 
 [project]
-name = "relay-code"
+name = "anyroute"
 dynamic = ["version"]
 description = "Local proxy connecting Claude Code to OpenAI-compatible AI providers"
 readme = "README.md"

@@ -14,12 +14,12 @@
 typedef struct PyInitConfig PyInitConfig;
 
 static int fail(NSString *reason) {
-    fprintf(stderr, "Relay Code: %s\n", reason.UTF8String);
+    fprintf(stderr, "AnyRoute CC: %s\n", reason.UTF8String);
     [NSApplication sharedApplication];
     NSAlert *alert = [[NSAlert alloc] init];
-    alert.messageText = @"Relay Code could not start";
+    alert.messageText = @"AnyRoute CC could not start";
     alert.informativeText = [reason stringByAppendingString:
-        @"\n\nRerun the Relay Code installer to repair the desktop launcher."];
+        @"\n\nRerun the AnyRoute CC installer to repair the desktop launcher."];
     [alert addButtonWithTitle:@"OK"];
     [NSApp activateIgnoringOtherApps:YES];
     [alert runModal];
@@ -99,7 +99,7 @@ int main(int argc, char **argv) {
         }
         PyInitConfig_Free(config);
         int exitCode = Py_RunMain();
-        if (exitCode != 0) return fail(@"Relay Code could not finish starting. Check its logs for details.");
+        if (exitCode != 0) return fail(@"AnyRoute CC could not finish starting. Check its logs for details.");
         return 0;
     }
 }

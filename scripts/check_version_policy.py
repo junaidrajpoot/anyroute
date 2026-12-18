@@ -91,7 +91,7 @@ def check_packaging(head: str) -> None:
         "project"
     ]
     if (
-        project["name"] != "relay-code"
+        project["name"] != "anyroute"
         or "version" in project
         or "version" not in project.get("dynamic", [])
     ):
@@ -102,7 +102,7 @@ def check_packaging(head: str) -> None:
     roots = [
         p
         for p in packages
-        if p["name"] == "relay-code" and p.get("source") == {"editable": "."}
+        if p["name"] == "anyroute" and p.get("source") == {"editable": "."}
     ]
     if len(roots) != 1 or "version" in roots[0]:
         raise ValueError("uv.lock must have one editable FCC package without a version")

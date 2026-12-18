@@ -39,7 +39,7 @@ class ModelCatalogView(StrEnum):
 class ModelResponse(BaseModel):
     object: Literal["model"] = "model"
     created: int = 0
-    owned_by: str = "relay-code"
+    owned_by: str = "anyroute"
     created_at: str
     display_name: str
     id: str

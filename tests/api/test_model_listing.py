@@ -361,7 +361,7 @@ def test_direct_model_views_exclude_claude_aliases_and_duplicate_variants() -> N
     assert array_payload(responses["data"])[0] == {
         "object": "model",
         "created": 0,
-        "owned_by": "relay-code",
+        "owned_by": "anyroute",
         "created_at": "1970-01-01T00:00:00Z",
         "display_name": "deepseek/deepseek-chat",
         "id": "deepseek/deepseek-chat",

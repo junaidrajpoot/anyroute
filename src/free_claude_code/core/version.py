@@ -1,9 +1,9 @@
-"""Canonical installed Relay Code package version."""
+"""Canonical installed AnyRoute CC package version."""
 
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as distribution_version
 
-_DISTRIBUTION_NAME = "relay-code"
+_DISTRIBUTION_NAME = "anyroute"
 _UNKNOWN_VERSION = "0+unknown"
 
 

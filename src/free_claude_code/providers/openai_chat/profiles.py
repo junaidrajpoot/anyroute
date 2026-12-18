@@ -567,7 +567,7 @@ OPENAI_CHAT_PROFILES: dict[str, OpenAIChatProfile] = {
             disabled_value="none",
             enabled_value="max",
         ),
-        user_agent="relay-code",
+        user_agent="anyroute",
     ),
     "minimax": OpenAIChatProfile(
         _policy(

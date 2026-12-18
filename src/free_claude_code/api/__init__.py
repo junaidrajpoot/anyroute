@@ -1,1 +1,1 @@
-"""HTTP API adapter for Relay Code."""
+"""HTTP API adapter for AnyRoute CC."""
