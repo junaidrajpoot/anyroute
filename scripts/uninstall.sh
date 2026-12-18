@@ -99,10 +99,12 @@ add_known_uv_paths() {
 ar_process_ids() {
     command_name=$1
 
+    # Match the program itself (or the script Python runs), never a mention of the
+    # name elsewhere on a command line, such as a GitHub URL ending in /anyroute.
     if command -v pgrep >/dev/null 2>&1; then
         {
             pgrep -x "$command_name" 2>/dev/null || true
-            pgrep -f "(^|/)${command_name}([[:space:]]|$)" 2>/dev/null || true
+            pgrep -f "^([^[:space:]]*/)?([^[:space:]]*python[0-9.]*[[:space:]]+(-[^[:space:]]+[[:space:]]+)?([^[:space:]]*/)?)?${command_name}([[:space:]]|$)" 2>/dev/null || true
         } | sort -nu
         return 0
     fi
@@ -110,7 +112,7 @@ ar_process_ids() {
     ps -A -o pid= -o args= 2>/dev/null |
         awk -v command_name="$command_name" '
             BEGIN {
-                pattern = "(^|/)" command_name "([[:space:]]|$)"
+                pattern = "^([^[:space:]]*/)?([^[:space:]]*python[0-9.]*[[:space:]]+(-[^[:space:]]+[[:space:]]+)?([^[:space:]]*/)?)?" command_name "([[:space:]]|$)"
             }
             {
                 process_id = $1
