@@ -5,16 +5,6 @@ set -eu
 PYTHON_VERSION="<release-python>"
 MIN_UV_VERSION="<release-uv-minimum>"
 CLAUDE_INSTALL_URL="https://claude.ai/install.sh"
-CODEX_INSTALL_URL="https://chatgpt.com/codex/install.sh"
-PI_INSTALL_URL="https://pi.dev/install.sh"
-OPENCODE_INSTALL_URL="https://opencode.ai/v2/install"
-HERMES_INSTALL_URL="https://hermes-agent.nousresearch.com/install.sh"
-MIN_DSH_VERSION="0.2.0-rc.2"
-DSH_PACKAGE="@deepseek-ai/dsh@latest"
-GROK_INSTALL_URL="https://x.ai/cli/install.sh"
-MUSE_INSTALL_URL="https://dev.meta.ai/install.sh"
-AGY_INSTALL_URL="https://antigravity.google/cli/install.sh"
-MIN_AGY_VERSION="1.5.9"
 RTK_VERSION="0.44.2"
 FCC_WHEEL_STEM="relay_code"
 HEADROOM_PACKAGE="headroom-ai[mcp]==0.40.0"
@@ -25,25 +15,12 @@ FCC_COMMANDS="fcc-desktop fcc-server fcc-claude fcc-codex fcc-pi fcc-opencode fc
 
 dry_run=0
 update_only=0
-voice_local=0
 fcc_install_version=${FCC_INSTALL_VERSION:-}
 install_claude=1
-install_codex=1
-install_pi=1
-install_opencode=1
-install_cline=0
-install_hermes=1
-install_dsh=1
-install_grok=1
-install_muse=1
-install_aider=1
-install_agy=1
 enable_rtk_headroom=0
-torch_backend=""
 temporary_file=""
 temporary_binary=""
 tool_bin=""
-pi_available=0
 rtk_path=""
 headroom_path=""
 install_log=""
@@ -68,11 +45,9 @@ show_usage() {
     cat <<'USAGE'
 Usage: install.sh [options]
 
-Installs or updates Relay Code and lets you choose which coding agents to install or verify.
+Installs or updates Relay Code and installs or verifies Claude Code.
 
 Options:
-  --voice-local            Install local Whisper voice transcription support.
-  --torch-backend VALUE    Use a uv PyTorch backend, such as cu130. Requires local voice.
   --rtk-headroom           Install and configure RTK + Headroom token optimization.
   --update                 Skip when FCC is already this release or newer.
   --dry-run                Print commands without running them.
@@ -161,11 +136,6 @@ print_installer_retry() {
         fi
         printf 'sh -s --'
     fi
-    [ "$voice_local" -eq 0 ] || printf ' --voice-local'
-    if [ -n "$torch_backend" ]; then
-        printf ' --torch-backend '
-        shell_quote "$torch_backend"
-    fi
     [ "$enable_rtk_headroom" -eq 0 ] || printf ' --rtk-headroom'
     printf '\n'
 }
@@ -239,124 +209,24 @@ prompt_yes_no() {
     done
 }
 
-find_installed_coding_agent() (
-    # Lookup may prepare search paths, but must not change the installer's state.
-    case "$1" in
-        pi|cline|dsh)
-            add_npm_bin_directories
-            ;;
-        aider)
-            if ! command -v aider >/dev/null 2>&1; then
-                if [ -n "${UV_TOOL_BIN_DIR:-}" ]; then
-                    add_path_entry "$UV_TOOL_BIN_DIR"
-                elif [ -n "${XDG_BIN_HOME:-}" ]; then
-                    add_path_entry "$XDG_BIN_HOME"
-                elif [ -n "${XDG_DATA_HOME:-}" ]; then
-                    add_path_entry "$XDG_DATA_HOME/../bin"
-                elif [ -n "${HOME:-}" ]; then
-                    add_path_entry "$HOME/.local/bin"
-                fi
-            fi
-            ;;
-    esac
-
-    if [ "$1" = opencode ] && [ -n "$original_opencode_path" ]; then
-        printf '%s\n' "$original_opencode_path"
-        return 0
-    fi
-    command_path=$(command -v "$1" 2>/dev/null) || return 1
-    if [ "$1" = pi ] && [ "$dry_run" -eq 0 ]; then
-        pi_command_is_compatible || return 1
-    fi
-    printf '%s\n' "$command_path"
-)
-
-select_coding_agent() {
-    if find_installed_coding_agent "$1" >/dev/null; then
-        printf '%s already installed; will verify.\n' "$2" >&4
-        return 0
-    fi
-    prompt_yes_no "Install $2 for $3?"
-}
-
-choose_coding_agents() {
+choose_installer_options() {
     selection_input=$1
     selection_output=$2
     exec 3<"$selection_input"
     exec 4>"$selection_output"
 
-    while :; do
-        if select_coding_agent claude "Claude Code" fcc-claude; then
-            install_claude=1
-        else
-            install_claude=0
-        fi
-        if select_coding_agent codex Codex fcc-codex; then
-            install_codex=1
-        else
-            install_codex=0
-        fi
-        if select_coding_agent pi Pi fcc-pi; then
-            install_pi=1
-        else
-            install_pi=0
-        fi
-        if select_coding_agent opencode OpenCode fcc-opencode; then
-            install_opencode=1
-        else
-            install_opencode=0
-        fi
-
-        if select_coding_agent cline "Cline CLI" fcc-cline; then
-            install_cline=1
-        else
-            install_cline=0
-        fi
-
-        if select_coding_agent hermes "Hermes Agent" fcc-hermes; then
-            install_hermes=1
-        else
-            install_hermes=0
-        fi
-
-        if select_coding_agent dsh "DeepSeek Harness" fcc-dsh; then
-            install_dsh=1
-        else
-            install_dsh=0
-        fi
-
-        if select_coding_agent grok "Grok Build" fcc-grok; then
-            install_grok=1
-        else
-            install_grok=0
-        fi
-
-        if select_coding_agent muse "Muse Code" fcc-muse; then
-            install_muse=1
-        else
-            install_muse=0
-        fi
-
-        if select_coding_agent aider Aider fcc-aider; then
-            install_aider=1
-        else
-            install_aider=0
-        fi
-
-        if select_coding_agent agy "Antigravity CLI" fcc-agy; then
-            install_agy=1
-        else
-            install_agy=0
-        fi
-
-        if [ "$install_claude" -eq 1 ] || [ "$install_codex" -eq 1 ] || [ "$install_pi" -eq 1 ] || [ "$install_opencode" -eq 1 ] || [ "$install_cline" -eq 1 ] || [ "$install_hermes" -eq 1 ] || [ "$install_dsh" -eq 1 ] || [ "$install_grok" -eq 1 ] || [ "$install_muse" -eq 1 ] || [ "$install_aider" -eq 1 ] || [ "$install_agy" -eq 1 ]; then
-            break
-        fi
-        printf 'Select at least one coding agent.\n\n' >&4
-    done
+    if command -v claude >/dev/null 2>&1; then
+        printf 'Claude Code already installed; will verify.\n' >&4
+        install_claude=1
+    elif prompt_yes_no "Install Claude Code for fcc-claude?" yes; then
+        install_claude=1
+    else
+        install_claude=0
+        printf 'Skipping Claude Code. Install it later to use fcc-claude; Claude Desktop and IDE extensions can still use Relay Code.\n' >&4
+    fi
 
     if [ "$enable_rtk_headroom" -eq 0 ]; then
-        if prompt_yes_no "Enable RTK + Headroom token optimization?" no; then
+        if prompt_yes_no "Enable RTK + Headroom token optimization for Claude Code?" no; then
             enable_rtk_headroom=1
         fi
     fi
@@ -444,14 +314,6 @@ add_known_bin_directories() {
     if [ -n "${HOME:-}" ]; then
         add_path_entry "$HOME/.local/bin"
         add_path_entry "$HOME/.cargo/bin"
-        add_path_entry "$HOME/.opencode/bin"
-        add_path_entry "${XDG_DATA_HOME:-$HOME/.local/share}/pi-node/current/bin"
-    fi
-
-    if [ -n "${GROK_BIN_DIR:-}" ]; then
-        add_path_entry "$GROK_BIN_DIR"
-    elif [ -n "${HOME:-}" ]; then
-        add_path_entry "$HOME/.grok/bin"
     fi
 
     export PATH
@@ -471,19 +333,6 @@ add_uv_tool_bin_directory() {
     add_path_entry "$tool_bin"
     export PATH
     hash -r 2>/dev/null || true
-}
-
-add_npm_bin_directories() {
-    [ "$dry_run" -eq 0 ] || return 0
-    add_known_bin_directories
-    if command -v npm >/dev/null 2>&1; then
-        pi_npm_prefix=$(npm prefix -g 2>/dev/null || npm config get prefix 2>/dev/null || true)
-        if [ -n "$pi_npm_prefix" ]; then
-            add_path_entry "$pi_npm_prefix/bin"
-            export PATH
-            hash -r 2>/dev/null || true
-        fi
-    fi
 }
 
 fcc_process_ids() {
@@ -544,26 +393,10 @@ download_and_run() {
     interpreter=$2
     label=$3
     shift 3
-    non_interactive=0
-    if [ "$#" -gt 0 ]; then
-        non_interactive=$1
-        shift
-    fi
 
     if [ "$dry_run" -eq 1 ]; then
         print_command curl -fsSL "$url" -o "<temporary-script>"
-        if [ "$non_interactive" -eq 1 ]; then
-            printf '+ CODEX_NON_INTERACTIVE=1 '
-            quote_arg "$interpreter"
-            printf ' <temporary-script>'
-            for arg in "$@"; do
-                printf ' '
-                quote_arg "$arg"
-            done
-            printf '\n'
-        else
-            print_command "$interpreter" "<temporary-script>" "$@"
-        fi
+        print_command "$interpreter" "<temporary-script>" "$@"
         return 0
     fi
 
@@ -582,30 +415,12 @@ download_and_run() {
 
     installer_started=$(date +%s)
     write_install_log "$(print_command "$interpreter" "$temporary_file" "$@")"
-    if [ "$non_interactive" -eq 1 ]; then
-        printf '+ CODEX_NON_INTERACTIVE=1 '
-        quote_arg "$interpreter"
-        printf ' '
-        quote_arg "$temporary_file"
-        for arg in "$@"; do
-            printf ' '
-            quote_arg "$arg"
-        done
-        printf '\n'
-        if CODEX_NON_INTERACTIVE=1 "$interpreter" "$temporary_file" "$@"; then
-            :
-        else
-            status=$?
-            fail "$label installation failed with exit code $status."
-        fi
+    print_command "$interpreter" "$temporary_file" "$@"
+    if "$interpreter" "$temporary_file" "$@"; then
+        :
     else
-        print_command "$interpreter" "$temporary_file" "$@"
-        if "$interpreter" "$temporary_file" "$@"; then
-            :
-        else
-            status=$?
-            fail "$label installation failed with exit code $status."
-        fi
+        status=$?
+        fail "$label installation failed with exit code $status."
     fi
 
     write_install_log "$label installer completed after $(($(date +%s) - installer_started))s"
@@ -624,31 +439,6 @@ verify_command() {
 
     command_path=$(command -v "$command_name" 2>/dev/null) || fail "$display_name was installed, but '$command_name' is not available on PATH."
     run "$command_path" --version
-}
-
-pi_command_is_compatible() {
-    pi_command_path=$(command -v pi 2>/dev/null) || return 1
-    pi_help=$("$pi_command_path" --help 2>/dev/null) || return 1
-    case "$pi_help" in
-        *--extension*) ;;
-        *) return 1 ;;
-    esac
-    case "$pi_help" in
-        *--models*) return 0 ;;
-        *) return 1 ;;
-    esac
-}
-
-verify_pi_command() {
-    if [ "$dry_run" -eq 1 ]; then
-        printf '+ pi --help (verify --extension and --models support)\n'
-        print_command pi --version
-        return 0
-    fi
-
-    pi_command_path=$(command -v pi 2>/dev/null) || fail "Pi was installed, but 'pi' is not available on PATH."
-    pi_command_is_compatible || fail "The 'pi' command at $pi_command_path is not a compatible Pi Coding Agent."
-    run "$pi_command_path" --version
 }
 
 verify_rtk_command() {
@@ -792,7 +582,7 @@ ensure_rtk_claude_config_directory() {
     run mkdir -p "$rtk_claude_config_directory"
 }
 
-configure_rtk_for_selected_agents() {
+configure_rtk_for_claude() {
     [ "$enable_rtk_headroom" -eq 1 ] || return 0
 
     step "Installing and configuring RTK token optimization"
@@ -801,15 +591,8 @@ configure_rtk_for_selected_agents() {
     if [ "$install_claude" -eq 1 ]; then
         ensure_rtk_claude_config_directory
         run_rtk_init init --global --auto-patch
-    fi
-    if [ "$install_codex" -eq 1 ]; then
-        run_rtk_init init --global --codex
-    fi
-    if [ "$install_pi" -eq 1 ] && [ "$pi_available" -eq 1 ]; then
-        run_rtk_init init --global --agent pi
-    fi
-    if [ "$install_cline" -eq 1 ]; then
-        printf 'Optional for each project: cd <project> && RTK_TELEMETRY_DISABLED=1 rtk init --agent cline\n'
+    else
+        printf 'RTK hook setup skipped: Claude Code was not selected.\n'
     fi
 }
 
@@ -831,21 +614,13 @@ ensure_headroom() {
     run "$headroom_path" mcp install --help
 }
 
-configure_headroom_for_selected_agents() {
-    # Headroom 0.40.0's OpenCode registrar uses the pre-v2 schema.
-    printf 'Headroom setup supports Claude Code, Codex, and Grok. Other selected agents are skipped.\n'
-    set --
-    [ "$install_claude" -eq 0 ] || set -- "$@" claude
-    [ "$install_codex" -eq 0 ] || set -- "$@" codex
-    [ "$install_grok" -eq 0 ] || set -- "$@" grok
-    if [ "$#" -eq 0 ]; then
-        printf 'Headroom registration skipped: no supported agents selected.\n'
+configure_headroom_for_claude() {
+    if [ "$install_claude" -eq 0 ]; then
+        printf 'Headroom registration skipped: Claude Code was not selected.\n'
         return 0
     fi
-    for headroom_agent in "$@"; do
-        # Upstream resolves the server executable from PATH.
-        run env "PATH=$(dirname "$headroom_path"):$PATH" "$headroom_path" mcp install --agent "$headroom_agent"
-    done
+    # Upstream resolves the server executable from PATH.
+    run env "PATH=$(dirname "$headroom_path"):$PATH" "$headroom_path" mcp install --agent claude
 }
 
 ensure_claude() {
@@ -858,591 +633,6 @@ ensure_claude() {
     fi
 
     verify_command claude "Claude Code"
-}
-
-ensure_codex() {
-    if command -v codex >/dev/null 2>&1; then
-        install_step_outcome=Reused
-        printf 'Codex already found on PATH; verifying it.\n'
-    else
-        download_and_run "$CODEX_INSTALL_URL" sh "Codex" 1
-        add_known_bin_directories
-    fi
-
-    verify_command codex "Codex"
-}
-
-ensure_pi() {
-    pi_available=0
-    add_npm_bin_directories
-    existing_pi_path=$(command -v pi 2>/dev/null || true)
-
-    if [ "$dry_run" -eq 1 ] && command -v pi >/dev/null 2>&1; then
-        install_step_outcome=Reused
-        printf 'Pi already found on PATH; verifying it.\n'
-    elif pi_command_is_compatible; then
-        install_step_outcome=Reused
-        printf 'Pi already found on PATH; verifying it.\n'
-    else
-        if [ -n "$existing_pi_path" ]; then
-            printf "The existing 'pi' command at %s is not Pi Coding Agent; installing Pi.\n" "$existing_pi_path"
-        fi
-        download_and_run "$PI_INSTALL_URL" sh "Pi"
-        add_npm_bin_directories
-
-        if [ "$dry_run" -eq 0 ]; then
-            current_pi_path=$(command -v pi 2>/dev/null || true)
-            if [ -z "$current_pi_path" ] ||
-                { [ -n "$existing_pi_path" ] &&
-                    [ "$current_pi_path" = "$existing_pi_path" ] &&
-                    ! pi_command_is_compatible; }; then
-                install_step_outcome=Skipped
-                printf 'Pi was not installed; continuing without it.\n'
-                return 0
-            fi
-        fi
-    fi
-
-    verify_pi_command
-    pi_available=1
-}
-
-opencode_version() {
-    opencode_output=$("$1" --version) || return 1
-    printf '%s\n' "$opencode_output" | sed -nE 's/^[[:space:]]*(opencode([[:space:]]+version)?[[:space:]]+)?v?([0-9]+\.[0-9]+\.[0-9]+)(\+[0-9A-Za-z.-]+)?[[:space:]]*$/\3\4/p'
-}
-
-opencode_rtk_plugin() {
-    opencode_plugin_path="$HOME/.config/opencode/plugins/rtk.ts"
-    if [ ! -e "$opencode_plugin_path" ] && [ ! -L "$opencode_plugin_path" ]; then
-        return 0
-    fi
-    [ -f "$opencode_plugin_path" ] && [ ! -L "$opencode_plugin_path" ] ||
-        fail "Disable or migrate the RTK plugin at $opencode_plugin_path manually, then rerun the installer."
-    # The backup lives in .config/opencode; check its parents as well as the
-    # plugin directory so a linked parent cannot redirect either mutation.
-    for opencode_parent in "$HOME/.config" "$HOME/.config/opencode" "$HOME/.config/opencode/plugins"; do
-        [ ! -L "$opencode_parent" ] ||
-            fail "The RTK plugin directory is linked: $opencode_parent. Disable or migrate it manually, then rerun the installer."
-    done
-    if command -v sha256sum >/dev/null 2>&1; then
-        opencode_plugin_hash=$(sha256sum "$opencode_plugin_path") || return 1
-    elif command -v shasum >/dev/null 2>&1; then
-        opencode_plugin_hash=$(shasum -a 256 "$opencode_plugin_path") || return 1
-    else
-        fail "Checking the old OpenCode RTK plugin requires sha256sum or shasum."
-    fi
-    [ "${opencode_plugin_hash%% *}" = "6530c131946c84892f9522abd68d4e513e1e658d8ddbad1f59388c86ebbcb6bb" ] ||
-        fail "The RTK plugin at $opencode_plugin_path was modified or is unrecognized. Disable or migrate it manually, then rerun the installer."
-    printf '%s\n' "$opencode_plugin_path"
-}
-
-assert_no_opencode_processes_running() {
-    [ -z "$(fcc_process_ids opencode)$(fcc_process_ids opencode2)" ] ||
-        fail "Close OpenCode before replacing its executable or RTK plugin, then rerun the installer."
-}
-
-run_opencode_installer() {
-    # Recheck after the script download. Upstream owns the actual installation.
-    assert_no_opencode_processes_running
-    VERSION= bash "$@"
-}
-
-latest_opencode_v1() {
-    tags=$(curl -fsSL --max-time 10 "https://registry.npmjs.org/-/package/opencode-ai/dist-tags") ||
-        fail "Could not discover the latest OpenCode 1 release. Upgrade OpenCode manually, then rerun the installer."
-    latest=$(printf '%s' "$tags" | tr '\r\n' '  ' | tr ',{}' '\n' | sed -n 's/^[[:space:]]*"latest"[[:space:]]*:[[:space:]]*//p' | sed 's/[[:space:]]*$//')
-    version=$(printf '%s' "$latest" | sed -n 's/^"\(1\.[0-9][0-9]*\.[0-9][0-9]*\)"$/\1/p')
-    if [ "$latest" != "\"$version\"" ] ||
-        ! printf '%s\n' "$version" | grep -Eq '^1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' ||
-        ! stable_version_is_supported "$version" "1.19.0"; then
-        fail "The OpenCode registry did not return one stable v1 release at or above 1.19.0. Upgrade OpenCode manually, then rerun the installer."
-    fi
-    printf '%s\n' "$version"
-}
-
-run_opencode_upgrade() {
-    opencode_upgrade_target=$1
-    assert_no_opencode_processes_running
-    opencode_saved_path=$PATH
-    if [ -n "${original_opencode_path:-}" ] && [ -n "${original_opencode_search_path:-}" ]; then
-        # Installer-added directories must not hide a failed upgrade behind another copy.
-        PATH=$original_opencode_search_path
-        export PATH
-    fi
-    print_command "$opencode_path" upgrade "$opencode_upgrade_target"
-    write_install_log "$(print_command "$opencode_path" upgrade "$opencode_upgrade_target")"
-    if VERSION= "$opencode_path" upgrade "$opencode_upgrade_target"; then
-        :
-    else
-        status=$?
-        fail "OpenCode upgrade $opencode_upgrade_target failed (exit code $status). Finish the official upgrade manually, then rerun the installer."
-    fi
-    hash -r 2>/dev/null || true
-    opencode_path=$(command -v opencode || true)
-    [ -n "$opencode_path" ] || fail "OpenCode is missing from PATH after upgrade $opencode_upgrade_target. Finish the official upgrade manually, then rerun the installer."
-    opencode_current=$(opencode_version "$opencode_path") ||
-        fail "Could not read OpenCode at $opencode_path after upgrade $opencode_upgrade_target. Finish the official upgrade manually, then rerun the installer."
-    PATH=$opencode_saved_path
-    export PATH
-    if [ "$opencode_upgrade_target" = --major ]; then
-        case "$opencode_current" in
-            2.*) ;;
-            *) fail "OpenCode upgrade --major left '$opencode_current' at $opencode_path. Finish the official upgrade manually, then rerun the installer." ;;
-        esac
-    fi
-}
-
-check_opencode_install() {
-    [ -n "${HOME:-}" ] || fail "HOME is required to install OpenCode."
-    opencode_native="$HOME/.opencode/bin/opencode"
-    opencode_path=${original_opencode_path:-$(command -v opencode || true)}
-    opencode_action=install
-    if [ -n "$opencode_path" ]; then
-        opencode_current=$(opencode_version "$opencode_path") ||
-            fail "Could not read OpenCode version at $opencode_path. Correct that installation, then rerun the installer."
-        case "$opencode_current" in
-            2.*) opencode_action=reuse ;;
-            1.*) opencode_action=upgrade ;;
-            *) fail "OpenCode at $opencode_path is not a recognized stable v1 or v2. Correct that installation, then rerun the installer. See https://opencode.ai/v2/docs/migrate-v1/" ;;
-        esac
-    fi
-    opencode_plugin=$(opencode_rtk_plugin) || return $?
-    if [ "$opencode_action" != reuse ] || [ -n "$opencode_plugin" ]; then
-        assert_no_opencode_processes_running
-    fi
-    if [ "$opencode_action" = install ]; then
-        for opencode_target in "$HOME/.opencode" "$HOME/.opencode/bin" "$opencode_native"; do
-            [ ! -L "$opencode_target" ] || fail "OpenCode installation path is linked: $opencode_target. Migrate it manually."
-        done
-    fi
-}
-
-ensure_opencode() {
-    [ -n "${HOME:-}" ] || fail "HOME is required to install OpenCode."
-    opencode_native="$HOME/.opencode/bin/opencode"
-    opencode_path=${original_opencode_path:-$(command -v opencode || true)}
-    if [ "$dry_run" -eq 1 ]; then
-        print_command opencode --version
-        printf 'Install stable OpenCode 2 if absent; retain stable v2.\n'
-        printf 'For v1 below 1.19.0: discover latest stable v1 and run opencode upgrade <latest-v1>, then verify.\n'
-        printf 'For remaining stable v1 at or above 1.19.0: run opencode upgrade --major, then verify stable v2.\n'
-        printf 'Check and back up the recognized old OpenCode RTK plugin if present.\n'
-        if [ -z "$opencode_path" ]; then
-            download_and_run "$OPENCODE_INSTALL_URL" bash "OpenCode"
-        fi
-        return 0
-    fi
-
-    check_opencode_install
-    if [ "$opencode_action" = install ]; then
-        download_and_run "$OPENCODE_INSTALL_URL" run_opencode_installer "OpenCode"
-        add_known_bin_directories
-        hash -r 2>/dev/null || true
-        opencode_installed=$(opencode_version "$opencode_native") || fail "Could not verify installed OpenCode at $opencode_native."
-        case "$opencode_installed" in
-            2.*) ;;
-            *) fail "The OpenCode installer did not install stable OpenCode 2. See https://opencode.ai/v2/docs/" ;;
-        esac
-    elif [ "$opencode_action" = upgrade ]; then
-        if ! stable_version_is_supported "$opencode_current" "1.19.0"; then
-            opencode_v1_target=$(latest_opencode_v1) || return $?
-            run_opencode_upgrade "$opencode_v1_target"
-            case "$opencode_current" in
-                2.*) ;;
-                *)
-                    [ "${opencode_current%%+*}" = "$opencode_v1_target" ] ||
-                        fail "OpenCode upgrade $opencode_v1_target left '$opencode_current' at $opencode_path. Finish the official upgrade manually, then rerun the installer."
-                    ;;
-            esac
-        fi
-        case "$opencode_current" in
-            1.*) run_opencode_upgrade --major ;;
-        esac
-    fi
-    if [ "$opencode_action" = reuse ] && [ -z "$opencode_plugin" ]; then
-        install_step_outcome=Reused
-    fi
-    # Check the command selected after the installer's PATH additions.
-    hash -r 2>/dev/null || true
-    opencode_path=$(command -v opencode || true)
-    [ -n "$opencode_path" ] || fail "OpenCode is not available on PATH after installation."
-    opencode_current=$(opencode_version "$opencode_path") || fail "Could not verify OpenCode at $opencode_path."
-    case "$opencode_current" in
-        2.*) printf 'Verified OpenCode %s at %s.\n' "$opencode_current" "$opencode_path" ;;
-        *) fail "OpenCode at $opencode_path is not stable OpenCode 2 (found '$opencode_current'). Correct PATH or finish the official upgrade manually, then rerun the installer." ;;
-    esac
-    if [ -n "$opencode_plugin" ]; then
-        opencode_plugin=$(opencode_rtk_plugin) || return $?
-        [ -n "$opencode_plugin" ] || return 0
-        assert_no_opencode_processes_running
-        opencode_backup=$(mktemp "$HOME/.config/opencode/rtk-v1-XXXXXX") || fail "Could not create an RTK plugin backup."
-        if mv "$opencode_plugin" "$opencode_backup"; then
-            printf 'OpenCode 2 RTK support is unavailable; the old plugin was saved at %s.\n' "$opencode_backup"
-        else
-            rm -f "$opencode_backup"
-            fail "Could not disable the old RTK plugin at $opencode_plugin."
-        fi
-    fi
-}
-
-ensure_cline() {
-    add_npm_bin_directories
-
-    if command -v cline >/dev/null 2>&1; then
-        install_step_outcome=Reused
-        printf 'Cline already found on PATH; verifying it.\n'
-    else
-        command -v npm >/dev/null 2>&1 || fail "Cline installation requires npm. Install Node.js from https://nodejs.org/en/download, then rerun the installer."
-        run npm install -g cline
-        add_npm_bin_directories
-    fi
-
-    verify_command cline "Cline"
-}
-
-hermes_platform_is_supported() {
-    hermes_platform=$(uname -s)
-    hermes_architecture=$(uname -m)
-    case "$hermes_platform:$hermes_architecture" in
-        Linux:x86_64|Linux:amd64|Linux:aarch64|Linux:arm64|Darwin:aarch64|Darwin:arm64)
-            return 0
-            ;;
-        *)
-            return 1
-            ;;
-    esac
-}
-
-confirm_hermes_platform() {
-    if hermes_platform_is_supported; then
-        return 0
-    fi
-    fail "Hermes Agent does not provide a supported release for $hermes_platform $hermes_architecture."
-}
-
-install_hermes() {
-    confirm_hermes_platform
-    download_and_run "$HERMES_INSTALL_URL" bash "Hermes Agent" 0 --non-interactive --skip-setup
-    add_known_bin_directories
-}
-
-ensure_hermes() {
-    if command -v hermes >/dev/null 2>&1; then
-        install_step_outcome=Reused
-        printf 'Hermes Agent already found on PATH; verifying it.\n'
-    else
-        install_hermes
-    fi
-
-    verify_command hermes "Hermes Agent"
-}
-
-current_dsh_version() {
-    if output=$(dsh --version 2>/dev/null); then
-        :
-    else
-        return 1
-    fi
-
-    version=$(printf '%s\n' "$output" | awk '
-        { sub(/^[[:space:]]*(dsh[[:space:]]+)?v?/, ""); sub(/[[:space:]]*$/, "") }
-        /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/ { print; exit }
-    ')
-    [ -n "$version" ] || return 1
-    printf '%s\n' "$version"
-}
-
-dsh_version_is_supported() {
-    LC_ALL=C awk -v version="$1" -v minimum="$MIN_DSH_VERSION" '
-        function numeric(value) { return value ~ /^[0-9]+$/ }
-        function compare(left, right) {
-            if (left == right) return 0
-            if (numeric(left) && numeric(right)) {
-                if (length(left) != length(right)) return length(left) > length(right) ? 1 : -1
-            } else if (numeric(left) != numeric(right)) return numeric(left) ? -1 : 1
-            return ("x" left) > ("x" right) ? 1 : -1
-        }
-        BEGIN {
-            sub(/\+.*/, "", version)
-            dash = index(version, "-")
-            core = dash ? substr(version, 1, dash - 1) : version
-            count = dash ? split(substr(version, dash + 1), preview, ".") : 0
-            if (split(core, release, ".") != 3) exit 1
-            for (i = 1; i <= 3; i++) if (release[i] !~ /^(0|[1-9][0-9]*)$/) exit 1
-            for (i = 1; i <= count; i++) {
-                if (preview[i] !~ /^[0-9A-Za-z-]+$/ || preview[i] ~ /^0[0-9]+$/) exit 1
-            }
-            split(minimum, parts, "-")
-            split(parts[1], base, ".")
-            for (i = 1; i <= 3; i++) {
-                diff = compare(release[i], base[i])
-                if (diff) exit (diff < 0)
-            }
-            if (!count) exit 0
-            floorCount = split(parts[2], floor, ".")
-            for (i = 1; i <= count && i <= floorCount; i++) {
-                diff = compare(preview[i], floor[i])
-                if (diff) exit (diff < 0)
-            }
-            exit (count < floorCount)
-        }
-    '
-}
-
-current_node_version() {
-    if output=$(node --version 2>/dev/null); then
-        :
-    else
-        return 1
-    fi
-
-    version=$(printf '%s\n' "$output" | awk '
-        match($0, /[0-9]+\.[0-9]+\.[0-9]+/) {
-            print substr($0, RSTART, RLENGTH)
-            exit
-        }
-    ')
-    [ -n "$version" ] || return 1
-    printf '%s\n' "$version"
-}
-
-dsh_node_version_is_supported() {
-    version=$1
-    major=${version%%.*}
-    rest=${version#*.}
-    [ "$rest" != "$version" ] || return 1
-    minor=${rest%%.*}
-    case "$major:$minor" in
-        *[!0-9:]*|:*) return 1 ;;
-    esac
-    if [ "$major" -eq 22 ]; then
-        [ "$minor" -ge 19 ]
-        return
-    fi
-    [ "$major" -ge 24 ]
-}
-
-dsh_toolchain_is_supported() {
-    command -v node >/dev/null 2>&1 || return 1
-    command -v npm >/dev/null 2>&1 || return 1
-    version=$(current_node_version) || return 1
-    dsh_node_version_is_supported "$version"
-}
-
-require_dsh_toolchain() {
-    command -v node >/dev/null 2>&1 || fail "DeepSeek Harness requires Node.js ^22.19.0 or >=24.0.0 and npm. Install Node.js, then rerun the installer."
-    command -v npm >/dev/null 2>&1 || fail "DeepSeek Harness requires npm. Install npm, then rerun the installer."
-    version=$(current_node_version) || fail "DeepSeek Harness requires a readable Node.js version."
-    dsh_node_version_is_supported "$version" || fail "DeepSeek Harness requires Node.js ^22.19.0 or >=24.0.0; found Node.js $version."
-}
-
-verify_dsh_command() {
-    if [ "$dry_run" -eq 1 ]; then
-        print_command dsh --version
-        return 0
-    fi
-
-    command -v dsh >/dev/null 2>&1 || fail "DeepSeek Harness was installed, but 'dsh' is not available on PATH."
-    version=$(current_dsh_version) || fail "DeepSeek Harness is present, but 'dsh --version' did not return a semantic version."
-    dsh_version_is_supported "$version" || fail "DeepSeek Harness requires >=$MIN_DSH_VERSION; found $version after installation."
-    printf 'Verified DeepSeek Harness %s.\n' "$version"
-}
-
-install_dsh_package() {
-    require_dsh_toolchain
-    run npm install -g "$DSH_PACKAGE"
-    add_npm_bin_directories
-}
-
-ensure_dsh() {
-    add_npm_bin_directories
-
-    if [ "$dry_run" -eq 1 ]; then
-        if command -v dsh >/dev/null 2>&1; then
-            print_command dsh --version
-            printf 'DeepSeek Harness >=%s will be preserved; an older version will be upgraded to latest.\n' "$MIN_DSH_VERSION"
-        else
-            command -v node >/dev/null 2>&1 || fail "DeepSeek Harness requires Node.js ^22.19.0 or >=24.0.0 and npm. Install Node.js, then rerun the installer."
-            command -v npm >/dev/null 2>&1 || fail "DeepSeek Harness requires npm. Install npm, then rerun the installer."
-            print_command npm install -g "$DSH_PACKAGE"
-        fi
-        verify_dsh_command
-        return 0
-    fi
-
-    require_dsh_toolchain
-    if command -v dsh >/dev/null 2>&1; then
-        version=$(current_dsh_version) || fail "DeepSeek Harness is present, but 'dsh --version' did not return a semantic version."
-        if dsh_version_is_supported "$version"; then
-            install_step_outcome=Reused
-            printf 'DeepSeek Harness %s already satisfies >=%s; leaving it unchanged.\n' "$version" "$MIN_DSH_VERSION"
-            return 0
-        fi
-        printf 'DeepSeek Harness requires >=%s; upgrading %s to latest.\n' "$MIN_DSH_VERSION" "$version"
-    fi
-
-    install_dsh_package
-    verify_dsh_command
-}
-
-install_grok_build() {
-    download_and_run "$GROK_INSTALL_URL" bash "Grok Build"
-    add_known_bin_directories
-}
-
-ensure_grok() {
-    if command -v grok >/dev/null 2>&1; then
-        install_step_outcome=Reused
-        printf 'Grok Build already found on PATH; verifying it.\n'
-    else
-        install_grok_build
-    fi
-
-    verify_command grok "Grok Build"
-}
-
-install_muse_code() {
-    case "$(uname -s)" in
-        Darwin|Linux) ;;
-        *) fail "Meta's official Muse Code installer supports macOS, Linux, and WSL only." ;;
-    esac
-    download_and_run "$MUSE_INSTALL_URL" bash "Muse Code"
-    add_known_bin_directories
-}
-
-ensure_muse() {
-    if command -v muse >/dev/null 2>&1; then
-        install_step_outcome=Reused
-        printf 'Muse Code already found on PATH; verifying it.\n'
-    else
-        install_muse_code
-    fi
-
-    verify_command muse "Muse Code"
-}
-
-install_aider_cli() {
-    run uv tool install --force --python python3.12 --with pip aider-chat@latest
-}
-
-ensure_aider() {
-    if ! command -v aider >/dev/null 2>&1 && [ "$dry_run" -eq 0 ]; then
-        add_uv_tool_bin_directory
-    fi
-
-    if command -v aider >/dev/null 2>&1; then
-        install_step_outcome=Reused
-        printf 'Aider already found on PATH; verifying it.\n'
-    else
-        install_aider_cli
-    fi
-
-    verify_command aider "Aider"
-}
-
-current_agy_version() {
-    output=$(agy --version) || return 1
-    version=$(printf '%s\n' "$output" | awk '
-        { sub(/^[[:space:]]*/, ""); sub(/[[:space:]]*$/, "") }
-        /^[0-9]+\.[0-9]+\.[0-9]+(\+[0-9A-Za-z.-]+)?$/ { print; exit }
-    ')
-    [ -n "$version" ] || return 1
-    printf '%s\n' "$version"
-}
-
-ensure_agy() {
-    add_known_bin_directories
-    if [ "$dry_run" -eq 1 ]; then
-        if command -v agy >/dev/null 2>&1; then
-            print_command agy --version
-            printf 'Antigravity CLI >=%s will be preserved; an older version will be upgraded with agy update.\n' "$MIN_AGY_VERSION"
-        else
-            download_and_run "$AGY_INSTALL_URL" bash "Antigravity CLI"
-            print_command agy --version
-        fi
-        return 0
-    fi
-    if command -v agy >/dev/null 2>&1; then
-        version=$(current_agy_version) || fail "Antigravity CLI is present, but 'agy --version' did not return a stable semantic version."
-        if stable_version_is_supported "$version" "$MIN_AGY_VERSION"; then
-            install_step_outcome=Reused
-            printf 'Antigravity CLI %s already satisfies >=%s; leaving it unchanged.\n' "$version" "$MIN_AGY_VERSION"
-            return 0
-        fi
-    fi
-    [ -z "$(fcc_process_ids agy)" ] || fail "Close Antigravity CLI before replacing its executable, then rerun the installer."
-    if command -v agy >/dev/null 2>&1; then
-        run agy update
-    else
-        download_and_run "$AGY_INSTALL_URL" bash "Antigravity CLI"
-        add_known_bin_directories
-    fi
-    command -v agy >/dev/null 2>&1 || fail "Antigravity CLI was installed, but 'agy' is not available on PATH."
-    version=$(current_agy_version) || fail "Antigravity CLI did not return a stable semantic version after installation."
-    stable_version_is_supported "$version" "$MIN_AGY_VERSION" || fail "Antigravity CLI requires >=$MIN_AGY_VERSION; found $version after installation."
-    printf 'Verified Antigravity CLI %s.\n' "$version"
-}
-
-ensure_selected_coding_agents() {
-    if [ "$install_claude" -eq 1 ]; then
-        start_install_step "Claude Code" "Ensuring Claude Code is installed"
-        ensure_claude
-    fi
-
-    if [ "$install_codex" -eq 1 ]; then
-        start_install_step "Codex" "Ensuring Codex is installed"
-        ensure_codex
-    fi
-
-    if [ "$install_pi" -eq 1 ]; then
-        start_install_step "Pi" "Checking or installing Pi"
-        ensure_pi
-    fi
-
-    if [ "$install_opencode" -eq 1 ]; then
-        start_install_step "OpenCode" "Ensuring OpenCode is installed"
-        ensure_opencode
-    fi
-
-    if [ "$install_cline" -eq 1 ]; then
-        start_install_step "Cline" "Ensuring Cline CLI is installed"
-        ensure_cline
-    fi
-
-    if [ "$install_hermes" -eq 1 ]; then
-        start_install_step "Hermes" "Ensuring Hermes Agent is installed"
-        ensure_hermes
-    fi
-
-    if [ "$install_dsh" -eq 1 ]; then
-        start_install_step "DeepSeek Harness" "Ensuring DeepSeek Harness is installed"
-        ensure_dsh
-    fi
-
-    if [ "$install_grok" -eq 1 ]; then
-        start_install_step "Grok" "Ensuring Grok Build is installed"
-        ensure_grok
-    fi
-
-    if [ "$install_muse" -eq 1 ]; then
-        start_install_step "Muse" "Ensuring Muse Code is installed"
-        ensure_muse
-    fi
-
-    if [ "$install_aider" -eq 1 ]; then
-        start_install_step "Aider" "Ensuring Aider is installed"
-        ensure_aider
-    fi
-
-    if [ "$install_agy" -eq 1 ]; then
-        start_install_step "Antigravity CLI" "Ensuring Antigravity CLI is installed"
-        ensure_agy
-    fi
-
-    if [ "$install_claude" -eq 0 ] && [ "$install_codex" -eq 0 ] && [ "$pi_available" -eq 0 ] && [ "$install_opencode" -eq 0 ] && [ "$install_cline" -eq 0 ] && [ "$install_hermes" -eq 0 ] && [ "$install_dsh" -eq 0 ] && [ "$install_grok" -eq 0 ] && [ "$install_muse" -eq 0 ] && [ "$install_aider" -eq 0 ] && [ "$install_agy" -eq 0 ]; then
-        fail "No selected coding agent was installed. Re-run the installer and choose at least one."
-    fi
 }
 
 current_uv_version() {
@@ -1586,19 +776,6 @@ ensure_uv() {
 parse_args() {
     while [ "$#" -gt 0 ]; do
         case "$1" in
-            --voice-local)
-                voice_local=1
-                ;;
-            --torch-backend)
-                shift
-                [ "$#" -gt 0 ] || fail "--torch-backend requires a value."
-                torch_backend=$1
-                [ -n "$torch_backend" ] || fail "--torch-backend requires a non-empty value."
-                ;;
-            --torch-backend=*)
-                torch_backend=${1#*=}
-                [ -n "$torch_backend" ] || fail "--torch-backend requires a non-empty value."
-                ;;
             --rtk-headroom)
                 enable_rtk_headroom=1
                 ;;
@@ -1629,18 +806,11 @@ validate_args() {
         printf '%s\n' "$fcc_install_version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' ||
             fail "FCC_INSTALL_VERSION must be a canonical major.minor.patch release."
     fi
-    if [ -n "$torch_backend" ] && [ "$voice_local" -ne 1 ]; then
-        fail "--torch-backend requires --voice-local."
-    fi
 }
 
 package_spec() {
     # This fork is not on PyPI: install the release tag straight from GitHub.
-    if [ "$voice_local" -eq 1 ]; then
-        printf '%s' 'relay-code[voice_local]'
-    else
-        printf '%s' 'relay-code'
-    fi
+    printf '%s' 'relay-code'
     # The wheel attached to the GitHub release includes the macOS launcher.
     version=${fcc_install_version:-<selected-release>}
     printf ' @ https://github.com/your-github-user/relay-code/releases/download/v%s/%s-%s-py3-none-any.whl' \
@@ -1663,9 +833,6 @@ install_free_claude_code() {
     else
         set -- "$@" --python "$PYTHON_VERSION"
     fi
-    if [ -n "$torch_backend" ]; then
-        set -- "$@" --torch-backend "$torch_backend"
-    fi
     run "$@" "$spec"
 }
 
@@ -1675,7 +842,7 @@ configure_and_verify_free_claude_code() {
 
     if [ "$dry_run" -eq 1 ]; then
         print_command uv tool dir --bin
-        printf '+ verify fcc-desktop, fcc-server, fcc-claude, fcc-codex, fcc-pi, fcc-opencode, fcc-cline, fcc-hermes, fcc-dsh, fcc-grok, fcc-muse, fcc-aider, and fcc-agy in the uv tool bin directory\n'
+        printf '+ verify fcc-desktop, fcc-server, fcc-claude, fcc-doctor, and fcc-update in the uv tool bin directory\n'
         print_command fcc-server --version
         return 0
     fi
@@ -1683,7 +850,7 @@ configure_and_verify_free_claude_code() {
     add_uv_tool_bin_directory
     start_install_step "FCC verification"
 
-    for command_name in fcc-desktop fcc-server fcc-claude fcc-codex fcc-pi fcc-opencode fcc-cline fcc-hermes fcc-dsh fcc-grok fcc-muse fcc-aider fcc-agy fcc-doctor fcc-update; do
+    for command_name in fcc-desktop fcc-server fcc-claude fcc-doctor fcc-update; do
         [ -x "$tool_bin/$command_name" ] || fail "Relay Code installation did not create $tool_bin/$command_name."
     done
 
@@ -1715,36 +882,7 @@ show_installer_next_steps() {
     if [ "$install_claude" -eq 1 ]; then
         printf 'Run Claude Code with: fcc-claude\n'
     fi
-    if [ "$install_codex" -eq 1 ]; then
-        printf 'Run Codex with: fcc-codex\n'
-    fi
-    if [ "$pi_available" -eq 1 ]; then
-        printf 'Run Pi with: fcc-pi\n'
-    fi
-    if [ "$install_opencode" -eq 1 ]; then
-        printf 'Run OpenCode with: fcc-opencode\n'
-    fi
-    if [ "$install_cline" -eq 1 ]; then
-        printf 'Run Cline with: fcc-cline\n'
-    fi
-    if [ "$install_hermes" -eq 1 ]; then
-        printf 'Run Hermes Agent with: fcc-hermes\n'
-    fi
-    if [ "$install_dsh" -eq 1 ]; then
-        printf 'Run DeepSeek Harness with: fcc-dsh\n'
-    fi
-    if [ "$install_grok" -eq 1 ]; then
-        printf 'Run Grok Build with: fcc-grok\n'
-    fi
-    if [ "$install_muse" -eq 1 ]; then
-        printf 'Run Muse Code with: fcc-muse\n'
-    fi
-    if [ "$install_aider" -eq 1 ]; then
-        printf 'Run Aider with: fcc-aider\n'
-    fi
-    if [ "$install_agy" -eq 1 ]; then
-        printf 'Run Antigravity CLI with: fcc-agy\n'
-    fi
+    printf 'Connect Claude Desktop, VS Code, or JetBrains from the Relay Code Admin UI.\n'
 }
 
 installed_fcc_version() {
@@ -1885,64 +1023,31 @@ fi
 initialize_install_log
 if [ "$dry_run" -eq 0 ]; then install_report_started=1; fi
 start_install_step Preflight
-# Preserve the user's winning command before adding installer search paths.
-original_opencode_path=$(command -v opencode || true)
-original_opencode_search_path=$PATH
 add_known_bin_directories
-if command -v cline >/dev/null 2>&1 || command -v npm >/dev/null 2>&1; then
-    install_cline=1
-fi
-if ! command -v hermes >/dev/null 2>&1 && ! hermes_platform_is_supported; then
-    install_hermes=0
-fi
 step "Checking for running Relay Code processes"
 assert_no_fcc_processes_running
 
-if ! installer_is_interactive && ! command -v dsh >/dev/null 2>&1; then
-    if [ "$dry_run" -eq 1 ] && command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
-        install_dsh=1
-    elif ! dsh_toolchain_is_supported; then
-        install_dsh=0
-    fi
-fi
-
 if installer_is_interactive; then
-    step "Choosing coding agents"
-    choose_coding_agents /dev/tty /dev/tty
+    step "Choosing installer options"
+    choose_installer_options /dev/tty /dev/tty
 fi
 
-pending_steps=$(
-    [ "$install_claude" -eq 0 ] || printf 'Claude Code\n'
-    [ "$install_codex" -eq 0 ] || printf 'Codex\n'
-    [ "$install_pi" -eq 0 ] || printf 'Pi\n'
-    [ "$install_opencode" -eq 0 ] || printf 'OpenCode\n'
-    [ "$install_cline" -eq 0 ] || printf 'Cline\n'
-    [ "$install_hermes" -eq 0 ] || printf 'Hermes\n'
-    [ "$install_dsh" -eq 0 ] || printf 'DeepSeek Harness\n'
-    [ "$install_grok" -eq 0 ] || printf 'Grok\n'
-    [ "$install_muse" -eq 0 ] || printf 'Muse\n'
-    [ "$install_aider" -eq 0 ] || printf 'Aider\n'
-    [ "$install_agy" -eq 0 ] || printf 'Antigravity CLI\n'
-)
-printf '\nInstallation plan:\n  Install or update Relay Code.\n  Verify or install: '
-printf '%s\n' "$pending_steps" | while IFS= read -r agent; do
-    printf '%s%s' "${separator:-}" "$agent"
-    separator=', '
-done
-printf '\n'
-[ "$voice_local" -eq 0 ] || printf '  Include local voice support.\n'
-[ -z "$torch_backend" ] || printf '  PyTorch backend: %s\n' "$torch_backend"
-[ "$enable_rtk_headroom" -eq 0 ] || printf '  Run RTK + Headroom setup for supported selected agents.\n'
+printf '\nInstallation plan:\n  Install or update Relay Code.\n'
+[ "$install_claude" -eq 0 ] || printf '  Verify or install: Claude Code\n'
+[ "$enable_rtk_headroom" -eq 0 ] || printf '  Run RTK + Headroom setup for Claude Code.\n'
 printf 'Press Ctrl+C to cancel. You can rerun the installer afterward.\n'
-pending_steps=$(printf 'uv\n%s\nFCC package\nPATH configuration\nFCC verification\n' "$pending_steps"
+pending_steps=$(
+    printf 'uv\n'
+    [ "$install_claude" -eq 0 ] || printf 'Claude Code\n'
+    printf 'FCC package\nPATH configuration\nFCC verification\n'
     [ "$(uname -s)" != Darwin ] || printf 'Desktop integration\n'
     [ "$enable_rtk_headroom" -eq 0 ] || printf 'Headroom verification\nRTK configuration\nHeadroom configuration\n'
 )
-install_stage_count=$(printf '%s\n' "$pending_steps" | wc -l)
+install_stage_count=$(printf '%s\n' "$pending_steps" | wc -l | tr -d ' ')
 
 step "Checking installation prerequisites"
 require_command curl
-if [ "$install_claude" -eq 1 ] || [ "$install_opencode" -eq 1 ] || [ "$install_hermes" -eq 1 ] || [ "$install_grok" -eq 1 ] || [ "$install_muse" -eq 1 ] || [ "$install_agy" -eq 1 ]; then
+if [ "$install_claude" -eq 1 ]; then
     require_command bash
 fi
 require_command sh
@@ -1957,22 +1062,16 @@ if [ "$enable_rtk_headroom" -eq 1 ] && ! command -v rtk >/dev/null 2>&1; then
 fi
 
 if [ "$dry_run" -eq 0 ]; then
-    # Pi can bootstrap Node/npm before the dependent agents are installed.
-    if [ "$install_pi" -eq 0 ] || find_installed_coding_agent pi >/dev/null; then
-        if [ "$install_dsh" -eq 1 ]; then require_dsh_toolchain; fi
-        if [ "$install_cline" -eq 1 ] && ! command -v cline >/dev/null 2>&1; then
-            command -v npm >/dev/null 2>&1 || fail "Cline installation requires npm. Install Node.js from https://nodejs.org/en/download, then rerun the installer."
-        fi
-    fi
-    if [ "$install_hermes" -eq 1 ] && ! command -v hermes >/dev/null 2>&1; then confirm_hermes_platform; fi
-    if [ "$install_opencode" -eq 1 ]; then check_opencode_install; fi
     if [ "$enable_rtk_headroom" -eq 1 ] && ! command -v rtk >/dev/null 2>&1; then select_rtk_release; fi
 fi
 
 start_install_step uv "Ensuring uv $MIN_UV_VERSION or newer is installed"
 ensure_uv
 
-ensure_selected_coding_agents
+if [ "$install_claude" -eq 1 ]; then
+    start_install_step "Claude Code" "Ensuring Claude Code is installed"
+    ensure_claude
+fi
 
 start_install_step "FCC package" "Installing or updating Relay Code"
 install_free_claude_code
@@ -1988,9 +1087,9 @@ if [ "$enable_rtk_headroom" -eq 1 ]; then
     start_install_step "Headroom verification"
     ensure_headroom
     start_install_step "RTK configuration"
-    configure_rtk_for_selected_agents
+    configure_rtk_for_claude
     start_install_step "Headroom configuration"
-    configure_headroom_for_selected_agents
+    configure_headroom_for_claude
 fi
 complete_install_step
 

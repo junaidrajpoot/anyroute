@@ -22,7 +22,6 @@ from free_claude_code.harnesses import (
 from free_claude_code.harnesses import (
     claude_integration,
     claude_onboarding,
-    codex_integration,
 )
 from free_claude_code.harnesses import (
     jetbrains_acp_integration as jb,
@@ -33,13 +32,12 @@ from free_claude_code.runtime.application import ApplicationRuntime
 from free_claude_code.runtime.configuration import ConfigurationService
 from free_claude_code.runtime.provider_manager import ProviderRuntimeManager
 from tests.assertions import require_present
-from tests.harnesses.test_integration_refresh import OLD_CLAUDE, OLD_CODEX, TOKEN
+from tests.harnesses.test_integration_refresh import OLD_CLAUDE, TOKEN
 from tests.harnesses.test_jetbrains_acp_integration import install, write
 from tests.web_tools_support import StubWebToolsClient
 from tests.wire_payload import (
     decode_object,
     object_payload,
-    response_object,
     string_payload,
 )
 
@@ -50,7 +48,6 @@ def runtime():
         {
             "PORT": 8000,
             "ANTHROPIC_AUTH_TOKEN": TOKEN,
-            "MESSAGING_PLATFORM": "none",
             "MODEL": "nvidia_nim/one",
             "NVIDIA_NIM_API_KEY": "test",
         }
@@ -78,17 +75,14 @@ def runtime():
     return ApplicationRuntime(
         manager,
         configuration=ConfigurationService(ManagedConfigStore()),
-        transcriber=None,
     )
 
 
 def old_connections():
-    claude, codex = claude_integration.settings_path(), codex_integration.config_path()
+    claude = claude_integration.settings_path()
     claude.parent.mkdir(parents=True)
-    codex.parent.mkdir(parents=True)
     claude.write_text(json.dumps(OLD_CLAUDE))
-    codex.write_text(OLD_CODEX)
-    return claude, codex
+    return claude
 
 
 @pytest.mark.asyncio
@@ -149,37 +143,27 @@ async def test_jetbrains_startup_refresh_and_failed_discovery_allow_disconnect(
 
 
 async def finish(runtime: ApplicationRuntime):
-    await asyncio.wait_for(
-        asyncio.gather(
-            require_present(runtime.integrations._claude_update.task),
-            require_present(runtime.integrations._codex_update.task),
-        ),
-        5,
-    )
+    await asyncio.wait_for(require_present(runtime.integrations._claude_update.task), 5)
 
 
 @pytest.mark.asyncio
 async def test_startup_refreshes_old_connections_and_status_is_read_only(
     runtime: ApplicationRuntime,
 ) -> None:
-    claude, codex = old_connections()
+    claude = old_connections()
     try:
         await runtime.start()
         await finish(runtime)
-        for status in (
-            await runtime.integrations.claude_vscode_status(),
-            await runtime.integrations.codex_integration_status(),
-        ):
-            assert status["connected"] is True
-            assert status["update"] == {
-                "state": "ready",
-                "changed": True,
-                "message": None,
-            }
-        before = [p.stat().st_mtime_ns for p in (claude, codex)]
+        status = await runtime.integrations.claude_vscode_status()
+        assert status["connected"] is True
+        assert status["update"] == {
+            "state": "ready",
+            "changed": True,
+            "message": None,
+        }
+        before = claude.stat().st_mtime_ns
         await runtime.integrations.claude_vscode_status()
-        await runtime.integrations.codex_integration_status()
-        assert [p.stat().st_mtime_ns for p in (claude, codex)] == before
+        assert claude.stat().st_mtime_ns == before
         assert not claude_onboarding.state_path().exists()
         await runtime.integrations.disconnect_claude_vscode()
         assert (
@@ -213,91 +197,10 @@ async def test_startup_preserves_global_onboarding(
 
 
 @pytest.mark.asyncio
-async def test_codex_wait_does_not_delay_http_or_claude(
-    runtime: ApplicationRuntime, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    old_connections()
-    entered, release = asyncio.Event(), asyncio.Event()
-    wait_for_catalog = runtime.provider_manager.wait_for_catalog_file
-
-    async def held(wait: InitializationWait):
-        assert wait.remaining is None
-        entered.set()
-        await release.wait()
-        return await wait_for_catalog(wait)
-
-    monkeypatch.setattr(runtime.provider_manager, "wait_for_catalog_file", held)
-    app = create_app(
-        ApiServices(
-            runtime.provider_manager,
-            runtime,
-            runtime,
-            web_tools=StubWebToolsClient(),
-            integrations=runtime.integrations,
-        )
-    )
-    try:
-        await asyncio.wait_for(runtime.start(), 1)
-        await asyncio.wait_for(entered.wait(), 5)
-        await asyncio.wait_for(
-            require_present(runtime.integrations._claude_update.task), 5
-        )
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1"
-        ) as client:
-            assert (await client.get("/health")).status_code == 200
-            status = response_object(await client.get("/admin/api/integrations/codex"))
-            assert status["connected"] is None
-            assert object_payload(status["update"])["state"] == "starting"
-            assert (await runtime.integrations.claude_vscode_status())[
-                "connected"
-            ] is True
-            assert (
-                object_payload(
-                    object_payload(
-                        object_payload(
-                            response_object(await client.get("/admin/api/status"))[
-                                "startup"
-                            ]
-                        )["integrations"]
-                    )["codex"]
-                )["state"]
-                == "starting"
-            )
-        release.set()
-        await finish(runtime)
-        assert (await runtime.integrations.codex_integration_status())[
-            "connected"
-        ] is True
-    finally:
-        release.set()
-        await runtime.close()
-
-
-@pytest.mark.asyncio
-async def test_unrecognized_codex_never_waits_for_catalog(
-    runtime: ApplicationRuntime, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    wait = AsyncMock(side_effect=AssertionError("No connection to refresh"))
-    monkeypatch.setattr(runtime.provider_manager, "wait_for_catalog_file", wait)
-    try:
-        await runtime.start()
-        await finish(runtime)
-        wait.assert_not_awaited()
-        assert (await runtime.integrations.codex_integration_status())[
-            "connected"
-        ] is False
-        assert not codex_integration.config_path().exists()
-        assert not claude_onboarding.state_path().exists()
-    finally:
-        await runtime.close()
-
-
-@pytest.mark.asyncio
 async def test_update_failure_is_isolated_and_retry_finishes(
     runtime: ApplicationRuntime,
 ) -> None:
-    claude, _ = old_connections()
+    claude = old_connections()
     claude.write_text("{secret-invalid-json")
     try:
         await runtime.start()
@@ -307,9 +210,6 @@ async def test_update_failure_is_isolated_and_retry_finishes(
         assert "secret" not in string_payload(
             object_payload(status["update"])["message"]
         )
-        assert (await runtime.integrations.codex_integration_status())[
-            "connected"
-        ] is True
         claude.write_text(json.dumps(OLD_CLAUDE))
         assert (
             object_payload(
@@ -379,45 +279,13 @@ async def test_unbounded_initialization_wait_remains_owned_on_cancel() -> None:
 
 
 @pytest.mark.asyncio
-async def test_codex_refresh_rechecks_catalog_generation_before_writing(
-    runtime: ApplicationRuntime, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    old_connections()
-    original = runtime.provider_manager.wait_for_catalog_file
-    calls = 0
-
-    async def replace_after_wait(wait: InitializationWait):
-        nonlocal calls
-        generation = await original(wait)
-        calls += 1
-        if calls == 1:
-            settings = runtime.settings.model_copy(update={"model": "nvidia_nim/new"})
-            await runtime.provider_manager.replace(settings, commit=AsyncMock())
-        return generation
-
-    monkeypatch.setattr(
-        runtime.provider_manager, "wait_for_catalog_file", replace_after_wait
-    )
-    try:
-        await runtime.start()
-        await finish(runtime)
-        assert calls == 2
-        assert (await runtime.integrations.codex_integration_status())[
-            "connected"
-        ] is True
-    finally:
-        await runtime.close()
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("integration", ["claude-vscode", "codex"])
+@pytest.mark.parametrize("integration", ["claude-vscode"])
 async def test_refresh_endpoint_is_local_only_and_does_not_connect(
     runtime: ApplicationRuntime, integration: str
 ) -> None:
     app = create_app(
         ApiServices(
             runtime.provider_manager,
-            runtime,
             runtime,
             web_tools=StubWebToolsClient(),
             integrations=runtime.integrations,
@@ -440,7 +308,6 @@ async def test_refresh_endpoint_is_local_only_and_does_not_connect(
             await finish(runtime)
             assert (await client.get(path)).json()["connected"] is False
         assert not claude_integration.settings_path().exists()
-        assert not codex_integration.config_path().exists()
     finally:
         await runtime.close()
 
@@ -505,6 +372,5 @@ async def test_desktop_failure_does_not_block_other_startup(
             runtime.integrations._desktop_update.message
         )
         assert runtime.integrations._claude_update.state == "ready"
-        assert runtime.integrations._codex_update.state == "ready"
     finally:
         await runtime.close()

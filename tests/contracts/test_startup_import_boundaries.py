@@ -15,7 +15,7 @@ import pytest
         ),
         (
             "free_claude_code.runtime.bootstrap",
-            ("openai", "copilot", "tiktoken", "telegram", "discord"),
+            ("openai", "copilot", "tiktoken"),
         ),
     ],
 )

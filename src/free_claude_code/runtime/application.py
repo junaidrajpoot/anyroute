@@ -9,7 +9,6 @@ from dataclasses import replace
 
 from loguru import logger
 
-from free_claude_code.application.code_sessions import CodeService
 from free_claude_code.application.connected_accounts import (
     ConnectedAccountLoginMode,
     ConnectedAccountPort,
@@ -19,7 +18,6 @@ from free_claude_code.application.errors import (
     ApplicationUnavailableError,
 )
 from free_claude_code.application.model_metadata import ProviderModelRefreshResult
-from free_claude_code.application.ports import StopResult
 from free_claude_code.config.admin.custom_providers import CustomProviderMutation
 from free_claude_code.config.admin.persistence import (
     PreparedAdminUpdate,
@@ -35,20 +33,16 @@ from free_claude_code.core.async_rwlock import AsyncReadWriteLock
 from free_claude_code.core.async_tasks import run_sync_owned
 from free_claude_code.core.json_types import JsonObject
 from free_claude_code.core.version import package_version
-from free_claude_code.messaging.voice import Transcriber
 from free_claude_code.providers.credential_validation import (
     CredentialStatus,
     check_credentials,
 )
 
 from .configuration import ConfigurationService
-from .folder_picker import NativeFolderPicker
 from .integration_service import IntegrationService
 from .lifecycle import best_effort
-from .messaging_service import MessagingService
 from .provider_manager import ProviderRuntimeManager, local_api_base
 from .retired_chat import remove_retired_chat_history
-from .sqlite_database import SQLiteDatabase
 
 RestartCallback = Callable[[], None]
 
@@ -107,19 +101,11 @@ class ApplicationRuntime:
         provider_manager: ProviderRuntimeManager,
         *,
         configuration: ConfigurationService,
-        transcriber: Transcriber | None,
-        code_service: CodeService | None = None,
-        database: SQLiteDatabase | None = None,
-        transcriber_factory: Callable[[Settings], Awaitable[Transcriber | None]]
-        | None = None,
         restart_callback: RestartCallback | None = None,
         connected_accounts: Mapping[str, ConnectedAccountPort] | None = None,
     ) -> None:
         self.provider_manager = provider_manager
         self._configuration = configuration
-        self._code_service = code_service
-        self._database = database
-        self._folder_picker = NativeFolderPicker()
         self._restart_callback = restart_callback
         self._connected_accounts = dict(connected_accounts or {})
         self._connected_account_revisions = {
@@ -143,14 +129,6 @@ class ApplicationRuntime:
             config_publication=self._config_publication,
             is_draining=lambda: self._draining,
             has_pending_restart=lambda: bool(self._pending_fields),
-        )
-        self._messaging = MessagingService(
-            settings=provider_manager.current_settings,
-            database=database,
-            http_ready=self._http_ready,
-            is_draining=lambda: self._draining,
-            transcriber=transcriber,
-            transcriber_factory=transcriber_factory,
         )
 
     @property
@@ -193,9 +171,6 @@ class ApplicationRuntime:
                         "Application runtime is shutting down."
                     )
                 self.provider_manager.start_model_list_refresh()
-                self.provider_manager.set_catalog_changed_callback(
-                    self._integrations.catalog_changed
-                )
                 await self._integrations.start()
                 self._startup_tasks.append(
                     asyncio.create_task(
@@ -203,13 +178,6 @@ class ApplicationRuntime:
                         name="fcc-retired-chat-cleanup",
                     )
                 )
-                self._messaging.start()
-                if self._code_service is not None:
-                    self._startup_tasks.append(
-                        asyncio.create_task(
-                            self._code_service.start(), name="fcc-code-startup"
-                        )
-                    )
                 self._started = True
         except asyncio.CancelledError:
             await self.close()
@@ -233,11 +201,7 @@ class ApplicationRuntime:
     def begin_shutdown(self) -> None:
         """Finish indefinite observer responses before the server drains HTTP."""
         self._draining = True
-        self.provider_manager.set_catalog_changed_callback(None)
         self.provider_manager.begin_shutdown()
-        self._folder_picker.begin_shutdown()
-        if self._code_service is not None:
-            self._code_service.begin_shutdown()
 
     async def close(self) -> bool:
         self.begin_shutdown()
@@ -246,12 +210,10 @@ class ApplicationRuntime:
                 return True
             logger.info("Shutdown requested, cleaning up...")
             self._integrations.cancel_background_tasks()
-            self._messaging.cancel_background_tasks()
             for task in self._startup_tasks:
                 if not task.done():
                     task.cancel()
             await self._integrations.wait_background_tasks()
-            await self._messaging.wait_background_tasks()
             results = await asyncio.gather(*self._startup_tasks, return_exceptions=True)
             for result in results:
                 if isinstance(result, Exception):
@@ -270,9 +232,6 @@ class ApplicationRuntime:
                     "Server shutdown incomplete; owned resources remain for retry"
                 )
             return self._closed
-
-    async def pick_folder(self, initial_path: str | None) -> str | None:
-        return await self._folder_picker.pick_folder(initial_path)
 
     async def apply_admin_config(
         self,
@@ -392,10 +351,6 @@ class ApplicationRuntime:
             "instance_id": self._instance_id,
             "startup": {
                 **self.provider_manager.catalog_status(),
-                "code": self._code_service.storage_status()
-                if self._code_service
-                else {"state": "disabled"},
-                "messaging": self._messaging.snapshot(),
                 "integrations": self._integrations.snapshot(),
             },
             "host": settings.host,
@@ -498,9 +453,6 @@ class ApplicationRuntime:
             return False
         return True
 
-    async def stop_all(self) -> StopResult | None:
-        return await self._messaging.stop_all()
-
     async def _commit_admin_update(
         self,
         prepared: PreparedAdminUpdate,
@@ -527,23 +479,7 @@ class ApplicationRuntime:
         return result
 
     async def _close_owned_resources(self) -> bool:
-        if not await best_effort("folder_picker.close", self._folder_picker.close()):
-            return False
-        if not await self._messaging.close_delivery():
-            return False
         verbose = self.settings.log_api_error_tracebacks
-        if self._code_service is not None and not await best_effort(
-            "code_service.close",
-            self._code_service.close(),
-            log_verbose_errors=verbose,
-        ):
-            return False
-        if self._database is not None and not await best_effort(
-            "database.close", self._database.close()
-        ):
-            return False
-        if not await self._messaging.close_transcriber():
-            return False
         if not self._provider_manager_closed:
             self._provider_manager_closed = await best_effort(
                 "provider_manager.close",

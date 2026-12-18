@@ -1,10 +1,7 @@
-import json
-
 import pytest
 from fastapi.applications import FastAPI
 from fastapi.testclient import TestClient
 
-from free_claude_code.api.dependencies import app_services
 from free_claude_code.application.model_metadata import ProviderModelInfo
 from free_claude_code.application.routing import ModelRouter
 from free_claude_code.config.custom_providers import CustomProviderDefinition
@@ -15,11 +12,9 @@ from free_claude_code.core.model_capabilities import ModelInputModality
 from tests.api.support import create_test_app, provider_manager_for_app
 from tests.wire_payload import (
     array_payload,
-    decode_object,
     object_array,
     object_payload,
     response_object,
-    response_payload,
     string_payload,
 )
 
@@ -91,48 +86,6 @@ def test_claude_shortcuts_are_exactly_four_current_versions_and_route_by_tier(
             router.resolve(string_payload(model_id)).primary.provider_model_ref
             == target
         )
-
-
-@pytest.mark.parametrize("view", ["messages", "responses"])
-def test_context_fallback_round_trip_preserves_reported_capabilities(view: str) -> None:
-    from free_claude_code.application.model_catalog import read_model_catalog
-    from free_claude_code.cli.launchers.catalog_http import model_catalog_from_response
-    from free_claude_code.cli.launchers.opencode_config import build_opencode_config
-
-    app = create_test_app(_settings(model_opus=None))
-    manager = provider_manager_for_app(app)
-    manager.cache_model_infos(
-        "deepseek", {ProviderModelInfo("known", context_window_tokens=8000)}
-    )
-    before = read_model_catalog(manager)
-    payload = response_object(TestClient(app).get(f"/v1/models?view={view}"))
-    rows = {object_payload(row)["id"]: row for row in array_payload(payload["data"])}
-    assert object_payload(rows["deepseek/deepseek-chat"])["contextWindow"] == 200000
-    assert (
-        object_payload(rows["deepseek/deepseek-chat"])["contextWindowSource"]
-        == "default"
-    )
-    assert object_payload(rows["deepseek/known"])["contextWindow"] == 8000
-    assert object_payload(rows["deepseek/known"])["contextWindowSource"] == "provider"
-    decoded = model_catalog_from_response(payload)
-    assert decoded == before
-    config = build_opencode_config(
-        decoded.models,
-        default_model_id=decoded.default_model_id,
-        proxy_root_url="http://localhost:8082",
-    )
-    models = object_payload(
-        object_payload(decode_object(json.dumps(config.file))["providers"])[
-            "relay-code"
-        ]
-    )["models"]
-    assert object_payload(object_payload(models)["deepseek/deepseek-chat"])[
-        "limit"
-    ] == {"context": 200000}
-    assert object_payload(object_payload(models)["deepseek/known"])["limit"] == {
-        "context": 8000,
-        "output": 2000,
-    }
 
 
 @pytest.mark.parametrize("view", ["messages", "responses"])
@@ -552,178 +505,7 @@ def test_claude_model_view_does_not_expose_capability_fields() -> None:
     )
 
 
-def test_muse_model_catalog_marks_every_routable_model_visible() -> None:
-    app = create_test_app(_settings(model_opus=None, model_haiku=None))
-    manager = provider_manager_for_app(app)
-    manager.cache_model_infos(
-        "open_router",
-        {
-            ProviderModelInfo("reasoning-model", supports_thinking=True),
-            ProviderModelInfo("plain-model", supports_thinking=False),
-        },
-    )
-    client = TestClient(app)
-
-    responses = client.get("/v1/models?view=responses")
-    muse = client.get("/muse-code/models?view=claude")
-
-    assert responses.status_code == 200
-    assert muse.status_code == 200
-    assert all(
-        "metadata" not in object_payload(row)
-        for row in array_payload(response_object(responses)["data"])
-    )
-    for row in array_payload(response_object(muse)["data"]):
-        metadata = object_payload(object_payload(row)["metadata"])["muse-code"]
-        assert object_payload(metadata)["is_hidden"] is False
-        assert object_payload(metadata)["name"] == object_payload(row)["display_name"]
-        assert object_payload(metadata)["limit"] == {"context": 200000, "output": 81920}
-        original = {
-            key: value
-            for key, value in object_payload(row).items()
-            if key != "metadata"
-        }
-        assert original in array_payload(response_object(responses)["data"])
-    assert [
-        object_payload(row)["id"]
-        for row in array_payload(response_object(muse)["data"])
-    ] == [
-        "deepseek/deepseek-chat",
-        "claude-3-freecc-no-thinking/open_router/plain-model",
-        "open_router/reasoning-model",
-    ]
-
-
-def test_muse_catalog_uses_native_metadata_for_known_limits_and_reasoning() -> None:
-    app = create_test_app(_settings(model_opus=None, model_haiku=None))
-    provider_manager_for_app(app).cache_model_infos(
-        "open_router",
-        {
-            ProviderModelInfo(
-                "reasoning-model",
-                supports_thinking=True,
-                context_window_tokens=131072,
-                max_output_tokens=8192,
-            ),
-            ProviderModelInfo(
-                "plain-model",
-                supports_thinking=False,
-                context_window_tokens=65536,
-            ),
-        },
-    )
-    rows = {
-        object_payload(row)["provider_model_ref"]: object_payload(
-            object_payload(row)["metadata"]
-        )["muse-code"]
-        for row in array_payload(
-            response_object(TestClient(app).get("/muse-code/models"))["data"]
-        )
-    }
-
-    assert rows["open_router/reasoning-model"] == {
-        "name": "open_router/reasoning-model",
-        "is_hidden": False,
-        "reasoning": True,
-        "limit": {"context": 131072, "output": 8192},
-    }
-    assert rows["open_router/plain-model"] == {
-        "name": "open_router/plain-model (no thinking)",
-        "is_hidden": False,
-        "reasoning": False,
-        "limit": {"context": 65536, "output": 65536},
-    }
-    assert rows["deepseek/deepseek-chat"] == {
-        "name": "deepseek/deepseek-chat",
-        "is_hidden": False,
-        "limit": {"context": 200000, "output": 81920},
-    }
-
-
-@pytest.mark.parametrize(
-    ("context_tokens", "output_tokens", "expected_context", "expected_output"),
-    [
-        (None, None, 200000, 81920),
-        (131072, 8192, 131072, 8192),
-        (65536, None, 65536, 65536),
-        (None, 4096, 200000, 4096),
-        (65536, 49152, 65536, 49152),
-    ],
-)
-def test_muse_limits_are_complete_without_changing_reported_capabilities(
-    context_tokens: int | None,
-    output_tokens: int | None,
-    expected_context: int,
-    expected_output: int,
-) -> None:
-    from free_claude_code.application.model_catalog import read_model_catalog
-
-    app = create_test_app(_settings(model_opus=None, model_haiku=None))
-    manager = provider_manager_for_app(app)
-    manager.cache_model_infos(
-        "deepseek",
-        {
-            ProviderModelInfo(
-                "deepseek-chat",
-                context_window_tokens=context_tokens,
-                max_output_tokens=output_tokens,
-            )
-        },
-    )
-    before = read_model_catalog(manager)
-    client = TestClient(app)
-    response_row = array_payload(
-        response_object(client.get("/v1/models?view=responses"))["data"]
-    )[0]
-    muse_row = array_payload(response_object(client.get("/muse-code/models"))["data"])[
-        0
-    ]
-
-    assert object_payload(
-        object_payload(object_payload(muse_row).pop("metadata"))["muse-code"]
-    )["limit"] == {
-        "context": expected_context,
-        "output": expected_output,
-    }
-    assert muse_row == response_row
-    assert ("maxCompletionTokens" in object_payload(response_row)) is (
-        output_tokens is not None
-    )
-    assert read_model_catalog(manager) == before
-    assert before.models[0].max_output_tokens == output_tokens
-
-
 def test_unknown_model_view_is_rejected() -> None:
     response = TestClient(create_test_app(_settings())).get("/v1/models?view=other")
 
     assert response.status_code == 422
-
-
-@pytest.mark.parametrize("view", ["messages", "responses"])
-def test_real_json_catalog_agrees_with_application_identity_and_known_metadata(
-    view: str,
-) -> None:
-    from free_claude_code.application.model_catalog import read_model_catalog
-    from free_claude_code.cli.launchers.catalog_http import model_catalog_from_response
-
-    app = create_test_app(
-        _settings(model="open_router/Zulu", model_opus=None, model_haiku=None)
-    )
-    provider_manager_for_app(app).cache_model_infos(
-        "open_router",
-        {
-            ProviderModelInfo(
-                "Zulu", supports_thinking=False, context_window_tokens=32000
-            ),
-            ProviderModelInfo(
-                "vendor/vision ",
-                input_modalities=frozenset(
-                    {ModelInputModality.TEXT, ModelInputModality.IMAGE}
-                ),
-                max_output_tokens=4096,
-            ),
-        },
-    )
-    expected = read_model_catalog(app_services(app).requests)
-    payload = response_payload(TestClient(app).get(f"/v1/models?view={view}"))
-    assert model_catalog_from_response(object_payload(payload)) == expected

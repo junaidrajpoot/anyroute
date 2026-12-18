@@ -64,7 +64,6 @@ from free_claude_code.core.reasoning import ReasoningPolicy
 from free_claude_code.core.stream_output import StreamOutput, call_references
 from free_claude_code.core.version import package_version
 from free_claude_code.core.web_tools import WebFetchResult, WebSearchResult
-from free_claude_code.messaging.event_parser import parse_cli_event
 from free_claude_code.providers.gemini.stream import GeminiStream
 from free_claude_code.providers.openai_chat.stream_output import (
     AnthropicChatStreamOutput,
@@ -2248,13 +2247,7 @@ async def test_streams_web_search_server_tool_result(
     ]
     assert text_deltas, "summary must be streamed as text_delta"
     assert "example.com" in text_content(events)
-    cli_text: list[str] = []
-    for ev in events:
-        parts: list[JsonObject] = parse_cli_event(ev.data)
-        cli_text.extend(
-            str(p.get("text", "")) for p in parts if p.get("type") == "text_delta"
-        )
-    assert "example.com" in "".join(cli_text)
+    assert "example.com" in text_content(events)
     deltas = [e for e in events if e.event == "message_delta"]
     assert object_payload(deltas[-1].data["usage"])["server_tool_use"] == {
         "web_search_requests": 1
@@ -2527,13 +2520,7 @@ async def test_streams_web_fetch_server_tool_result(
         for e in events
     )
     assert "Article body" in text_content(events)
-    cli_text: list[str] = []
-    for ev in events:
-        parts: list[JsonObject] = parse_cli_event(ev.data)
-        cli_text.extend(
-            str(p.get("text", "")) for p in parts if p.get("type") == "text_delta"
-        )
-    assert "Article body" in "".join(cli_text)
+    assert "Article body" in text_content(events)
     deltas = [e for e in events if e.event == "message_delta"]
     assert object_payload(deltas[-1].data["usage"])["server_tool_use"] == {
         "web_fetch_requests": 1
@@ -2590,13 +2577,7 @@ async def test_streams_web_fetch_error_summary_generic_by_default(
         and object_payload(e.data.get("delta", {})).get("type") == "text_delta"
         for e in err_events
     )
-    cli_err_text: list[str] = []
-    for ev in err_events:
-        parts: list[JsonObject] = parse_cli_event(ev.data)
-        cli_err_text.extend(
-            str(p.get("text", "")) for p in parts if p.get("type") == "text_delta"
-        )
-    assert "Web tool request failed." in "".join(cli_err_text)
+    assert "Web tool request failed." in text_content(err_events)
     log_blob = " ".join(
         str(a) for c in log_warn.call_args_list for a in positional_arguments(c)
     )

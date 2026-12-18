@@ -43,7 +43,7 @@ type ApiKeyList = Annotated[tuple[SecretStr, ...], BeforeValidator(normalize_api
 
 
 def first_api_key(keys: ApiKeyList) -> str | None:
-    """Select the first credential for default provider and voice resources."""
+    """Select the first credential for default provider resources."""
     return keys[0].get_secret_value() if keys else None
 
 

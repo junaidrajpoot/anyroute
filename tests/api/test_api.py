@@ -665,12 +665,7 @@ def test_count_tokens_endpoint(client: TestClient) -> None:
     assert response.headers["request-id"].startswith("req_")
 
 
-def test_stop_endpoint_no_workflow_no_cli_503(app: FastAPI, client: TestClient) -> None:
-    """POST /stop without messaging workflow or cli_manager returns 503."""
-    # Ensure no messaging workflow or cli_manager on app state
-    if hasattr(app.state, "messaging_workflow"):
-        delattr(app.state, "messaging_workflow")
-    if hasattr(app.state, "cli_manager"):
-        delattr(app.state, "cli_manager")
+def test_retired_stop_endpoint_is_not_served(client: TestClient) -> None:
+    """The messaging-only /stop endpoint was removed with the phone bots."""
     response = client.post("/stop")
-    assert response.status_code == 503
+    assert response.status_code == 404

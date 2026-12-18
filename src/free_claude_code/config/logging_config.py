@@ -25,8 +25,6 @@ _THIRD_PARTY_LOGGERS = (
     "httpcore",
     "httpcore.http11",
     "httpcore.connection",
-    "telegram",
-    "telegram.ext",
 )
 
 

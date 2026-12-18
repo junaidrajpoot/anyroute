@@ -4,8 +4,6 @@ Literal "package.module:Name" import strings count as deferred imports.
 """
 
 import ast
-import subprocess
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import override
@@ -18,11 +16,10 @@ ALLOWED_PACKAGE_DEPENDENCIES: dict[str, set[str]] = {
     "config": {"core"},
     "core": set(),
     "application": {"config", "core"},
-    "messaging": {"core"},
     "providers": {"application", "config", "core"},
     "api": {"application", "config", "core"},
-    "harnesses": {"application", "config", "core"},
-    "cli": {"application", "config", "core", "harnesses"},
+    "harnesses": {"config", "core"},
+    "cli": {"config", "core", "harnesses"},
     "runtime": {
         "api",
         "application",
@@ -30,7 +27,6 @@ ALLOWED_PACKAGE_DEPENDENCIES: dict[str, set[str]] = {
         "config",
         "core",
         "harnesses",
-        "messaging",
         "providers",
     },
 }
@@ -55,21 +51,12 @@ IMPORT_EXCEPTIONS: dict[tuple[str, str], str] = {
 FACADE_ONLY_BOUNDARIES = {
     "free_claude_code.application.model_fallback",
     "free_claude_code.core.openai_responses",
-    "free_claude_code.messaging.delivery_failures",
-    "free_claude_code.messaging.trees",
     "free_claude_code.providers.attempt_loop",
     "free_claude_code.providers.failure_classification",
     "free_claude_code.providers.openai_chat",
     "free_claude_code.providers.recovery_policy",
     "free_claude_code.providers.request_correction",
     "free_claude_code.providers.stream_failure_resolution",
-}
-
-DEFERRED_IMPORT_OWNERS = {
-    "librosa": "free_claude_code.messaging.transcription",
-    "torch": "free_claude_code.messaging.transcription",
-    "transformers": "free_claude_code.messaging.transcription",
-    "riva": "free_claude_code.providers.nvidia_nim.voice",
 }
 
 
@@ -311,24 +298,6 @@ def test_recovery_policy_is_pure() -> None:
     )
 
 
-def test_delivery_failures_is_pure() -> None:
-    owner = f"{_PACKAGE_NAME}.messaging.delivery_failures"
-    allowed = {"dataclasses", "enum", owner}
-    offenders = [
-        record.describe()
-        for record in _scan_imports(_PACKAGE_ROOT)
-        if (record.importer == owner or record.importer.startswith(f"{owner}."))
-        and not any(
-            record.imported == prefix or record.imported.startswith(f"{prefix}.")
-            for prefix in allowed
-        )
-    ]
-    assert not offenders, (
-        "Delivery failure rules must not reach a platform, the loop or a clock:\n"
-        + "\n".join(offenders)
-    )
-
-
 def test_shared_harness_setup_has_no_terminal_owner() -> None:
     former_paths = {
         "cli/environment.py",
@@ -344,44 +313,12 @@ def test_shared_harness_setup_has_no_terminal_owner() -> None:
         f"{_PACKAGE_NAME}.{path.removesuffix('.py').replace('/', '.')}"
         for path in former_paths
     }
-    callers = {
-        f"{_PACKAGE_NAME}.runtime.codex_app_server",
-        f"{_PACKAGE_NAME}.runtime.codex_catalog",
-    }
     records = _scan_imports(_PACKAGE_ROOT, known_modules=former_modules)
     offenders = [
-        record.describe()
-        for record in records
-        if record.imported in former_modules
-        or (
-            record.importer in callers
-            and record.imported.startswith(f"{_PACKAGE_NAME}.cli.launchers")
-        )
+        record.describe() for record in records if record.imported in former_modules
     ]
     remaining = sorted(path for path in former_paths if (_PACKAGE_ROOT / path).exists())
     assert not offenders and not remaining, "\n".join(offenders + remaining)
-
-
-def test_native_model_catalog_has_no_http_formatter_or_decoder_dependency() -> None:
-    callers = {
-        f"{_PACKAGE_NAME}.runtime.codex_app_server",
-        f"{_PACKAGE_NAME}.runtime.codex_catalog",
-        f"{_PACKAGE_NAME}.harnesses.codex_model_catalog",
-        f"{_PACKAGE_NAME}.harnesses.vscode_chat_integration",
-        f"{_PACKAGE_NAME}.harnesses.model_policy",
-    }
-    offenders = [
-        record.describe()
-        for record in _scan_imports(_PACKAGE_ROOT)
-        if record.importer in callers
-        and record.imported.startswith(
-            (f"{_PACKAGE_NAME}.api.", f"{_PACKAGE_NAME}.cli.launchers.")
-        )
-    ]
-    assert not offenders, (
-        "Native catalog policy belongs outside HTTP adapters:\n" + "\n".join(offenders)
-    )
-    assert not (_PACKAGE_ROOT / "harnesses/model_catalog.py").exists()
 
 
 def test_package_dependencies_follow_declarative_policy() -> None:
@@ -848,84 +785,6 @@ def test_providers_do_not_own_wire_error_type_literals() -> None:
         )
 
     assert sorted(offenders) == []
-
-
-def test_transcription_dependencies_have_one_lazy_owner() -> None:
-    seen: set[str] = set()
-    offenders: list[str] = []
-    for record in _scan_imports(_PACKAGE_ROOT):
-        dependency = record.imported.split(".", 1)[0]
-        owner = DEFERRED_IMPORT_OWNERS.get(dependency)
-        if owner is None:
-            continue
-        seen.add(dependency)
-        if record.importer != owner or not record.inside_function:
-            offenders.append(record.describe())
-
-    assert seen == set(DEFERRED_IMPORT_OWNERS)
-    assert sorted(offenders) == []
-
-
-def test_runtime_imports_without_loading_transcription_dependencies() -> None:
-    blocked = sorted(DEFERRED_IMPORT_OWNERS)
-    script = "\n".join(
-        (
-            "import importlib.abc",
-            "import sys",
-            f"BLOCKED = {blocked!r}",
-            "class Blocker(importlib.abc.MetaPathFinder):",
-            "    def find_spec(self, fullname, path=None, target=None):",
-            "        if fullname.split('.', 1)[0] in BLOCKED:",
-            "            raise ModuleNotFoundError(fullname)",
-            "        return None",
-            "sys.meta_path.insert(0, Blocker())",
-            "import free_claude_code.runtime.bootstrap",
-            "import free_claude_code.api.app",
-        )
-    )
-
-    completed = subprocess.run(
-        [sys.executable, "-c", script],
-        capture_output=True,
-        check=False,
-        text=True,
-    )
-
-    assert completed.returncode == 0, completed.stderr or completed.stdout
-
-
-def test_supported_messaging_facade_is_explicit() -> None:
-    import free_claude_code.messaging as facade
-    from free_claude_code.messaging.managed_protocols import (
-        ManagedClaudeSessionManagerProtocol,
-        ManagedClaudeSessionProtocol,
-    )
-    from free_claude_code.messaging.models import IncomingMessage, MessageScope
-    from free_claude_code.messaging.platforms.ports import OutboundMessenger
-
-    expected = {
-        "IncomingMessage": IncomingMessage,
-        "ManagedClaudeSessionManagerProtocol": ManagedClaudeSessionManagerProtocol,
-        "ManagedClaudeSessionProtocol": ManagedClaudeSessionProtocol,
-        "MessageScope": MessageScope,
-        "OutboundMessenger": OutboundMessenger,
-    }
-
-    assert set(facade.__all__) == set(expected)
-    assert all(getattr(facade, name) is value for name, value in expected.items())
-
-
-def test_message_tree_mutability_stays_behind_its_facade() -> None:
-    import free_claude_code.messaging.trees as facade
-
-    for internal_owner in {
-        "MessageNode",
-        "MessageTree",
-        "TreeQueueProcessor",
-        "TreeRepository",
-    }:
-        assert internal_owner not in facade.__all__
-        assert not hasattr(facade, internal_owner)
 
 
 def _module_paths(package_root: Path) -> dict[str, Path]:

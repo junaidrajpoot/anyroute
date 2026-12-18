@@ -521,3 +521,29 @@ def test_newer_managed_schema_fails_closed(
 
     with pytest.raises(ValueError, match="unsupported schema"):
         consolidate_managed_config({})
+
+
+@pytest.mark.parametrize(
+    "schema", ["", "FCC_CONFIG_SCHEMA=1\n", "FCC_CONFIG_SCHEMA=2\n"]
+)
+def test_removed_feature_settings_are_dropped_once(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, schema: str
+) -> None:
+    managed, _ = _paths(monkeypatch, tmp_path)
+    managed.parent.mkdir(parents=True)
+    managed.write_text(
+        schema + "MODEL=groq/kept\nMESSAGING_PLATFORM=telegram\n"
+        "TELEGRAM_BOT_TOKEN=bot-secret\nDISCORD_BOT_TOKEN=discord-secret\n"
+        "VOICE_NOTE_ENABLED=true\nWHISPER_DEVICE=cpu\nALLOWED_DIR=/tmp\n"
+        "UNKNOWN_PRIVATE=kept\n",
+        encoding="utf-8",
+    )
+    assert consolidate_managed_config({}).changed
+    values = dotenv_values_from_file(managed)
+    assert not set(values) & env_migrations.REMOVED_FEATURE_ENV_KEYS
+    assert values["MODEL"] == "groq/kept"
+    assert values["UNKNOWN_PRIVATE"] == "kept"
+    assert ManagedConfigStore().read({}).settings.model == "groq/kept"
+    before = managed.read_bytes()
+    assert not consolidate_managed_config({}).changed
+    assert managed.read_bytes() == before

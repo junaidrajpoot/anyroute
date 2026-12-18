@@ -32,7 +32,6 @@ from free_claude_code.config.model_refs import (
 )
 from free_claude_code.config.paths import (
     managed_env_path,
-    messaging_state_dir_path,
     server_log_path,
 )
 from free_claude_code.config.reasoning import ReasoningPreference
@@ -323,9 +322,6 @@ def test_settings_defaults_are_valid_and_nonempty() -> None:
     assert settings.http_read_timeout == 120.0
     assert settings.http_write_timeout == 30.0
     assert settings.http_connect_timeout == 30.0
-    assert settings.voice_note_enabled is True
-    assert settings.whisper_device == "cpu"
-    assert settings.whisper_model == "base"
     assert settings.enable_web_server_tools is True
     assert settings.proxy_auth_enabled is False
     assert settings.proxy_auth_token == "freecc"
@@ -391,8 +387,6 @@ def test_process_values_are_parsed_at_the_loader_boundary(
         "GROQ_API_KEY",
         "OPENROUTER_PROXY",
         "MODEL_OPUS",
-        "TELEGRAM_BOT_TOKEN",
-        "ALLOWED_DIR",
     ],
 )
 def test_optional_blank_process_values_normalize_to_none(key: str) -> None:
@@ -612,14 +606,12 @@ def test_optional_strings_share_one_normalization_rule() -> None:
             "GROQ_API_KEY": "  key  ",
             "OPENROUTER_PROXY": " ",
             "MODEL_OPUS": "",
-            "ALLOWED_DIR": None,
         }
     )
 
     assert settings.providers["groq"].api_keys == (SecretStr("key"),)
     assert settings.providers["open_router"].proxy is None
     assert settings.model_opus is None
-    assert settings.allowed_dir is None
 
 
 @pytest.mark.parametrize("value", [None, "", "   ", (), []])
@@ -660,7 +652,7 @@ def test_model_fallbacks_reject_blank_and_duplicate_members(value: str) -> None:
 
 @pytest.mark.parametrize(
     "field",
-    ["MODEL", "HOST", "WHISPER_MODEL", "LOG_LEVEL", "ANTHROPIC_AUTH_TOKEN"],
+    ["MODEL", "HOST", "LOG_LEVEL", "ANTHROPIC_AUTH_TOKEN"],
 )
 def test_required_strings_reject_blank(field: str) -> None:
     with pytest.raises(ValidationError):
@@ -733,7 +725,6 @@ def test_paths_are_owned_by_fcc_home(
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
 
-    assert messaging_state_dir_path() == tmp_path / ".fcc" / "agent_workspace"
     assert server_log_path() == tmp_path / ".fcc" / "logs" / "server.log"
 
 
@@ -756,7 +747,6 @@ def test_settings_reject_normal_mutation(operation: str) -> None:
     [
         {},
         {"MODEL_FALLBACKS": '[{"model":"groq/backup","api_key_number":2}]'},
-        {"WHISPER_DEVICE": "nvidia_nim"},
     ],
 )
 def test_settings_validated_replacement_preserves_original(

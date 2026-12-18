@@ -785,7 +785,7 @@ def test_missing_installed_owner_does_not_fallback_to_python(
         common.server_command()
 
 
-@pytest.mark.parametrize("name", ["claude", "aider"])
+@pytest.mark.parametrize("name", ["claude"])
 def test_launcher_starts_the_server_then_runs_the_client(
     name: str,
     launch_capture: LaunchCapture,

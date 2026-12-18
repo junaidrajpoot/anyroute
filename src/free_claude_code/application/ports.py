@@ -136,17 +136,3 @@ class RequestRuntimePort(ModelCatalogPort, Protocol):
     async def wait_for_model_catalog(self, model: str) -> ModelCatalogSnapshot: ...
 
     def catalog_status(self) -> JsonObject: ...
-
-
-@dataclass(frozen=True, slots=True)
-class StopResult:
-    """Implementation-neutral result retaining the existing ``/stop`` variants."""
-
-    cancelled_count: int | None = None
-    source: str | None = None
-
-
-class TaskController(Protocol):
-    """Stop managed work without exposing messaging or CLI resources."""
-
-    async def stop_all(self) -> StopResult | None: ...

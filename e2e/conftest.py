@@ -13,8 +13,7 @@ import uvicorn
 from playwright.sync_api import Page, expect
 
 from e2e.artifacts import failure_artifacts_recorder as failure_artifacts_recorder
-from e2e.code_support import CodeControl
-from e2e.server_shutdown import join_server
+from e2e.server_shutdown import ServerLoop, join_server
 from free_claude_code.api.app import create_app
 from free_claude_code.api.ports import ApiServices
 from free_claude_code.application.model_metadata import ProviderModelInfo
@@ -36,9 +35,7 @@ from free_claude_code.harnesses import (
     claude_desktop_integration,
     claude_integration,
     claude_onboarding,
-    codex_integration,
     jetbrains_acp_integration,
-    vscode_chat_integration,
 )
 from free_claude_code.providers.base import BaseProvider, ProviderConfig
 from free_claude_code.providers.credential_validation import (
@@ -49,7 +46,6 @@ from free_claude_code.providers.runtime import ProviderRuntime
 from free_claude_code.runtime.application import ApplicationRuntime
 from free_claude_code.runtime.asgi import RuntimeASGIApp
 from free_claude_code.runtime.configuration import ConfigurationService
-from free_claude_code.runtime.folder_picker import NativeFolderPicker
 from free_claude_code.runtime.provider_manager import ProviderRuntimeManager
 from tests.web_tools_support import StubWebToolsClient
 
@@ -121,8 +117,8 @@ class _ModelListingProvider(BaseProvider):
 
 
 @pytest.fixture
-def code_control(tmp_path: Path):
-    return CodeControl(tmp_path / "code")
+def server_loop() -> ServerLoop:
+    return ServerLoop()
 
 
 @pytest.fixture
@@ -150,15 +146,13 @@ def admin_base_url(
     request: pytest.FixtureRequest,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    code_control: CodeControl,
+    server_loop: ServerLoop,
     admin_client_files: object,
     provider_load_guard: object,
 ) -> Iterator[str]:
     """Serve one fully isolated Admin application on an OS-assigned port."""
 
     config_dir = tmp_path / ".fcc"
-    monkeypatch.setenv("DSH_HOME", str(tmp_path / ".dsh"))
-    monkeypatch.delenv("FCC_DSH_DESKTOP_API_KEY", raising=False)
     monkeypatch.setattr(
         jetbrains_acp_integration,
         "config_path",
@@ -182,14 +176,6 @@ def admin_base_url(
         lambda: tmp_path / "LegacyClaude-3p",
     )
     monkeypatch.setattr(
-        codex_integration, "config_path", lambda: tmp_path / ".codex" / "config.toml"
-    )
-    monkeypatch.setattr(
-        vscode_chat_integration,
-        "config_path",
-        lambda: tmp_path / "vscode/chatLanguageModels.json",
-    )
-    monkeypatch.setattr(
         claude_onboarding, "state_path", lambda: tmp_path / ".claude.json"
     )
     monkeypatch.setattr(
@@ -206,8 +192,6 @@ def admin_base_url(
     monkeypatch.setenv("OPENROUTER_API_KEY", "e2e-openrouter-key")
     monkeypatch.setenv("GROQ_API_KEY", "e2e-groq-key")
     monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "e2e-cloudflare-token")
-    monkeypatch.setenv("MESSAGING_PLATFORM", "none")
-    monkeypatch.setenv("VOICE_NOTE_ENABLED", "false")
     monkeypatch.setenv("FCC_OPEN_BROWSER", "false")
     monkeypatch.setenv("PROXY_AUTH_ENABLED", "false")
     overrides: dict[str, str] = getattr(request, "param", {})
@@ -305,20 +289,6 @@ def admin_base_url(
     runtime = ApplicationRuntime(
         manager,
         configuration=ConfigurationService(ManagedConfigStore()),
-        transcriber=None,
-        code_service=code_control.service,
-        database=code_control.database,
-    )
-
-    async def pick_folder(
-        picker: NativeFolderPicker, initial: str | None, stop: asyncio.Event
-    ) -> str | None:
-        return await code_control.folder_picker.select(initial, stop)
-
-    monkeypatch.setattr(
-        NativeFolderPicker,
-        "_select",
-        pick_folder,
     )
     app = RuntimeASGIApp(
         create_app(
@@ -326,9 +296,7 @@ def admin_base_url(
                 requests=manager,
                 admin=runtime,
                 integrations=runtime.integrations,
-                tasks=runtime,
                 web_tools=StubWebToolsClient(),
-                code=code_control.service,
             )
         ),
         runtime,
@@ -366,7 +334,7 @@ def admin_base_url(
     )
 
     async def serve() -> None:
-        code_control.loop = asyncio.get_running_loop()
+        server_loop.loop = asyncio.get_running_loop()
         await server.serve(sockets=[listener])
 
     def run_server() -> None:
@@ -401,7 +369,7 @@ def admin_base_url(
         yield f"http://127.0.0.1:{port}"
     finally:
         server.should_exit = True
-        join_server(thread, code_control, request)
+        join_server(thread, server_loop, request)
         listener.close()
         clear_settings_cache()
 

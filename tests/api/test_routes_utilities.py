@@ -1,12 +1,9 @@
-from dataclasses import replace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from fastapi.applications import FastAPI
 from fastapi.testclient import TestClient
 
-from free_claude_code.api.dependencies import app_services
-from free_claude_code.application.ports import StopResult
 from free_claude_code.config.settings import Settings
 from free_claude_code.core.json_types import JsonObject
 from tests.api.support import create_test_app
@@ -120,27 +117,3 @@ def test_count_tokens_error_returns_500(client: TestClient) -> None:
 
     assert response.status_code == 500
     assert "token error" in response.json()["detail"]
-
-
-def test_stop_cli_with_messaging_workflow(app: FastAPI, client: TestClient) -> None:
-    session_control = MagicMock()
-    session_control.stop_all = AsyncMock(return_value=StopResult(cancelled_count=3))
-    app.state.services = replace(app_services(app), tasks=session_control)
-
-    response = client.post("/stop")
-
-    assert response.status_code == 200
-    assert response_object(response)["cancelled_count"] == 3
-    session_control.stop_all.assert_awaited_once()
-
-
-def test_stop_cli_fallback_to_manager(app: FastAPI, client: TestClient) -> None:
-    session_control = MagicMock()
-    session_control.stop_all = AsyncMock(return_value=StopResult(source="cli_manager"))
-    app.state.services = replace(app_services(app), tasks=session_control)
-
-    response = client.post("/stop")
-
-    assert response.status_code == 200
-    assert response_object(response)["source"] == "cli_manager"
-    session_control.stop_all.assert_awaited_once()

@@ -1,5 +1,4 @@
 import json
-import tomllib
 from itertools import groupby, pairwise
 from pathlib import Path
 
@@ -20,7 +19,6 @@ from tests.wire_payload import (
     "integration,button_id",
     [
         ("claude-vscode", "openClaudeIntegration"),
-        ("codex", "openCodexIntegration"),
         ("claude-desktop", "openClaudeDesktopIntegration"),
         ("jetbrains-acp", "openJetBrainsIntegration"),
     ],
@@ -70,9 +68,7 @@ def test_connection_check_uses_disabled_loading_button(
 
 
 @pytest.mark.parametrize("width", [1280, 1200, 390])
-def test_codex_connect_disconnect_and_modal_paths(
-    page: Page, admin_base_url: str, tmp_path: Path, width: int
-):
+def test_integration_cards_layout(page: Page, admin_base_url: str, width: int):
     page.set_viewport_size({"width": width, "height": 900})
     page.goto(f"{admin_base_url}/admin/integrations")
     expect(page.locator("#openClaudeIntegration")).to_be_enabled()
@@ -80,12 +76,15 @@ def test_codex_connect_disconnect_and_modal_paths(
     cards = page.locator("#view-integrations > article")
     expect(cards.first).to_be_visible()
     expect(page.locator("#claudeIntegrationStatus")).to_have_count(0)
-    expect(page.locator("#openCodexIntegration")).to_be_enabled()
-    expect(page.locator("#codexIntegrationStatus")).to_have_count(0)
+    for button in ("#openJetBrainsIntegration", "#openClaudeDesktopIntegration"):
+        expect(page.locator(button)).to_be_enabled()
     bounds = [visible_bounds(card) for card in cards.all()]
     if width >= 1200:
         descriptions = [
             visible_bounds(card.locator(".section-heading p")) for card in cards.all()
+        ]
+        buttons = [
+            visible_bounds(card.get_by_role("button").first) for card in cards.all()
         ]
         for _, row in groupby(range(len(bounds)), key=lambda index: bounds[index]["y"]):
             indices = list(row)
@@ -94,75 +93,14 @@ def test_codex_connect_disconnect_and_modal_paths(
                 for left, right in pairwise(indices)
             )
             assert len({descriptions[index]["y"] for index in indices}) == 1
+            assert len({buttons[index]["y"] for index in indices}) == 1
         assert bounds[1]["y"] == bounds[0]["y"]
+        assert len({button["height"] for button in buttons}) == 1
     else:
         assert all(right["y"] > left["y"] for left, right in pairwise(bounds))
     assert page.locator("body").evaluate(
         "element => element.scrollWidth <= window.innerWidth"
     )
-    opener = page.locator("#openCodexIntegration")
-    dialog = page.get_by_role("dialog", name="Codex in VS Code and App", exact=True)
-    opener.click()
-    expect(dialog).to_be_visible()
-    expect(page.locator("#claudeIntegrationDialog")).not_to_be_visible()
-    expect(dialog.get_by_role("button", name="Close", exact=True)).to_be_focused()
-    expect(dialog).to_contain_text(
-        "Configure Codex to use FCC. Your selected model stays unchanged."
-    )
-    assert dialog.evaluate("element => element.scrollWidth <= element.clientWidth")
-    path = tmp_path / ".codex" / "config.toml"
-    expect(dialog.locator("#codexIntegrationFiles li")).to_have_text(
-        [str(path.resolve())]
-    )
-    page.locator("#codexIntegrationDescription").click()
-    expect(dialog).to_be_visible()
-    dialog.get_by_role("button", name="Close", exact=True).click()
-    expect(dialog).not_to_be_visible()
-    expect(opener).to_be_focused()
-    opener.click()
-    page.keyboard.press("Escape")
-    expect(dialog).not_to_be_visible()
-    opener.click()
-    page.mouse.click(1, 1)
-    expect(dialog).not_to_be_visible()
-    assert not path.exists()
-    path.parent.mkdir()
-    path.write_text('model = "my-choice" # Keep this\n')
-    opener.click()
-    page.locator("#confirmCodexIntegration").click()
-    expect(dialog).not_to_be_visible()
-    expect(opener).to_have_text("Disconnect")
-    expect(page.locator("#codexIntegrationStatus")).to_have_count(0)
-    expect(opener).to_have_css("color", "rgb(239, 68, 68)")
-    if width >= 1200:
-        buttons = [
-            visible_bounds(card.get_by_role("button").first) for card in cards.all()
-        ]
-        for _, row in groupby(range(len(bounds)), key=lambda index: bounds[index]["y"]):
-            assert len({buttons[index]["y"] for index in row}) == 1
-        assert len({button["height"] for button in buttons}) == 1
-    expect(page.locator("#codexIntegrationMessage")).to_have_text(
-        "Settings saved. Restart Codex and select an FCC model."
-    )
-    assert tomllib.loads(path.read_text())["model"] == "my-choice"
-    assert "# Keep this" in path.read_text()
-    page.reload()
-    expect(opener).to_have_text("Disconnect")
-    opener.click()
-    expect(page.locator("#confirmCodexIntegration")).to_have_text("Disconnect")
-    expect(page.locator("#confirmCodexIntegration")).to_have_css(
-        "color", "rgb(239, 68, 68)"
-    )
-    expect(dialog.locator("#codexIntegrationFiles li")).to_have_text(
-        [str(path.resolve())]
-    )
-    page.locator("#confirmCodexIntegration").click()
-    expect(opener).to_have_text("Connect")
-    expect(opener).to_have_css("color", "rgb(6, 16, 11)")
-    expect(page.locator("#codexIntegrationStatus")).to_have_count(0)
-    assert tomllib.loads(path.read_text()) == {"model": "my-choice"}
-    assert not (tmp_path / "vscode" / "settings.json").exists()
-    assert not (tmp_path / ".claude.json").exists()
 
 
 @pytest.mark.parametrize("width", [1280, 390])
@@ -311,52 +249,7 @@ def test_save_pending_and_failure_stay_in_modal(page: Page, admin_base_url: str)
     )
 
 
-def test_codex_existing_setup_revisit_and_invalid_config_retry(
-    page: Page, admin_base_url: str, tmp_path: Path
-):
-    path = tmp_path / ".codex" / "config.toml"
-    assert page.request.post(
-        f"{admin_base_url}/admin/api/integrations/codex/connect"
-    ).ok
-    page.goto(f"{admin_base_url}/admin/integrations")
-    opener = page.locator("#openCodexIntegration")
-    expect(opener).to_have_text("Disconnect")
-    page.get_by_role("button", name="Providers", exact=True).click()
-    path.write_text("[invalid")
-    page.get_by_role("button", name="Integrations", exact=True).click()
-    expect(page.locator("#codexIntegrationMessage")).to_contain_text("Check the TOML")
-    expect(opener).to_have_text("Retry")
-    path.write_text("")
-    opener.click()
-    expect(opener).to_have_text("Connect")
-
-
-def test_codex_save_pending_and_failure_stay_in_modal(
-    page: Page, admin_base_url: str, tmp_path: Path
-):
-    page.goto(f"{admin_base_url}/admin/integrations")
-    page.locator("#openCodexIntegration").click()
-    action = page.locator("#confirmCodexIntegration")
-
-    def reject_save(route: Route):
-        expect(action).to_be_disabled()
-        expect(action).to_have_text("Saving…")
-        expect(page.locator("#openCodexIntegration")).to_be_disabled()
-        route.fulfill(status=503, json={"detail": "Could not save settings."})
-
-    page.route("**/admin/api/integrations/codex/connect", reject_save)
-    action.click()
-    expect(page.locator("#codexIntegrationDialogMessage")).to_have_text(
-        "Could not save settings."
-    )
-    expect(action).to_be_enabled()
-    expect(page.locator("#codexIntegrationDialog")).to_be_visible()
-    assert not (tmp_path / ".codex" / "config.toml").exists()
-
-
-@pytest.mark.parametrize(
-    "integration,prefix", [("claude-vscode", "Claude"), ("codex", "Codex")]
-)
+@pytest.mark.parametrize("integration,prefix", [("claude-vscode", "Claude")])
 def test_background_update_spinner_failure_retry_and_completion(
     page: Page, admin_base_url: str, integration: str, prefix: str
 ):
@@ -417,11 +310,7 @@ def test_background_update_spinner_failure_retry_and_completion(
     expect(button).to_have_text("Disconnect")
     expect(button).to_be_enabled()
     expect(button).to_have_css("color", "rgb(239, 68, 68)")
-    expect(message).to_have_text(
-        "Settings updated. Reload VS Code."
-        if prefix == "Claude"
-        else "Settings updated. Restart Codex."
-    )
+    expect(message).to_have_text("Settings updated. Reload VS Code.")
 
 
 @pytest.fixture

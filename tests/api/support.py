@@ -10,7 +10,6 @@ from fastapi.testclient import TestClient
 from free_claude_code.api.app import create_app
 from free_claude_code.api.dependencies import app_services
 from free_claude_code.api.ports import ApiServices
-from free_claude_code.application.code_sessions import CodeApplicationPort
 from free_claude_code.application.connected_accounts import ConnectedAccountPort
 from free_claude_code.application.model_metadata import ProviderModelRefreshResult
 from free_claude_code.config.loader import ManagedConfigStore
@@ -83,7 +82,6 @@ def create_test_app(
     providers: MutableMapping[str, BaseProvider] | None = None,
     restart_callback: RestartCallback | None = None,
     connected_accounts: Mapping[str, ConnectedAccountPort] | None = None,
-    code: CodeApplicationPort | None = None,
 ) -> FastAPI:
     """Build an API app with explicit in-memory runtime services."""
     store = ManagedConfigStore()
@@ -122,7 +120,6 @@ def create_test_app(
     runtime = ApplicationRuntime(
         manager,
         configuration=ConfigurationService(store),
-        transcriber=None,
         restart_callback=restart_callback,
         connected_accounts=connected_accounts,
     )
@@ -131,8 +128,6 @@ def create_test_app(
             requests=manager,
             admin=runtime,
             integrations=runtime.integrations,
-            tasks=runtime,
-            code=code,
             web_tools=StubWebToolsClient(),
         )
     )

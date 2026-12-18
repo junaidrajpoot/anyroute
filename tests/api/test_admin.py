@@ -66,6 +66,17 @@ def _local_client(app: FastAPI):
         "/admin/api/chat/settings",
         f"/admin/assets/{package_version()}/chat_sessions.js",
         f"/admin/assets/{package_version()}/chat_sessions.css",
+        "/admin/code",
+        "/admin/code/old-session",
+        "/admin/api/code/bootstrap",
+        "/admin/messaging",
+        "/admin/api/integrations/codex",
+        "/admin/api/integrations/vscode-chat",
+        "/admin/api/integrations/dsh-desktop",
+        "/muse-code/models",
+        f"/admin/assets/{package_version()}/code_sessions.js",
+        f"/admin/assets/{package_version()}/code_sessions.css",
+        f"/admin/assets/{package_version()}/session_ui.js",
     ),
 )
 def test_retired_chat_urls_are_not_served(path: str) -> None:
@@ -73,14 +84,15 @@ def test_retired_chat_urls_are_not_served(path: str) -> None:
     assert client.get(path).status_code == 404
 
 
-def test_admin_retains_code_without_chat_markup() -> None:
+def test_admin_has_no_retired_session_markup() -> None:
     client = _local_client(create_test_app())
     response = client.get("/admin")
     assert response.status_code == 200
-    assert 'id="view-code"' in response.text
+    assert 'id="view-code"' not in response.text
     assert 'id="view-chat"' not in response.text
+    assert 'id="view-messaging"' not in response.text
     assert "chat_sessions" not in response.text
-    assert client.get("/admin/code").status_code == 200
+    assert "code_sessions" not in response.text
 
 
 def test_admin_retirement_preview_apply_and_runtime_agree(
@@ -199,14 +211,12 @@ def _clear_process_config(monkeypatch: pytest.MonkeyPatch) -> None:
         "BEDROCK_PROXY",
         "ANTHROPIC_AUTH_TOKEN",
         "PROXY_AUTH_ENABLED",
-        "TELEGRAM_PROXY_URL",
+        "OPENROUTER_PROXY",
         "FCC_ENV_FILE",
         "GITHUB_MODELS_TOKEN",
         "HOST",
         "PORT",
         "FCC_OPEN_BROWSER",
-        "VOICE_NOTE_ENABLED",
-        "WHISPER_DEVICE",
         "LOG_FILE",
         "ZAI_BASE_URL",
         "CLAUDE_WORKSPACE",
@@ -233,7 +243,7 @@ def _catalog_proxy_env_keys() -> tuple[str, ...]:
 
 
 @pytest.mark.parametrize(
-    "path", ["/admin", "/admin/model_config", "/admin/messaging", "/admin/integrations"]
+    "path", ["/admin", "/admin/model_config", "/admin/integrations"]
 )
 def test_admin_page_is_loopback_only(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, path: str
@@ -265,10 +275,8 @@ def test_admin_page_uses_installed_version(
     assert 'aria-label="Open Relay Code on GitHub"' in response.text
     assert 'src="/admin/assets/9.8.7/app-icon.svg"' in response.text
     assert 'href="/admin/assets/9.8.7/admin.css"' in response.text
-    assert 'href="/admin/assets/9.8.7/code_sessions.css"' in response.text
     assert 'src="/admin/assets/9.8.7/model_combobox.js"' in response.text
     assert 'src="/admin/assets/9.8.7/form_controls.js"' in response.text
-    assert 'src="/admin/assets/9.8.7/code_sessions.js"' in response.text
     assert 'src="/admin/assets/9.8.7/admin.js"' in response.text
     assert 'href="/admin/assets/admin.css"' not in response.text
     assert 'href="/admin/assets/code_sessions.css"' not in response.text
@@ -282,9 +290,6 @@ def test_admin_page_uses_installed_version(
         ("admin.css", "text/css"),
         ("admin.js", "text/javascript"),
         ("form_controls.js", "text/javascript"),
-        ("code_sessions.css", "text/css"),
-        ("code_sessions.js", "text/javascript"),
-        ("session_ui.js", "text/javascript"),
         ("model_combobox.js", "text/javascript"),
         ("providers/openrouter.svg", "image/svg+xml"),
         ("providers/lightning.png", "image/png"),
@@ -343,8 +348,6 @@ def test_admin_versioned_logo_reuses_packaged_app_icon(
         f"/admin/assets/{package_version()}/app-icon.svg",
         f"/admin/assets/{package_version()}/admin.css",
         f"/admin/assets/{package_version()}/admin.js",
-        f"/admin/assets/{package_version()}/code_sessions.css",
-        f"/admin/assets/{package_version()}/code_sessions.js",
         f"/admin/assets/{package_version()}/model_combobox.js",
         "/admin/api/config",
     ),
@@ -810,7 +813,8 @@ def test_admin_config_masks_secrets_and_exposes_manifest(
     assert "GEMINI_API_KEY" in keys
     assert "GROQ_API_KEY" in keys
     assert "SAMBANOVA_API_KEY" in keys
-    assert "TELEGRAM_PROXY_URL" in keys
+    assert "OPENROUTER_PROXY" in keys
+    assert "TELEGRAM_PROXY_URL" not in keys
     assert "CEREBRAS_API_KEY" in keys
     assert "OLLAMA_API_KEY" in keys
     assert "FCC_OPEN_BROWSER" in keys
@@ -827,15 +831,15 @@ def test_admin_config_masks_secrets_and_exposes_manifest(
     assert object_payload(auth_field)["value"] == MASKED_SECRET
     assert object_payload(auth_field)["source"] == "default"
     assert object_payload(auth_field)["nullable"] is False
-    telegram_proxy_field = next(
+    proxy_field = next(
         field
         for field in array_payload(body["fields"])
-        if object_payload(field)["key"] == "TELEGRAM_PROXY_URL"
+        if object_payload(field)["key"] == "OPENROUTER_PROXY"
     )
-    assert object_payload(telegram_proxy_field)["secret"] is True
-    assert object_payload(telegram_proxy_field)["value"] is None
-    assert object_payload(telegram_proxy_field)["configured"] is False
-    assert object_payload(telegram_proxy_field)["nullable"] is True
+    assert object_payload(proxy_field)["secret"] is True
+    assert object_payload(proxy_field)["value"] is None
+    assert object_payload(proxy_field)["configured"] is False
+    assert object_payload(proxy_field)["nullable"] is True
     assert body["paths"] == {"managed": str(tmp_path / ".fcc" / ".env")}
     catalog_smoke_keys = {
         f"FCC_SMOKE_MODEL_{provider_id.upper()}" for provider_id in PROVIDER_CATALOG
@@ -939,13 +943,8 @@ def test_admin_config_masks_secrets_and_exposes_manifest(
     }
     assert {
         "ANTHROPIC_AUTH_TOKEN",
-        "DEBUG_PLATFORM_EDITS",
-        "DEBUG_SUBAGENT_STACK",
         "LOG_RAW_API_PAYLOADS",
         "LOG_API_ERROR_TRACEBACKS",
-        "LOG_RAW_MESSAGING_CONTENT",
-        "LOG_RAW_CLI_DIAGNOSTICS",
-        "LOG_MESSAGING_ERROR_DETAILS",
     } <= restart_required
 
 
@@ -1193,7 +1192,7 @@ def test_admin_ignores_retired_progress_setting_without_writing(
     assert "PROVIDER_PROGRESS_TIMEOUT=" not in managed_env.read_text(encoding="utf-8")
 
 
-def test_admin_apply_masks_telegram_proxy_credentials(
+def test_admin_apply_masks_proxy_credentials(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     _set_home(monkeypatch, tmp_path)
@@ -1204,17 +1203,17 @@ def test_admin_apply_masks_telegram_proxy_credentials(
     response = post_config(
         _local_client(app),
         "/admin/api/config/apply",
-        json={"values": {"TELEGRAM_PROXY_URL": proxy_url}},
+        json={"values": {"OPENROUTER_PROXY": proxy_url}},
     )
 
     assert response.status_code == 200
     body = response_object(response)
     assert body["applied"] is True
-    assert "TELEGRAM_PROXY_URL=********" in string_payload(body["env_preview"])
+    assert "OPENROUTER_PROXY=********" in string_payload(body["env_preview"])
     assert proxy_url not in string_payload(body["env_preview"])
     env_file = tmp_path / ".fcc" / ".env"
     text = env_file.read_text(encoding="utf-8")
-    assert f"TELEGRAM_PROXY_URL={proxy_url}" in text
+    assert f"OPENROUTER_PROXY={proxy_url}" in text
 
 
 def test_admin_apply_null_removes_optional_secret(
@@ -1225,7 +1224,7 @@ def test_admin_apply_null_removes_optional_secret(
     env_file = tmp_path / ".fcc" / ".env"
     env_file.parent.mkdir(parents=True)
     env_file.write_text(
-        "FCC_CONFIG_SCHEMA=1\nTELEGRAM_PROXY_URL=https://secret.invalid\n",
+        "FCC_CONFIG_SCHEMA=1\nOPENROUTER_PROXY=https://secret.invalid\n",
         encoding="utf-8",
     )
     app = create_test_app()
@@ -1233,12 +1232,12 @@ def test_admin_apply_null_removes_optional_secret(
     response = post_config(
         _local_client(app),
         "/admin/api/config/apply",
-        json={"values": {"TELEGRAM_PROXY_URL": None}},
+        json={"values": {"OPENROUTER_PROXY": None}},
     )
 
     assert response.status_code == 200
     assert response.json()["applied"] is True
-    assert "TELEGRAM_PROXY_URL=" not in env_file.read_text(encoding="utf-8")
+    assert "OPENROUTER_PROXY=" not in env_file.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("submitted", [MASKED_SECRET, "", "   "])
@@ -1782,7 +1781,7 @@ def test_admin_apply_writes_huggingface_key_and_masks_preview(
     assert response.status_code == 200
     body = response_object(response)
     assert body["applied"] is True
-    assert body["pending_fields"] == ["HUGGINGFACE_API_KEY"]
+    assert body["pending_fields"] == []
     assert "HUGGINGFACE_API_KEY=********" in string_payload(body["env_preview"])
     env_file = tmp_path / ".fcc" / ".env"
     text = env_file.read_text(encoding="utf-8")
@@ -1793,64 +1792,11 @@ def test_admin_apply_writes_huggingface_key_and_masks_preview(
 
 
 @pytest.mark.parametrize(
-    ("device", "credential_key"),
-    [
-        ("nvidia_nim", "NVIDIA_NIM_API_KEY"),
-        ("cpu", "HUGGINGFACE_API_KEY"),
-    ],
-)
-def test_admin_key_change_requires_restart_for_active_voice_backend(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    device: str,
-    credential_key: str,
-) -> None:
-    _set_home(monkeypatch, tmp_path)
-    _clear_process_config(monkeypatch)
-    env_file = tmp_path / ".fcc" / ".env"
-    env_file.parent.mkdir(parents=True)
-    env_file.write_text(
-        "\n".join(
-            [
-                "VOICE_NOTE_ENABLED=true",
-                f"WHISPER_DEVICE={device}",
-                f"{credential_key}=old-key",
-                "",
-            ]
-        ),
-        encoding="utf-8",
-    )
-    app = create_test_app()
-
-    response = post_config(
-        _local_client(app),
-        "/admin/api/config/apply",
-        json={"values": {credential_key: "new-key"}},
-    )
-
-    assert response.status_code == 200
-    body = response_object(response)
-    assert body["applied"] is True
-    assert body["pending_fields"] == [credential_key]
-    assert body["restart"] == {
-        "required": True,
-        "automatic": False,
-        "admin_url": None,
-        "fields": [credential_key],
-    }
-
-
-@pytest.mark.parametrize(
     ("key", "initial", "updated"),
     [
         ("ANTHROPIC_AUTH_TOKEN", "old-token", "new-token"),
-        ("DEBUG_PLATFORM_EDITS", "true", "false"),
-        ("DEBUG_SUBAGENT_STACK", "true", "false"),
         ("LOG_RAW_API_PAYLOADS", "true", "false"),
         ("LOG_API_ERROR_TRACEBACKS", "true", "false"),
-        ("LOG_RAW_MESSAGING_CONTENT", "true", "false"),
-        ("LOG_RAW_CLI_DIAGNOSTICS", "true", "false"),
-        ("LOG_MESSAGING_ERROR_DETAILS", "true", "false"),
     ],
 )
 def test_admin_constructor_captured_setting_requires_restart(
@@ -2400,7 +2346,7 @@ def test_admin_migration_removes_blank_required_managed_values(
     env_file = tmp_path / ".fcc" / ".env"
     env_file.parent.mkdir(parents=True)
     env_file.write_text(
-        "MESSAGING_PLATFORM=\nWHISPER_DEVICE=\n",
+        "LOG_LEVEL=\nHOST=\n",
         encoding="utf-8",
     )
     app = create_test_app()
@@ -2417,8 +2363,8 @@ def test_admin_migration_removes_blank_required_managed_values(
     assert json.loads(dotenv_values_from_text(managed_text)["NVIDIA_NIM_API_KEY"]) == [
         "nim-secret"
     ]
-    assert "MESSAGING_PLATFORM=" not in managed_text
-    assert "WHISPER_DEVICE=" not in managed_text
+    assert "LOG_LEVEL=" not in managed_text
+    assert "HOST=" not in managed_text
 
 
 def test_admin_migrates_empty_auth_token_to_explicit_disabled_state(
@@ -2466,7 +2412,7 @@ def test_admin_apply_rejects_missing_required_value_without_writing(
     _clear_process_config(monkeypatch)
     env_file = tmp_path / ".fcc" / ".env"
     env_file.parent.mkdir(parents=True)
-    original = "ANTHROPIC_AUTH_TOKEN=\nMESSAGING_PLATFORM=none\n"
+    original = "ANTHROPIC_AUTH_TOKEN=\nLOG_LEVEL=INFO\n"
     env_file.write_text(original, encoding="utf-8")
     app = create_test_app()
     _local_client(app).get("/admin/api/config")
@@ -2475,14 +2421,14 @@ def test_admin_apply_rejects_missing_required_value_without_writing(
     response = post_config(
         _local_client(app),
         "/admin/api/config/apply",
-        json={"values": {"MESSAGING_PLATFORM": submitted}},
+        json={"values": {"LOG_LEVEL": submitted}},
     )
 
     assert response.status_code == 200
     body = response_object(response)
     assert body["applied"] is False
     assert body["valid"] is False
-    assert f"MESSAGING_PLATFORM: {message}" in array_payload(body["errors"])
+    assert f"LOG_LEVEL: {message}" in array_payload(body["errors"])
     assert env_file.read_bytes() == baseline
 
 

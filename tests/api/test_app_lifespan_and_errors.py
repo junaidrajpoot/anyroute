@@ -15,20 +15,17 @@ from free_claude_code.application.errors import (
     ApplicationUnavailableError,
     InvalidRequestError,
 )
-from free_claude_code.application.model_metadata import ProviderModelInfo
 from free_claude_code.config.loader import settings_from_env
 from free_claude_code.config.settings import Settings
 from free_claude_code.core.async_tasks import run_sync_owned
 from free_claude_code.core.version import package_version
-from free_claude_code.messaging.transcription import TranscriptionService
 from free_claude_code.providers.nvidia_nim.client import NvidiaNimProvider
-from free_claude_code.providers.nvidia_nim.voice import NvidiaNimTranscriber
 from free_claude_code.runtime.application import (
     ApplicationRuntime,
     startup_failure_message,
 )
 from free_claude_code.runtime.asgi import RuntimeASGIApp
-from free_claude_code.runtime.bootstrap import _create_transcriber, build_asgi_app
+from free_claude_code.runtime.bootstrap import build_asgi_app
 from free_claude_code.runtime.configuration import ConfigurationService
 from free_claude_code.runtime.provider_manager import ProviderRuntimeManager
 from tests.api.support import create_test_app
@@ -54,13 +51,12 @@ async def test_runtime_startup_logs_admin_url_without_printed_server_banner(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     settings = _settings(
-        messaging_platform="none",
         host="127.0.0.1",
         port=9099,
     )
     manager = ProviderRuntimeManager(settings)
     runtime = ApplicationRuntime(
-        manager, configuration=AsyncMock(spec=ConfigurationService), transcriber=None
+        manager, configuration=AsyncMock(spec=ConfigurationService)
     )
     uvicorn_logger = logging.getLogger("uvicorn.error")
 
@@ -68,10 +64,6 @@ async def test_runtime_startup_logs_admin_url_without_printed_server_banner(
         patch("builtins.print") as printed,
         patch.object(manager, "start_model_list_refresh") as start_refresh,
         patch.object(manager, "close", new=AsyncMock()),
-        patch(
-            "free_claude_code.runtime.messaging_service.messaging_platform_factory.create_messaging_components",
-            return_value=None,
-        ),
         patch.object(uvicorn_logger, "info") as log_info,
     ):
         await runtime.start()
@@ -190,10 +182,10 @@ def test_general_exception_default_log_excludes_exception_message() -> None:
 
 @pytest.mark.asyncio
 async def test_runtime_startup_schedules_catalog_without_a_network_barrier() -> None:
-    settings = _settings(messaging_platform="none")
+    settings = _settings()
     manager = ProviderRuntimeManager(settings)
     runtime = ApplicationRuntime(
-        manager, configuration=AsyncMock(spec=ConfigurationService), transcriber=None
+        manager, configuration=AsyncMock(spec=ConfigurationService)
     )
     events: list[str] = []
 
@@ -207,10 +199,6 @@ async def test_runtime_startup_schedules_catalog_without_a_network_barrier() -> 
             side_effect=start_refresh,
         ) as refresh,
         patch.object(manager, "close", new=AsyncMock()),
-        patch(
-            "free_claude_code.runtime.messaging_service.messaging_platform_factory.create_messaging_components",
-            return_value=None,
-        ),
     ):
         await runtime.start()
         await runtime.close()
@@ -427,29 +415,6 @@ def test_bootstrap_app_transparently_exposes_fastapi_interface() -> None:
     assert asgi_app.openapi == api_app.openapi
 
 
-def test_bootstrap_wires_the_codex_catalog_publisher() -> None:
-    publisher = MagicMock()
-
-    with (
-        patch("free_claude_code.runtime.bootstrap.configure_logging"),
-        patch(
-            "free_claude_code.runtime.bootstrap.CodexModelCatalogPublisher",
-            return_value=publisher,
-        ) as publisher_type,
-    ):
-        asgi_app = build_asgi_app(_settings())
-
-    manager = asgi_app.runtime.provider_manager
-    manager.cache_model_infos(
-        "nvidia_nim",
-        {ProviderModelInfo("published-model")},
-    )
-
-    publisher_type.assert_called_once_with()
-    publisher.publish.assert_not_called()
-    assert manager._model_catalog_publisher is publisher
-
-
 def test_bootstrap_honors_process_log_file_override(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -463,18 +428,6 @@ def test_bootstrap_honors_process_log_file_override(
 
 
 @pytest.mark.asyncio
-async def test_bootstrap_constructs_fresh_runtime_owned_transcribers() -> None:
-    settings = _settings(voice_note_enabled=True, whisper_device="cpu")
-
-    first = await _create_transcriber(settings)
-    second = await _create_transcriber(settings)
-
-    assert isinstance(first, TranscriptionService)
-    assert isinstance(second, TranscriptionService)
-    assert first is not second
-
-
-@pytest.mark.asyncio
 async def test_bootstrap_constructs_isolated_runtime_resource_graphs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -482,8 +435,6 @@ async def test_bootstrap_constructs_isolated_runtime_resource_graphs(
         {
             "MODEL": "nvidia_nim/test-model",
             "NVIDIA_NIM_API_KEY": "test-key",
-            "VOICE_NOTE_ENABLED": True,
-            "WHISPER_DEVICE": "cpu",
         }
     )
 
@@ -505,58 +456,8 @@ async def test_bootstrap_constructs_isolated_runtime_resource_graphs(
         assert bound_controller(first_provider._admission) is not bound_controller(
             second_provider._admission
         )
-        assert (
-            first.runtime._messaging._transcriber
-            is second.runtime._messaging._transcriber
-            is None
-        )
-        assert first.runtime._messaging._transcriber_factory is not None
-        assert second.runtime._messaging._transcriber_factory is not None
-        first_voice = await first.runtime._messaging._transcriber_factory(settings)
-        second_voice = await second.runtime._messaging._transcriber_factory(settings)
-        assert first_voice is not None and second_voice is not None
-        assert first_voice is not second_voice
-        await first_voice.close()
-        await second_voice.close()
     finally:
         await first_lease.release()
         await second_lease.release()
         await first.runtime.close()
         await second.runtime.close()
-
-
-@pytest.mark.asyncio
-async def test_bootstrap_selects_nvidia_transcriber_without_loading_riva() -> None:
-    settings = settings_from_env(
-        {
-            "VOICE_NOTE_ENABLED": True,
-            "WHISPER_DEVICE": "nvidia_nim",
-            "WHISPER_MODEL": "openai/whisper-large-v3",
-            "NVIDIA_NIM_API_KEY": ["nvapi-first", "nvapi-tail"],
-        }
-    )
-
-    transcriber = await _create_transcriber(settings)
-    assert isinstance(transcriber, NvidiaNimTranscriber)
-    assert transcriber._key == "nvapi-first"
-    await transcriber.close()
-
-
-@pytest.mark.asyncio
-async def test_bootstrap_supplies_only_first_key_to_local_model_downloads() -> None:
-    settings = settings_from_env(
-        {
-            "VOICE_NOTE_ENABLED": True,
-            "WHISPER_DEVICE": "cpu",
-            "HUGGINGFACE_API_KEY": ["hf-first", "hf-tail"],
-        }
-    )
-    transcriber = await _create_transcriber(settings)
-    assert isinstance(transcriber, TranscriptionService)
-    assert transcriber._huggingface_api_key == "hf-first"
-    await transcriber.close()
-
-
-@pytest.mark.asyncio
-async def test_bootstrap_disables_transcription_as_one_owned_resource() -> None:
-    assert (await _create_transcriber(_settings(voice_note_enabled=False))) is None

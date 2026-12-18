@@ -229,8 +229,6 @@ def test_settings_projection_excludes_secrets_and_url_credentials() -> None:
             "ANTHROPIC_API_KEY": "secret-anthropic-key",
             "ANTHROPIC_WORKSPACE_ID": "secret-workspace",
             "ANTHROPIC_AUTH_TOKEN": "secret-proxy-token",
-            "TELEGRAM_BOT_TOKEN": "secret-bot-token",
-            "ALLOWED_TELEGRAM_USER_ID": "secret-user-id",
             "LM_STUDIO_BASE_URL": "http://user:secret-password@localhost:1234/private?key=secret-query",
             "MODEL": "openai_api/gpt-example",
         }
@@ -372,9 +370,9 @@ def test_one_unreadable_integration_does_not_hide_other_sections(
 ) -> None:
     store = ManagedConfigStore()
     store.initialize({})
-    codex_path = diagnostics.codex_integration.config_path()
-    codex_path.parent.mkdir(parents=True)
-    codex_path.write_text("not valid toml private-content")
+    jetbrains_path = diagnostics.jetbrains_acp_integration.config_path()
+    jetbrains_path.parent.mkdir(parents=True)
+    jetbrains_path.write_text("not valid json private-content")
 
     def replace_which(binary: object):
         return None
@@ -382,7 +380,7 @@ def test_one_unreadable_integration_does_not_hide_other_sections(
     monkeypatch.setattr(diagnostics.shutil, "which", replace_which)
     report = diagnostics.collect_report()
     assert report["runtime"] is not None
-    assert report["integrations"]["codex"]["connected"] is None
+    assert report["integrations"]["jetbrains-acp"]["connected"] is None
     assert report["integrations"]["claude-vscode"]["status"] == "available"
     assert "private-content" not in json.dumps(report)
 
@@ -470,15 +468,8 @@ def test_version_probe_failure_is_bounded_and_sanitized(
     "name, output, stderr, expected",
     [
         ("claude", "2.1.7 (Claude Code)", "secret-error", "2.1.7"),
-        ("dsh", "0.1.0-rc.8", "secret-error", "0.1.0-rc.8"),
-        ("dsh", "0.1.0-rc.8+build.1", "secret-error", "0.1.0-rc.8+build.1"),
-        (
-            "grok",
-            '{"currentVersion":"1.0.5","path":"secret-path"}',
-            "secret-warning 9.8.7",
-            "1.0.5",
-        ),
-        ("grok", '{"path":"secret-path"}', "secret-warning 9.8.7", None),
+        ("claude", "0.1.0-rc.8", "secret-error", "0.1.0-rc.8"),
+        ("claude", "0.1.0-rc.8+build.1", "secret-error", "0.1.0-rc.8+build.1"),
         ("claude", "unknown secret-output", "secret-error", None),
     ],
 )

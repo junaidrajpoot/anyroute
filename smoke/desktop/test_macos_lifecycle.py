@@ -125,7 +125,6 @@ def test_installed_native_app_lifecycle(installed_desktop: InstalledDesktop):
         report = wait_report(output, lambda r: "subprocess" in r, process)
         children = object_payload(report["subprocess"])
         child = object_payload(children["child"])
-        assert children["folder"] == str(installed["home"])
         assert child["executable"] == str(installed["python"])
         assert child["prefix"] == str(installed["venv"])
         assert Path(string_payload(child["package"])).is_relative_to(installed["venv"])
