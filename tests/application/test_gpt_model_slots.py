@@ -109,3 +109,16 @@ def test_route_carries_long_job_policy() -> None:
 def test_slot_fallbacks_reject_unknown_providers() -> None:
     with pytest.raises(ValueError, match="MODEL_FALLBACKS_GPT_6_LUNA"):
         _settings(MODEL_FALLBACKS_GPT_6_LUNA="not_a_provider/model")
+
+
+def test_only_mapped_gpt_slots_are_listed_for_claude_code() -> None:
+    from free_claude_code.api.model_catalog import gpt_slot_models
+
+    settings = _settings(MODEL_GPT_6_3_ASTRA="open_router/free/astra")
+    cli = gpt_slot_models(settings, desktop=False)
+    desktop = gpt_slot_models(settings, desktop=True)
+    assert [(m.id, m.display_name) for m in cli] == [("gpt-6.3-astra", "GPT 6.3 Astra")]
+    assert [m.id for m in desktop] == ["claude-gpt-6-3-astra"]
+    # Desktop's id routes to the same slot.
+    route = ModelRouter(settings).resolve(desktop[0].id)
+    assert route.primary.provider_model_ref == "open_router/free/astra"
