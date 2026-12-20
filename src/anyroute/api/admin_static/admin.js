@@ -870,8 +870,10 @@ function renderModelRoutes(grid, fields) {
     ["Sonnet", "MODEL_SONNET", "REASONING_SONNET"],
     ["Haiku", "MODEL_HAIKU", "REASONING_HAIKU"],
     ["GPT 6.3 Astra", "MODEL_GPT_6_3_ASTRA", "REASONING_GPT_6_3_ASTRA"],
+    ["GPT 6.2 Astra", "MODEL_GPT_6_2_ASTRA", "REASONING_GPT_6_2_ASTRA"],
     ["GPT 6 Astra", "MODEL_GPT_6_ASTRA", "REASONING_GPT_6_ASTRA"],
     ["GPT 6 Luna", "MODEL_GPT_6_LUNA", "REASONING_GPT_6_LUNA"],
+    ["Vision (images)", "MODEL_VISION", "REASONING_VISION"],
   ];
   for (const [name, modelKey, effortKey] of routes) {
     if (!fieldsByKey.has(modelKey) || !fieldsByKey.has(effortKey)) continue;

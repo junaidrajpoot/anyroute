@@ -1,6 +1,6 @@
 """Admin configuration manifest."""
 
-from anyroute.config.model_slots import GPT_SLOTS, MODEL_SLOTS
+from anyroute.config.model_slots import GPT_SLOTS, MODEL_SLOTS, VISION_SLOT
 from anyroute.config.provider_catalog import PROVIDER_CATALOG
 from anyroute.config.reasoning import (
     FALLBACK_REASONING_PREFERENCES,
@@ -118,6 +118,18 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         for slot in GPT_SLOTS
     ),
     ConfigFieldSpec(
+        VISION_SLOT.model_env,
+        "Vision Model (images)",
+        "models",
+        "optional_model",
+        description=(
+            "When the newest message includes an image (a screenshot or a rendered "
+            "frame), that request goes to this model instead, then to its own "
+            "fallbacks and the original model. Pick a model that accepts images. "
+            "None sends images to the selected model as usual."
+        ),
+    ),
+    ConfigFieldSpec(
         "MODEL_FALLBACKS",
         "Fallback Models",
         "models",
@@ -157,6 +169,18 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         ),
     ),
     ConfigFieldSpec(
+        "MODEL_STALL_TIMEOUT_SECONDS",
+        "Stalled Model Timeout (seconds)",
+        "models",
+        "number",
+        description=(
+            "If a model sends nothing for this long, the next model in the chain "
+            "takes over and the stalled one cools down. Long prompts get 15 extra "
+            "seconds per 100K tokens. The last model in a chain is never cut off. "
+            "0 disables."
+        ),
+    ),
+    ConfigFieldSpec(
         "MODEL_FALLBACK_COOLDOWN_SECONDS",
         "Failed Model Cooldown (seconds)",
         "models",
@@ -178,9 +202,10 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
             ConfigOptionSpec("200000", "200K tokens"),
         ),
         description=(
-            "How much context Claude Code uses before it auto-compacts, for the "
-            "CLI, IDE extensions and the Desktop app. Pick less than 1M only if "
-            "your models reject long prompts."
+            "The context window Claude Code shows, for the CLI, IDE extensions and "
+            "the Desktop app. It auto-compacts at 90% of it (900K on 1M), leaving "
+            "room before the model's limit. Pick less than 1M only if your models "
+            "reject long prompts."
         ),
     ),
     ConfigFieldSpec(
@@ -232,6 +257,13 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
             options=_reasoning_options(ROUTE_REASONING_PREFERENCES),
         )
         for slot in GPT_SLOTS
+    ),
+    ConfigFieldSpec(
+        VISION_SLOT.reasoning_env,
+        "Vision Effort",
+        "models",
+        "select",
+        options=_reasoning_options(ROUTE_REASONING_PREFERENCES),
     ),
     ConfigFieldSpec(
         "PROXY_AUTH_ENABLED",

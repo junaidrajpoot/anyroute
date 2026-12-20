@@ -182,6 +182,12 @@ class ChatModelConfig(Protocol):
     @property
     def model_gpt_6_luna(self) -> str | None: ...
 
+    @property
+    def model_gpt_6_2_astra(self) -> str | None: ...
+
+    @property
+    def model_vision(self) -> str | None: ...
+
 
 def split_provider_model_ref(model_ref: str) -> tuple[str, str]:
     """Split one complete ``provider/model`` reference."""
@@ -229,6 +235,8 @@ def configured_chat_model_refs(
             settings.model_gpt_6_astra,
             settings.model_gpt_6_3_astra,
             settings.model_gpt_6_luna,
+            settings.model_gpt_6_2_astra,
+            settings.model_vision,
             *(entry.model for entry in settings.model_fallbacks or ()),
             *(entry.model for entry in _slot_fallbacks(settings)),
         )

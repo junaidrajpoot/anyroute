@@ -4,11 +4,13 @@ Two behaviours: a model that just failed is tried last for a while, and a chain
 whose every model failed transiently before any output runs again after a wait.
 """
 
+import asyncio
 from collections.abc import AsyncIterator
 
 import pytest
 
 from anyroute.application.errors import InvalidRequestError
+from anyroute.application.execution import stall_timeout as first_timeout
 from anyroute.application.model_fallback import stream_model_candidates
 from anyroute.application.model_fallback.health import CandidateHealth
 from anyroute.application.model_fallback.types import CandidateStreamOpener
@@ -54,6 +56,7 @@ async def _collect(
     health: CandidateHealth,
     retry_rounds: int = 0,
     cooldown_seconds: float = 60.0,
+    stall_timeout: float = 0.0,
     sleeps: list[float] | None = None,
 ) -> list[tuple[object, ...]]:
     async def sleep(seconds: float) -> None:
@@ -71,6 +74,7 @@ async def _collect(
                 wire_api="messages",
                 retry_rounds=retry_rounds,
                 cooldown_seconds=cooldown_seconds,
+                stall_timeout=stall_timeout,
                 health=health,
                 sleep=sleep,
             )
@@ -247,3 +251,86 @@ async def test_provider_declared_long_cooldown_is_not_retried() -> None:
     assert sleeps == []
     # The model still moves to the back of the line for later requests.
     assert health.cooling(PRIMARY)
+
+
+async def _silent_then(text: str, seconds: float) -> AsyncIterator[StreamOutput]:
+    await asyncio.sleep(seconds)
+    yield StreamOutput((text,))
+
+
+@pytest.mark.asyncio
+async def test_stalled_model_hands_over_and_cools_down() -> None:
+    health = CandidateHealth(clock=Clock())
+
+    async def open_candidate(
+        index: int,
+        candidate: ProviderModelCandidate,
+        continuation: ContinuationSeed | None,
+    ) -> AsyncIterator[StreamOutput]:
+        if candidate is PRIMARY:
+            return _silent_then("too late", 5)
+        return _ok("fallback")
+
+    frames = await _collect(open_candidate, health=health, stall_timeout=0.05)
+    assert frames == [("fallback",)]
+    assert health.cooling(PRIMARY)
+
+
+@pytest.mark.asyncio
+async def test_stalled_connection_hands_over() -> None:
+    async def open_candidate(
+        index: int,
+        candidate: ProviderModelCandidate,
+        continuation: ContinuationSeed | None,
+    ) -> AsyncIterator[StreamOutput]:
+        if candidate is PRIMARY:
+            await asyncio.sleep(5)
+        return _ok(candidate.target.provider_id)
+
+    frames = await _collect(
+        open_candidate, health=CandidateHealth(clock=Clock()), stall_timeout=0.05
+    )
+    assert frames == [("open_router",)]
+
+
+@pytest.mark.asyncio
+async def test_last_model_is_never_cut_off() -> None:
+    async def open_candidate(
+        index: int,
+        candidate: ProviderModelCandidate,
+        continuation: ContinuationSeed | None,
+    ) -> AsyncIterator[StreamOutput]:
+        if candidate is PRIMARY:
+            raise _rate_limited(retryable=False)
+        return _silent_then("slow but complete", 0.2)
+
+    frames = await _collect(
+        open_candidate, health=CandidateHealth(clock=Clock()), stall_timeout=0.05
+    )
+    assert frames == [("slow but complete",)]
+
+
+@pytest.mark.asyncio
+async def test_output_already_flowing_is_never_cut_off() -> None:
+    async def slow_stream() -> AsyncIterator[StreamOutput]:
+        yield StreamOutput(("first",))
+        await asyncio.sleep(0.2)
+        yield StreamOutput(("second",))
+
+    async def open_candidate(
+        index: int,
+        candidate: ProviderModelCandidate,
+        continuation: ContinuationSeed | None,
+    ) -> AsyncIterator[StreamOutput]:
+        return slow_stream()
+
+    frames = await _collect(
+        open_candidate, health=CandidateHealth(clock=Clock()), stall_timeout=0.05
+    )
+    assert frames == [("first",), ("second",)]
+
+
+def test_stall_timeout_grows_with_prompt_size() -> None:
+    assert first_timeout(20, 0) == 20
+    assert first_timeout(20, 900_000) == pytest.approx(155)
+    assert first_timeout(0, 900_000) == 0

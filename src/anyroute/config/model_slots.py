@@ -16,6 +16,8 @@ class ModelSlot:
     match: str
     # Model id advertised to Claude Code for slots it does not know natively.
     client_id: str | None = None
+    # Slots chosen by request content (images) rather than by model name.
+    by_name: bool = True
 
     @property
     def model_field(self) -> str:
@@ -51,10 +53,13 @@ CLAUDE_SLOTS = (
 )
 GPT_SLOTS = (
     ModelSlot("gpt_6_3_astra", "GPT 6.3 Astra", "gpt-6-3-astra", "gpt-6.3-astra"),
+    ModelSlot("gpt_6_2_astra", "GPT 6.2 Astra", "gpt-6-2-astra", "gpt-6.2-astra"),
     ModelSlot("gpt_6_astra", "GPT 6 Astra", "gpt-6-astra", "gpt-6-astra"),
     ModelSlot("gpt_6_luna", "GPT 6 Luna", "gpt-6-luna", "gpt-6-luna"),
 )
-MODEL_SLOTS = (*CLAUDE_SLOTS, *GPT_SLOTS)
+# Requests whose newest message carries an image go here when it is set.
+VISION_SLOT = ModelSlot("vision", "Vision", "", by_name=False)
+MODEL_SLOTS = (*CLAUDE_SLOTS, *GPT_SLOTS, VISION_SLOT)
 
 SLOT_MODEL_ENVS = tuple(slot.model_env for slot in MODEL_SLOTS)
 SLOT_FALLBACK_ENVS = tuple(slot.fallbacks_env for slot in MODEL_SLOTS)
@@ -66,4 +71,7 @@ def normalize_requested_model(model_name: str) -> str:
 
 def match_model_slot(model_name: str) -> ModelSlot | None:
     normalized = normalize_requested_model(model_name)
-    return next((slot for slot in MODEL_SLOTS if slot.match in normalized), None)
+    return next(
+        (slot for slot in MODEL_SLOTS if slot.by_name and slot.match in normalized),
+        None,
+    )

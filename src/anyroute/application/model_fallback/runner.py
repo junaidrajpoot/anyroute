@@ -5,7 +5,7 @@ import sys
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import aclosing
 
-from anyroute.core.failures import ExecutionFailure
+from anyroute.core.failures import ExecutionFailure, FailureKind
 from anyroute.core.request_outcomes import record_request_route
 from anyroute.core.stream_delivery import StreamDeliveryState
 from anyroute.core.stream_output import StreamOutput
@@ -37,6 +37,7 @@ async def stream_model_candidates(
     generation_id: int | None = None,
     retry_rounds: int = 0,
     cooldown_seconds: float = 0.0,
+    stall_timeout: float = 0.0,
     health: CandidateHealth = CANDIDATE_HEALTH,
     sleep: Callable[[float], Awaitable[object]] = asyncio.sleep,
 ) -> AsyncGenerator[StreamOutput]:
@@ -49,6 +50,9 @@ async def stream_model_candidates(
     every candidate fails with a transient error before anything reached the
     client, the whole chain runs again after a backoff, up to ``retry_rounds``
     more times, so a long job rides out a short outage instead of stopping.
+
+    A candidate that sends no output within ``stall_timeout`` seconds is
+    abandoned for the next one; the last candidate of a round is never cut off.
     """
     delivery = get_delivery()
     if delivery is None:
@@ -67,6 +71,7 @@ async def stream_model_candidates(
                     wire_api=wire_api,
                     generation_id=generation_id,
                     cooldown_seconds=cooldown_seconds,
+                    stall_timeout=stall_timeout,
                     health=health,
                     first_round=round_number == 0,
                 )
@@ -112,13 +117,22 @@ async def _stream_round(
     wire_api: WireApi,
     generation_id: int | None,
     cooldown_seconds: float,
+    stall_timeout: float,
     health: CandidateHealth,
     first_round: bool,
 ) -> AsyncGenerator[StreamOutput]:
     """Try each candidate once, healthiest first; raise the last failure."""
     continuation: ContinuationSeed | None = None
     ordered = health.order(candidates)
+    loop = asyncio.get_running_loop()
     for position, (index, candidate) in enumerate(ordered):
+        # Free endpoints often stall before answering at all; only a candidate
+        # with a successor is worth abandoning.
+        deadline = (
+            loop.time() + stall_timeout
+            if stall_timeout > 0 and position + 1 < len(ordered)
+            else None
+        )
         if position or not first_round:
             # A replacement can fail before its provider opens an attempt.
             delivery.begin_attempt()
@@ -134,7 +148,11 @@ async def _stream_round(
         rejection: ApplicationError | None = None
         try:
             try:
-                provider_stream = await open_candidate(index, candidate, continuation)
+                provider_stream = await _before(
+                    deadline, open_candidate(index, candidate, continuation)
+                )
+            except _Stalled:
+                candidate_failure = _stalled_failure(stall_timeout)
             except ExecutionFailure as failure:
                 candidate_failure = failure
             except ApplicationError as error:
@@ -145,7 +163,13 @@ async def _stream_round(
                 raise TypeError("provider stream method must return an async iterator")
             while provider_stream is not None:
                 try:
-                    chunk = await anext(provider_stream)
+                    chunk = await _before(
+                        None if candidate_committed else deadline,
+                        anext(provider_stream),
+                    )
+                except _Stalled:
+                    candidate_failure = _stalled_failure(stall_timeout)
+                    break
                 except StopAsyncIteration:
                     break
                 except ExecutionFailure as failure:
@@ -237,4 +261,31 @@ def _rejection_failure(error: ApplicationError) -> ExecutionFailure:
         status_code=error.status_code,
         message=error.message,
         retryable=False,
+    )
+
+
+class _Stalled(Exception):
+    """A candidate produced no output before its deadline."""
+
+
+async def _before[T](deadline: float | None, awaitable: Awaitable[T]) -> T:
+    if deadline is None:
+        return await awaitable
+    scope = asyncio.timeout_at(deadline)
+    try:
+        async with scope:
+            return await awaitable
+    except TimeoutError:
+        if scope.expired():
+            raise _Stalled from None
+        raise
+
+
+def _stalled_failure(seconds: float) -> ExecutionFailure:
+    """A stall is transient: the model cools down and the next one takes over."""
+    return ExecutionFailure(
+        kind=FailureKind.TIMEOUT,
+        status_code=504,
+        message=f"The model sent nothing within {seconds:.0f} seconds.",
+        retryable=True,
     )

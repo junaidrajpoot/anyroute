@@ -14,7 +14,7 @@ from anyroute.config.model_refs import (
     parse_provider_type,
     replace_retired_model_ref,
 )
-from anyroute.config.model_slots import ModelSlot, match_model_slot
+from anyroute.config.model_slots import VISION_SLOT, ModelSlot, match_model_slot
 from anyroute.config.provider_catalog import PROVIDER_CATALOG
 from anyroute.config.reasoning import ReasoningPreference
 from anyroute.config.settings import Settings
@@ -72,6 +72,8 @@ class ResolvedModelRoute:
     # Whole-chain retries and per-candidate cooldown for long-running jobs.
     retry_rounds: int = 0
     cooldown_seconds: float = 0.0
+    # Base wait for a candidate's first output before the next one takes over.
+    stall_timeout_seconds: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,7 +127,46 @@ class ModelRouter:
     def __init__(self, settings: Settings):
         self._settings = settings
 
-    def resolve(self, claude_model_name: str) -> ResolvedModelRoute:
+    def resolve(
+        self, claude_model_name: str, *, has_image: bool = False
+    ) -> ResolvedModelRoute:
+        """Resolve a requested model; ``has_image`` sends images to MODEL_VISION."""
+        route = self._resolve_by_name(claude_model_name)
+        if has_image and self._settings.model_vision is not None:
+            return self._vision_route(route)
+        return route
+
+    def _vision_route(self, route: ResolvedModelRoute) -> ResolvedModelRoute:
+        """Vision model first, then its chain, then the model that was asked for."""
+        primary = self._target_from_ref(self._settings.model_vision or "")
+        fallbacks = [
+            *self._fallback_targets(primary, VISION_SLOT),
+            ProviderModelCandidate(route.primary, route.reasoning_preference),
+        ]
+        unique: list[ProviderModelCandidate] = []
+        for candidate in fallbacks:
+            if candidate.target != primary and all(
+                candidate.target != kept.target for kept in unique
+            ):
+                unique.append(candidate)
+        preference = self._settings.reasoning_vision
+        logger.debug(
+            "MODEL VISION: '{}' -> '{}' (image in the newest message)",
+            route.original_model,
+            primary.provider_model_ref,
+        )
+        return replace(
+            route,
+            primary=primary,
+            fallbacks=tuple(unique),
+            reasoning_preference=(
+                route.reasoning_preference
+                if preference is ReasoningPreference.INHERIT
+                else preference
+            ),
+        )
+
+    def _resolve_by_name(self, claude_model_name: str) -> ResolvedModelRoute:
         (
             direct_provider_id,
             direct_provider_model,
@@ -177,6 +218,7 @@ class ModelRouter:
             reasoning_preference=reasoning_preference,
             retry_rounds=self._settings.model_fallback_retry_rounds,
             cooldown_seconds=self._settings.model_fallback_cooldown_seconds,
+            stall_timeout_seconds=self._settings.model_stall_timeout_seconds,
         )
 
     def _target_from_ref(
@@ -332,7 +374,9 @@ class ModelRouter:
         self, request: MessagesRequest
     ) -> RoutedMessagesRequest:
         """Return an internal routed request context."""
-        resolved = self.resolve(request.model)
+        resolved = self.resolve(
+            request.model, has_image=newest_message_has_image(request.messages)
+        )
         routed = request.model_copy(deep=True)
         routed.model = resolved.primary.provider_model
         return RoutedMessagesRequest(
@@ -398,3 +442,34 @@ class ModelRouter:
                 request, resolved.reasoning_preference
             ),
         )
+
+
+def _field(value: object, name: str) -> object:
+    if isinstance(value, dict):
+        return value.get(name)
+    return getattr(value, name, None)
+
+
+def _has_image(content: object) -> bool:
+    if not isinstance(content, list):
+        return False
+    for block in content:
+        kind = _field(block, "type")
+        if kind == "image":
+            return True
+        # Claude Code returns screenshots it reads inside tool results.
+        if kind == "tool_result" and _has_image(_field(block, "content")):
+            return True
+    return False
+
+
+def newest_message_has_image(messages: object) -> bool:
+    """Whether the newest Anthropic message carries an image block.
+
+    Only the newest message counts: Claude Code resends the whole history, so
+    an image from an earlier turn must not keep every later request on the
+    vision model.
+    """
+    if not isinstance(messages, list) or not messages:
+        return False
+    return _has_image(_field(messages[-1], "content"))

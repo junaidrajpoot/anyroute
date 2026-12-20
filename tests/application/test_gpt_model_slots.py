@@ -21,6 +21,8 @@ def _settings(**values: str) -> Settings:
         ("GPT-6-Astra", "gpt_6_astra"),
         ("claude-gpt-6-astra", "gpt_6_astra"),
         ("gpt-6.3-astra", "gpt_6_3_astra"),
+        ("gpt-6.2-astra", "gpt_6_2_astra"),
+        ("claude-gpt-6-2-astra", "gpt_6_2_astra"),
         ("claude-gpt-6-3-astra", "gpt_6_3_astra"),
         ("gpt-6-luna", "gpt_6_luna"),
         ("claude-opus-5-5", "opus"),
@@ -122,3 +124,89 @@ def test_only_mapped_gpt_slots_are_listed_for_claude_code() -> None:
     # Desktop's id routes to the same slot.
     route = ModelRouter(settings).resolve(desktop[0].id)
     assert route.primary.provider_model_ref == "open_router/free/astra"
+
+
+IMAGE_TOOL_RESULT = [
+    {"role": "user", "content": "check the screenshot"},
+    {
+        "role": "user",
+        "content": [
+            {
+                "type": "tool_result",
+                "tool_use_id": "read_1",
+                "content": [{"type": "image", "source": {"type": "base64"}}],
+            }
+        ],
+    },
+]
+
+
+def test_newest_message_image_is_detected() -> None:
+    from anyroute.application.routing import newest_message_has_image
+
+    assert newest_message_has_image(IMAGE_TOOL_RESULT)
+    assert newest_message_has_image(
+        [{"role": "user", "content": [{"type": "image", "source": {}}]}]
+    )
+    # An image from an earlier turn does not pin later requests to vision.
+    assert not newest_message_has_image(
+        [*IMAGE_TOOL_RESULT, {"role": "user", "content": "now fix the CSS"}]
+    )
+    assert not newest_message_has_image([])
+
+
+def test_images_go_to_the_vision_model_then_back_to_the_asked_model() -> None:
+    router = ModelRouter(
+        _settings(
+            MODEL_SONNET="open_router/qwen/qwen3-coder:free",
+            MODEL_VISION="open_router/google/gemma-4-31b-it:free",
+            MODEL_FALLBACKS_VISION="nvidia_nim/nvidia/omni",
+            REASONING_VISION="low",
+        )
+    )
+    route = router.resolve("claude-sonnet-5-5", has_image=True)
+    assert route.primary.provider_model_ref == "open_router/google/gemma-4-31b-it:free"
+    assert [c.target.provider_model_ref for c in route.fallbacks] == [
+        "nvidia_nim/nvidia/omni",
+        "open_router/qwen/qwen3-coder:free",
+    ]
+    assert route.reasoning_preference is ReasoningPreference.LOW
+    text = router.resolve("claude-sonnet-5-5")
+    assert text.primary.provider_model_ref == "open_router/qwen/qwen3-coder:free"
+
+
+def test_without_a_vision_model_images_stay_on_the_asked_model() -> None:
+    route = ModelRouter(_settings()).resolve("claude-opus-5-5", has_image=True)
+    assert route.primary.provider_model_ref == "nvidia_nim/default/model"
+
+
+def test_messages_request_routes_images_to_vision() -> None:
+    from anyroute.core.anthropic import MessagesRequest
+
+    request = MessagesRequest.model_validate(
+        {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 100,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "image",
+                            "source": {
+                                "type": "base64",
+                                "media_type": "image/png",
+                                "data": "iVBORw0KGgo=",
+                            },
+                        }
+                    ],
+                }
+            ],
+        }
+    )
+    routed = ModelRouter(
+        _settings(MODEL_VISION="open_router/google/gemma-4-31b-it:free")
+    ).resolve_messages_request(request)
+    assert routed.resolved.primary.provider_model_ref == (
+        "open_router/google/gemma-4-31b-it:free"
+    )

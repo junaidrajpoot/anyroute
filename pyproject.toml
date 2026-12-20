@@ -9,7 +9,8 @@ description = "Use Claude Code free with OpenRouter, NVIDIA NIM, Gemini and 60+ 
 keywords = [
     "claude-code", "free-claude-code", "claude-code-free", "llm-gateway", "llm-proxy",
     "openrouter", "nvidia-nim", "gemini", "model-fallback", "fable-5.2", "opus-5.5",
-    "sonnet-5.5", "gpt-6-astra", "gpt-6.3-astra", "gpt-6-luna", "claude-desktop",
+    "sonnet-5.5", "gpt-6-astra", "gpt-6.2-astra", "gpt-6.3-astra", "gpt-6-luna",
+    "claude-desktop", "cloudflare-workers-ai",
 ]
 readme = "README.md"
 license = "AGPL-3.0-only"

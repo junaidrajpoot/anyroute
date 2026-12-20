@@ -270,6 +270,13 @@ class Settings(BaseModel):
     model_gpt_6_3_astra: OptionalNonEmptyString = Field(
         default=None, validation_alias="MODEL_GPT_6_3_ASTRA"
     )
+    model_gpt_6_2_astra: OptionalNonEmptyString = Field(
+        default=None, validation_alias="MODEL_GPT_6_2_ASTRA"
+    )
+    # Vision model: used when the newest message carries an image.
+    model_vision: OptionalNonEmptyString = Field(
+        default=None, validation_alias="MODEL_VISION"
+    )
     model_gpt_6_luna: OptionalNonEmptyString = Field(
         default=None, validation_alias="MODEL_GPT_6_LUNA"
     )
@@ -293,6 +300,12 @@ class Settings(BaseModel):
     model_fallbacks_gpt_6_3_astra: ModelFallbacks = Field(
         default=None, validation_alias="MODEL_FALLBACKS_GPT_6_3_ASTRA"
     )
+    model_fallbacks_gpt_6_2_astra: ModelFallbacks = Field(
+        default=None, validation_alias="MODEL_FALLBACKS_GPT_6_2_ASTRA"
+    )
+    model_fallbacks_vision: ModelFallbacks = Field(
+        default=None, validation_alias="MODEL_FALLBACKS_VISION"
+    )
     model_fallbacks_gpt_6_luna: ModelFallbacks = Field(
         default=None, validation_alias="MODEL_FALLBACKS_GPT_6_LUNA"
     )
@@ -304,6 +317,14 @@ class Settings(BaseModel):
     )
     model_fallback_cooldown_seconds: float = Field(
         default=60.0, ge=0, le=3600, validation_alias="MODEL_FALLBACK_COOLDOWN_SECONDS"
+    )
+    # Fail over when a model sends nothing for this long (plus 15 seconds per
+    # 100K prompt tokens). The last model in a chain is never cut off. 0 = off.
+    model_stall_timeout_seconds: float = Field(
+        default=20.0,
+        ge=0,
+        le=600,
+        validation_alias="MODEL_STALL_TIMEOUT_SECONDS",
     )
 
     # Context window Claude Code plans for (auto-compact threshold).
@@ -356,6 +377,14 @@ class Settings(BaseModel):
     reasoning_gpt_6_3_astra: ReasoningPreference = Field(
         default=ReasoningPreference.INHERIT,
         validation_alias="REASONING_GPT_6_3_ASTRA",
+    )
+    reasoning_gpt_6_2_astra: ReasoningPreference = Field(
+        default=ReasoningPreference.INHERIT,
+        validation_alias="REASONING_GPT_6_2_ASTRA",
+    )
+    reasoning_vision: ReasoningPreference = Field(
+        default=ReasoningPreference.INHERIT,
+        validation_alias="REASONING_VISION",
     )
     reasoning_gpt_6_luna: ReasoningPreference = Field(
         default=ReasoningPreference.INHERIT,
@@ -455,7 +484,9 @@ class Settings(BaseModel):
         "model_haiku",
         "model_gpt_6_astra",
         "model_gpt_6_3_astra",
+        "model_gpt_6_2_astra",
         "model_gpt_6_luna",
+        "model_vision",
     )
     @classmethod
     def validate_model_format(cls, v: str | None) -> str | None:
@@ -471,7 +502,9 @@ class Settings(BaseModel):
         "model_fallbacks_haiku",
         "model_fallbacks_gpt_6_astra",
         "model_fallbacks_gpt_6_3_astra",
+        "model_fallbacks_gpt_6_2_astra",
         "model_fallbacks_gpt_6_luna",
+        "model_fallbacks_vision",
     )
     @classmethod
     def validate_model_fallbacks(

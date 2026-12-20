@@ -19,13 +19,15 @@ def test_default_window_is_one_million() -> None:
     env = build_claude_proxy_env(
         proxy_root_url="http://127.0.0.1:8082", auth_token="t", base_env={}
     )
-    assert env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] == "1000000"
+    # The window Claude Code shows, and compaction at 90% of it.
     assert env["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] == "1000000"
+    assert env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] == "900000"
 
 
 def test_configured_window_reaches_ide_values() -> None:
     values = claude_ide_values("http://127.0.0.1:8082", "t", 400_000)
-    assert values["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] == "400000"
+    assert values["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] == "400000"
+    assert values["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] == "360000"
 
 
 @pytest.mark.parametrize("value", ["99999", "1000001"])
@@ -41,12 +43,12 @@ def test_settings_file_round_trip_keeps_user_values(tmp_path: Path) -> None:
 
     assert claude_user_settings.apply(1_000_000, state, path)
     document = decode_object(path.read_text())
-    assert document["autoCompactWindow"] == 1_000_000
+    assert document["autoCompactWindow"] == 900_000
     assert document["env"] == {"FOO": "1", "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "1000000"}
 
     # A new configured value replaces ours.
     claude_user_settings.apply(400_000, state, path)
-    assert json.loads(path.read_text())["autoCompactWindow"] == 400_000
+    assert json.loads(path.read_text())["autoCompactWindow"] == 360_000
 
     assert claude_user_settings.remove(state, path)
     assert json.loads(path.read_text()) == {"theme": "dark", "env": {"FOO": "1"}}

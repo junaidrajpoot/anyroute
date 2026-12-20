@@ -140,7 +140,7 @@ def test_connect_merges_jsonc_and_disconnect_preserves_unrelated_values(
         "extra": "keep",
     }
     assert (
-        object_payload(entries["CLAUDE_CODE_AUTO_COMPACT_WINDOW"])["value"] == "1000000"
+        object_payload(entries["CLAUDE_CODE_AUTO_COMPACT_WINDOW"])["value"] == "900000"
     )
     assert object_payload(entries["CLAUDE_CODE_DISABLE_ADVISOR_TOOL"])["value"] == "1"
     assert object_payload(entries["CLAUDE_CODE_AUTO_MODE_SERVER"])["value"] == "1"

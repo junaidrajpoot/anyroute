@@ -31,7 +31,7 @@
 models from OpenRouter, NVIDIA NIM, Gemini and 60+ other providers. Run it from
 the terminal, the Claude Desktop app, VS Code or JetBrains. Claude Code's
 **Fable 5.2**, **Opus 5.5**, **Sonnet 5.5** and **Haiku 5.5** model choices,
-plus the **GPT 6 Astra**, **GPT 6.3 Astra** and **GPT 6 Luna** slots, each map
+plus the **GPT 6 Astra**, **GPT 6.2 Astra**, **GPT 6.3 Astra** and **GPT 6 Luna** slots, each map
 to any model you pick, with automatic fallback for long jobs and a 1M context
 window. It is a Claude Code-focused fork of **Free Claude Code**.
 
@@ -42,7 +42,7 @@ not to Anthropic's models, and each provider's own free-tier limits apply.
 
 - Run [Claude Code](https://code.claude.com/docs/en/overview) on models from any supported provider.
   - Route Claude Code's [Fable 5.2](https://www.anthropic.com/claude/fable), [Opus 5.5](https://www.anthropic.com/claude/opus), [Sonnet 5.5](https://www.anthropic.com/claude/sonnet), and [Haiku 5.5](https://www.anthropic.com/claude/haiku) choices to the models you choose, or send everything to one model.
-  - Add **GPT 6 Astra**, **GPT 6.3 Astra** and **GPT 6 Luna** to Claude Code's `/model` picker and map each to any provider model, such as a free OpenRouter, NVIDIA NIM or Gemini model.
+  - Add **GPT 6 Astra**, **GPT 6.2 Astra**, **GPT 6.3 Astra** and **GPT 6 Luna** to Claude Code's `/model` picker and map each to any provider model, such as a free OpenRouter, NVIDIA NIM or Gemini model.
   - Native streaming, tool use, and interleaved thinking are preserved.
   - Pick AnyRoute models from Claude Code's native `/model` picker.
 - Use Claude Code wherever you work:
@@ -76,16 +76,16 @@ Free-tier availability and limits are controlled by each provider and may change
 
 ### GPT model slots
 
-Besides Fable, Opus, Sonnet and Haiku, Claude Code can pick three more names in
-`/model`: **GPT 6 Astra** (`gpt-6-astra`), **GPT 6.3 Astra** (`gpt-6.3-astra`)
-and **GPT 6 Luna** (`gpt-6-luna`). Map each one to any model you have
+Besides Fable, Opus, Sonnet and Haiku, Claude Code can pick four more names in
+`/model`: **GPT 6 Astra** (`gpt-6-astra`), **GPT 6.2 Astra** (`gpt-6.2-astra`),
+**GPT 6.3 Astra** (`gpt-6.3-astra`) and **GPT 6 Luna** (`gpt-6-luna`). Map each one to any model you have
 configured, such as a free OpenRouter, NVIDIA NIM or Gemini model, in
 **Model Config**. A slot shows up in `/model` (in the CLI and in Claude Desktop)
 once it is mapped. Each slot has its own effort setting.
 
 | Setting | What it does |
 | --- | --- |
-| `MODEL_GPT_6_ASTRA`, `MODEL_GPT_6_3_ASTRA`, `MODEL_GPT_6_LUNA` | The provider model each slot uses. Unset slots use `MODEL`. |
+| `MODEL_GPT_6_ASTRA`, `MODEL_GPT_6_2_ASTRA`, `MODEL_GPT_6_3_ASTRA`, `MODEL_GPT_6_LUNA` | The provider model each slot uses. Unset slots use `MODEL`. |
 | `REASONING_GPT_6_ASTRA`, ... | Effort for that slot. |
 
 ### Fallback chains that keep long jobs running
@@ -97,11 +97,25 @@ once it is mapped. Each slot has its own effort setting.
   timeout or outage is tried last for `MODEL_FALLBACK_COOLDOWN_SECONDS`
   (default 60). Later requests in the same job go straight to a working
   fallback, without waiting through the broken model's retries each time.
+- **Stalled models hand over.** Free endpoints often hang before answering. If a
+  model sends nothing for `MODEL_STALL_TIMEOUT_SECONDS` (default 20, plus 15 per
+  100K prompt tokens so huge prompts get time to load), the next model takes
+  over and the stalled one cools down. The last model in a chain is never cut
+  off, and output that has started is never interrupted.
 - **Whole-chain retries.** If every model fails with a temporary error before
   any output reaches Claude Code, AnyRoute waits 5s, then 15s, then 30s, and
   runs the chain again, up to `MODEL_FALLBACK_RETRY_ROUNDS` times (default 2).
   Errors a retry cannot fix, such as a bad request or a long provider cooldown,
   reach Claude Code at once.
+
+### Vision model for screenshots and rendered frames
+
+Set **Vision Model** (`MODEL_VISION`) to a model that accepts images. When the
+newest message carries an image, such as a screenshot Claude Code just read,
+that request goes to the vision model, then to its own fallbacks
+(`MODEL_FALLBACKS_VISION`), then to the model you asked for. Everything else
+stays on your normal models. Without it, text-only models get a note that an
+image was left out.
 
 ### 1M context window
 
@@ -109,7 +123,8 @@ Claude Code cannot see a gateway model's real context size. It compacts at a
 400K auto window on 1M models and can assume less for unknown model IDs.
 AnyRoute sets the window from `CLAUDE_CONTEXT_WINDOW` (default **1M**; 400K and
 200K are also offered) for `ar-claude`, the VS Code and JetBrains extensions and
-the Claude Desktop app. For Desktop, it writes `autoCompactWindow` to
+the Claude Desktop app, and makes Claude Code compact at 90% of it (900K on 1M)
+so it never runs into the model's own limit. For Desktop, it writes `autoCompactWindow` to
 `~/.claude/settings.json` without overriding a value you set yourself. Pick a
 smaller window only if your models reject long prompts. Run `/context` in
 Claude Code to check.
@@ -117,6 +132,10 @@ Claude Code to check.
 <div align="center">
   <img src="assets/admin-model-routing.png" alt="GPT model slots in Model Config" width="760">
 </div>
+
+**Recipe:** [Astra-style setup with free models](docs/astra-setup.md) maps every
+slot by role (planning, coding, vision), ends each chain with Cloudflare, and sets
+up long autonomous runs.
 
 ## Quick Start
 

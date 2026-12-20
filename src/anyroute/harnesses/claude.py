@@ -14,13 +14,17 @@ CLAUDE_BINARY_NAME = "claude"
 HOST_MANAGED = "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"
 
 
+def auto_compact_window(context_window: int) -> int:
+    """Compact at 90% of the window, leaving room before the model's limit."""
+    return context_window * 9 // 10
+
+
 def claude_context_values(context_window: int) -> dict[str, str]:
-    """Make Claude Code plan for, and compact near, the configured window."""
-    window = str(context_window)
+    """Show the configured window and compact shortly before reaching it."""
     return {
-        "CLAUDE_CODE_AUTO_COMPACT_WINDOW": window,
+        "CLAUDE_CODE_AUTO_COMPACT_WINDOW": str(auto_compact_window(context_window)),
         # Gateway model ids are unknown to Claude Code; this sets their window.
-        "CLAUDE_CODE_MAX_CONTEXT_TOKENS": window,
+        "CLAUDE_CODE_MAX_CONTEXT_TOKENS": str(context_window),
     }
 
 

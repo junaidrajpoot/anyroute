@@ -10,7 +10,11 @@ from pydantic import ValidationError
 
 from anyroute.application.errors import ApplicationError, InvalidRequestError
 from anyroute.application.ports import ProviderResolver, RequestRuntimeLease
-from anyroute.application.routing import ModelRouter, supports_native_messages
+from anyroute.application.routing import (
+    ModelRouter,
+    newest_message_has_image,
+    supports_native_messages,
+)
 from anyroute.config.model_refs import parse_provider_type
 from anyroute.config.settings import Settings
 from anyroute.core.anthropic import (
@@ -183,7 +187,11 @@ async def _create_messages_response(
         )
         model = raw.get("model")
         resolved = (
-            router.resolve(model) if isinstance(model, str) and model.strip() else None
+            router.resolve(
+                model, has_image=newest_message_has_image(raw.get("messages"))
+            )
+            if isinstance(model, str) and model.strip()
+            else None
         )
         native = resolved is not None and supports_native_messages(
             resolved.primary.provider_id

@@ -18,6 +18,7 @@ from typing import cast
 from loguru import logger
 
 from anyroute.core.json_types import JsonObject
+from anyroute.harnesses.claude import auto_compact_window
 from anyroute.harnesses.config_file import atomic_write_text, decode_json
 
 _WINDOW_KEY = "autoCompactWindow"
@@ -68,9 +69,10 @@ def apply(context_window: int, state_path: Path, path: Path | None = None) -> bo
     window, env_window = _current(document)
     before = json.dumps(document, sort_keys=True)
     record: dict[str, object] = {}
+    compact_at = auto_compact_window(context_window)
     if window is None or window == owned.get(_WINDOW_KEY):
-        document[_WINDOW_KEY] = context_window
-        record[_WINDOW_KEY] = context_window
+        document[_WINDOW_KEY] = compact_at
+        record[_WINDOW_KEY] = compact_at
     env = document.get("env")
     if env is None:
         new_env: JsonObject = {}

@@ -79,6 +79,8 @@ class ProviderExecutor:
         request_id: str,
     ) -> AsyncIterator[StreamOutput]:
         native_reasoning = ReasoningPolicy.provider_default()
+        # Rough prompt size (about 4 bytes per token) for the stall timeout.
+        input_tokens = len(json.dumps(routed.request.body, default=str)) // 4
 
         async def open_candidate(
             index: int,
@@ -129,6 +131,7 @@ class ProviderExecutor:
             ingress_count=len(messages),
             request_id=request_id,
             open_candidate=open_candidate,
+            input_tokens=input_tokens,
         )
 
     def stream_messages(
@@ -193,6 +196,7 @@ class ProviderExecutor:
             ingress_count=len(routed.request.messages),
             request_id=request_id,
             open_candidate=open_candidate,
+            input_tokens=input_tokens,
         )
 
     def stream_responses(
@@ -263,6 +267,7 @@ class ProviderExecutor:
             ingress_count=input_item_count,
             request_id=request_id,
             open_candidate=open_candidate,
+            input_tokens=input_tokens,
         )
 
     def stream_gemini(
@@ -323,6 +328,7 @@ class ProviderExecutor:
             ingress_count=len(routed.request.contents),
             request_id=request_id,
             open_candidate=open_candidate,
+            input_tokens=input_tokens,
         )
 
     def stream_chat(
@@ -382,6 +388,7 @@ class ProviderExecutor:
             ingress_count=len(routed.request.messages),
             request_id=request_id,
             open_candidate=open_candidate,
+            input_tokens=input_tokens,
         )
 
     def _call(
@@ -419,6 +426,7 @@ class ProviderExecutor:
         ingress_count: int,
         request_id: str,
         open_candidate: CandidateStreamOpener,
+        input_tokens: int = 0,
     ) -> AsyncIterator[StreamOutput]:
         """Compose request observations and the candidate response stream."""
 
@@ -485,6 +493,9 @@ class ProviderExecutor:
                 generation_id=self._generation_id,
                 retry_rounds=resolved.retry_rounds,
                 cooldown_seconds=resolved.cooldown_seconds,
+                stall_timeout=stall_timeout(
+                    resolved.stall_timeout_seconds, input_tokens
+                ),
             ),
             stage="egress",
             source="api",
@@ -501,3 +512,14 @@ class ProviderExecutor:
             chunk_event=None,
             extra=stream_trace,
         )
+
+
+# Providers need longer to start answering very long prompts.
+_SECONDS_PER_100K_TOKENS = 15.0
+
+
+def stall_timeout(base_seconds: float, input_tokens: int) -> float:
+    """Base stall timeout plus time to read the prompt; 0 keeps it off."""
+    if base_seconds <= 0:
+        return 0.0
+    return base_seconds + _SECONDS_PER_100K_TOKENS * max(input_tokens, 0) / 100_000
