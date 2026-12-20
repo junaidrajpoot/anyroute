@@ -312,7 +312,7 @@ def test_install_ps1_bundle_dry_run_includes_headroom(
     assert result.returncode == 0, result.stderr
     assert "headroom-ai[mcp]==0.40.0" in result.stdout
     assert "mcp install --agent claude" in result.stdout
-    assert "_fcc-configure-headroom" not in result.stdout
+    assert "_ar-configure-headroom" not in result.stdout
     assert not any("headroom-ai" in call for call in powershell_harness.calls())
 
 
@@ -321,7 +321,7 @@ def test_install_sh_bundle_dry_run_includes_headroom(posix_harness: PosixHarness
     assert result.returncode == 0, result.stderr
     assert "headroom-ai[mcp]==0.40.0" in result.stdout
     assert "mcp install --agent claude" in result.stdout
-    assert "_fcc-configure-headroom" not in result.stdout
+    assert "_ar-configure-headroom" not in result.stdout
     assert not any("headroom-ai" in call for call in posix_harness.calls())
 
 
@@ -368,7 +368,7 @@ def _assert_headroom_bundle_workflow(
     assert (
         calls.index("headroom:--version") < calls.index(rtk[0]) < calls.index(setup[0])
     )
-    assert not any("_fcc-configure-headroom" in call for call in calls)
+    assert not any("_ar-configure-headroom" in call for call in calls)
 
 
 @pytest.mark.parametrize(

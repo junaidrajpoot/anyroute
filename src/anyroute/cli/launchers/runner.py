@@ -5,12 +5,13 @@ import re
 import secrets
 import subprocess
 import sys
+import webbrowser
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 
 from anyroute.config.loader import get_settings
-from anyroute.config.server_urls import local_proxy_root_url
+from anyroute.config.server_urls import local_admin_url, local_proxy_root_url
 from anyroute.config.settings import Settings
 from anyroute.harnesses.launch import NativeCheck, PreparedLaunch
 from anyroute.harnesses.resources import LaunchResources
@@ -104,8 +105,15 @@ def launch_harness(spec: HarnessSpec, argv: Sequence[str] | None = None) -> None
         if not auth_token:
             raise LaunchError("AnyRoute CC proxy authentication token is empty.")
         proxy_root_url = local_proxy_root_url(settings)
-        if error := ensure_proxy_available(proxy_root_url, env=base_env):
+        started_server: list[bool] = []
+        if error := ensure_proxy_available(
+            proxy_root_url,
+            env=base_env,
+            on_started=lambda: started_server.append(True),
+        ):
             raise LaunchError(error)
+        # A server this launcher started opens Admin itself once it is ready.
+        show_admin(settings, open_browser=not started_server)
         context = LaunchContext(
             binary_path, settings, proxy_root_url, auth_token, base_env
         )
@@ -134,3 +142,16 @@ def launch_harness(spec: HarnessSpec, argv: Sequence[str] | None = None) -> None
             message = message.replace(auth_token, "[redacted]")
         print(message, file=sys.stderr)
         raise SystemExit(exc.exit_code if isinstance(exc, LaunchError) else 1) from None
+
+
+def show_admin(settings: Settings, *, open_browser: bool) -> None:
+    """Print the Admin link and open it, unless Admin opening is turned off."""
+    url = local_admin_url(settings)
+    print(f"AnyRoute CC Admin: {url}", file=sys.stderr)
+    if not open_browser or not settings.open_admin_browser:
+        return
+    try:
+        if not webbrowser.open(url):
+            print(f"Could not open a browser. Open {url} manually.", file=sys.stderr)
+    except Exception as exc:  # A missing or broken browser must not stop Claude Code.
+        print(f"Could not open {url}: {exc}", file=sys.stderr)

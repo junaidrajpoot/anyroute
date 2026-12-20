@@ -133,8 +133,15 @@ def test_missing_server_is_started_once_and_awaited(
     request = _responses(monkeypatch, _refused(), _refused(), _refused(), _healthy())
     env = {"PATH": "/usr/bin", "MODEL": "nvidia_nim/test"}
 
-    assert common.ensure_proxy_available(URL, env=env) is None
+    started: list[bool] = []
+    assert (
+        common.ensure_proxy_available(
+            URL, env=env, on_started=lambda: started.append(True)
+        )
+        is None
+    )
 
+    assert started == [True]
     assert request.call_count == 4
     assert len(spawned) == 1
     command, kwargs = spawned[0]
@@ -831,3 +838,19 @@ def test_launcher_keeps_the_manual_hint_when_the_server_cannot_start(
     err = capsys.readouterr().err
     assert "exited with code 1" in err
     assert "Start it manually with:" in err
+
+
+def test_healthy_server_is_reused_without_starting(
+    monkeypatch: pytest.MonkeyPatch,
+    spawned: list[tuple[list[str], dict[str, str]]],
+) -> None:
+    _responses(monkeypatch, _healthy())
+    started: list[bool] = []
+    assert (
+        common.ensure_proxy_available(
+            URL, env={}, on_started=lambda: started.append(True)
+        )
+        is None
+    )
+    assert started == []
+    assert spawned == []

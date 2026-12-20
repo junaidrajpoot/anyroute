@@ -7,7 +7,7 @@ import socket
 import subprocess
 import sys
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from dataclasses import dataclass
 from enum import StrEnum
@@ -269,12 +269,16 @@ def _wait_for_server(
 
 
 def ensure_proxy_available(
-    proxy_root_url: str, *, env: Mapping[str, str]
+    proxy_root_url: str,
+    *,
+    env: Mapping[str, str],
+    on_started: Callable[[], None] | None = None,
 ) -> str | None:
     """Return an error message when the proxy is down and cannot be started here.
 
     A missing server is started once, under an interprocess lock, so concurrent
     launchers share one platform owner instead of racing to bind the same port.
+    ``on_started`` runs when this launcher started the server itself.
     """
 
     probe = _probe_proxy(
@@ -335,11 +339,13 @@ def ensure_proxy_available(
                 "(it keeps running after this client exits).",
                 file=sys.stderr,
             )
+            if on_started is not None:
+                on_started()
         outcome = _wait_for_server(proxy_root_url, process, deadline=deadline)
         if isinstance(outcome, str):
             if process is not None:
                 if process.poll() is None:
-                    outcome += "\nFCC was left running for inspection."
+                    outcome += "\nAnyRoute was left running for inspection."
                 outcome = _startup_diagnostics(outcome, capture_path)
             return _unreachable_message(proxy_root_url, probe, outcome)
         if outcome.state is ProxyState.HEALTHY:

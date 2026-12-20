@@ -114,7 +114,8 @@ if result.returncode == 0:
 counter.write_text(str(rounds + 1))
 print(
     "Tests still fail. Read PROGRESS.md, fix the failures below, update "
-    "PROGRESS.md, then run the tests again.\n" + (result.stdout + result.stderr)[-4000:],
+    "PROGRESS.md, then run the tests again.\n"
+    + (result.stdout + result.stderr)[-4000:],
     file=sys.stderr,
 )
 sys.exit(2)  # exit code 2 tells Claude Code to keep working

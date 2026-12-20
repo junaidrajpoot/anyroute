@@ -20,7 +20,7 @@ def release(tmp_path: Path):
     repo.mkdir()
     git(repo, "init")
     files = {
-        "pyproject.toml": '[project]\nname="anyroute"\ndynamic=["version"]\n[project.scripts]\nfcc-server="anyroute.cli:serve"\n[project.gui-scripts]\nfcc-desktop="anyroute.desktop:launch"\n',
+        "pyproject.toml": '[project]\nname="anyroute"\ndynamic=["version"]\n[project.scripts]\nar-server="anyroute.cli:serve"\n[project.gui-scripts]\nar-desktop="anyroute.desktop:launch"\n',
         "README.md": "readme",
         "LICENSE": "license",
         "scripts/update/ar-update": "#!/bin/sh\n",
@@ -49,8 +49,8 @@ def release(tmp_path: Path):
         wheel[f"anyroute-1.2.3.data/scripts/{name}"] = files[f"scripts/update/{name}"]
     wheel["anyroute-1.2.3.dist-info/METADATA"] = metadata
     wheel["anyroute-1.2.3.dist-info/entry_points.txt"] = (
-        "[console_scripts]\nfcc-server=anyroute.cli:serve\n"
-        "[gui_scripts]\nfcc-desktop=anyroute.desktop:launch\n"
+        "[console_scripts]\nar-server=anyroute.cli:serve\n"
+        "[gui_scripts]\nar-desktop=anyroute.desktop:launch\n"
     )
     sdist = {f"anyroute-1.2.3/{name}": body for name, body in files.items()}
     sdist["anyroute-1.2.3/PKG-INFO"] = metadata
@@ -123,7 +123,7 @@ def test_wrong_version_or_entrypoint_fails(
     release: tuple[Path, dict[str, str], dict[str, str]], tmp_path: Path
 ) -> None:
     release[1]["anyroute-1.2.3.dist-info/entry_points.txt"] = (
-        "[console_scripts]\nfcc-server=wrong:command\n"
+        "[console_scripts]\nar-server=wrong:command\n"
     )
     result = validate(release, tmp_path)
     assert result.returncode != 0

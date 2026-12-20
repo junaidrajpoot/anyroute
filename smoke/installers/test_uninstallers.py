@@ -243,7 +243,7 @@ printf '%s\n' "$FAKE_UNAME"
 
 
 @pytest.mark.parametrize("marker_directory", ["Contents", "Contents/Resources"])
-def test_uninstall_sh_removes_and_verifies_only_fcc(
+def test_uninstall_sh_removes_and_verifies_only_ar(
     posix_uninstall_harness: PosixUninstallHarness,
     marker_directory: str,
 ) -> None:
@@ -732,7 +732,7 @@ if ($env:UNINSTALL_KEEP_INTEGRATIONS -eq "1") {
     )
 
 
-def test_uninstall_ps1_removes_and_verifies_only_fcc(
+def test_uninstall_ps1_removes_and_verifies_only_ar(
     powershell_uninstall_harness: PowerShellUninstallHarness,
 ) -> None:
     result = powershell_uninstall_harness.run()

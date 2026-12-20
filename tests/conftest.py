@@ -208,3 +208,18 @@ def _instant_fallback_rounds(monkeypatch: pytest.MonkeyPatch):
     from anyroute.application.model_fallback import runner
 
     monkeypatch.setattr(runner, "ROUND_BACKOFF_SECONDS", (0.0,))
+
+
+@pytest.fixture(autouse=True)
+def _no_real_browser(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """No test may open a real browser window; tests can inspect the calls."""
+    import webbrowser
+
+    opened: list[str] = []
+
+    def fake_open(url: str, *_args: object, **_kwargs: object) -> bool:
+        opened.append(url)
+        return True
+
+    monkeypatch.setattr(webbrowser, "open", fake_open)
+    return opened
