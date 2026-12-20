@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, Route, expect
 
+from anyroute.config.settings import DEFAULT_PORT
 from anyroute.harnesses import claude_integration, claude_onboarding
 from e2e.layout import visible_bounds
 from tests.wire_payload import (
@@ -325,7 +326,10 @@ def admin_client_files(request: pytest.FixtureRequest, tmp_path: Path):
                 "editor.fontSize": 15,
                 "claudeCode.disableLoginPrompt": True,
                 "claudeCode.environmentVariables": [
-                    {"name": "ANTHROPIC_BASE_URL", "value": "http://localhost:8082"},
+                    {
+                        "name": "ANTHROPIC_BASE_URL",
+                        "value": f"http://localhost:{DEFAULT_PORT}",
+                    },
                     {"name": "ANTHROPIC_AUTH_TOKEN", "value": "e2e-proxy-token"},
                     {
                         "name": "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY",

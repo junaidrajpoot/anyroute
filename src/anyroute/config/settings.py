@@ -34,6 +34,8 @@ from .provider_catalog import (
 )
 from .reasoning import ReasoningPreference
 
+DEFAULT_PORT = 8462
+
 
 def _empty_to_none(value: object) -> object:
     if isinstance(value, str) and not value.strip():
@@ -434,7 +436,9 @@ class Settings(BaseModel):
 
     # ==================== Server ====================
     host: NonEmptyString = Field(default="0.0.0.0", validation_alias="HOST")
-    port: int = Field(default=8082, validation_alias="PORT")
+    # 8082 was upstream free-claude-code's port; a different default lets both
+    # run side by side. Configs from before 1.2 keep 8082 (schema 3 migration).
+    port: int = Field(default=DEFAULT_PORT, validation_alias="PORT")
     open_admin_browser: bool = Field(default=True, validation_alias="AR_OPEN_BROWSER")
     proxy_auth_enabled: bool = Field(
         default=False,

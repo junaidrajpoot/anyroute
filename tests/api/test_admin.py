@@ -154,7 +154,7 @@ def test_admin_super_migration_preview_apply_and_runtime_agree(
     env_file = tmp_path / ".anyroute" / ".env"
     env_file.parent.mkdir(parents=True)
     env_file.write_text(
-        "AR_CONFIG_SCHEMA=2\nMODEL=groq/default\nMODEL_OPUS=groq/managed\nPRIVATE=hidden\n",
+        "AR_CONFIG_SCHEMA=3\nMODEL=groq/default\nMODEL_OPUS=groq/managed\nPRIVATE=hidden\n",
         encoding="utf-8",
     )
     monkeypatch.setenv("MODEL_OPUS", old)

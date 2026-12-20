@@ -326,6 +326,58 @@ function renderProviders(providerStatus) {
   custom.append(header, empty, grid);
   container.appendChild(custom);
   providerStatus.forEach(updateProviderCard);
+  applyProviderSearch();
+}
+
+function searchText(value) {
+  return String(value || "").toLowerCase().replace(/[_\-./]+/g, " ");
+}
+
+// Filter cards by display name and provider ID; every typed word must match.
+function applyProviderSearch() {
+  const input = byId("providerSearch");
+  if (!input) return;
+  const terms = searchText(input.value).split(/\s+/).filter(Boolean);
+  const cards = [...document.querySelectorAll("#providerGroups [data-provider]")];
+  let shown = 0;
+  cards.forEach((card) => {
+    const haystack = searchText(`${card.dataset.provider} ${card.querySelector(".provider-title")?.textContent || ""}`);
+    const compact = haystack.replace(/\s+/g, "");
+    const match = terms.every((term) => haystack.includes(term) || compact.includes(term));
+    card.hidden = !match;
+    if (match) shown += 1;
+  });
+  document.querySelectorAll("[data-provider-subgroup]").forEach((section) => {
+    section.hidden = ![...section.querySelectorAll("[data-provider]")].some((card) => !card.hidden);
+  });
+  document.querySelectorAll("[data-provider-group]").forEach((group) => {
+    // Without a search the custom group stays visible for its Add button.
+    group.hidden = terms.length > 0 && ![...group.querySelectorAll("[data-provider]")].some((card) => !card.hidden);
+  });
+  byId("providerSearchCount").textContent = terms.length ? `${shown} of ${cards.length} providers` : `${cards.length} providers`;
+  byId("providerSearchEmpty").hidden = !(terms.length && shown === 0);
+}
+
+function setupProviderSearch() {
+  const input = byId("providerSearch");
+  if (!input) return;
+  window.ArFormControls.configure(input);
+  input.addEventListener("input", applyProviderSearch);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && input.value) {
+      input.value = "";
+      applyProviderSearch();
+      event.stopPropagation();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    const target = event.target;
+    const typing = target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+    if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey && !byId("view-providers").hidden && !document.querySelector("dialog[open]")) {
+      event.preventDefault();
+      input.focus();
+    }
+  });
 }
 
 function updateProviderCard(provider) {
@@ -385,9 +437,7 @@ function updateProviderCard(provider) {
   const next = [...grid.children].find((other) => other !== card &&
     connectedAccountName(provider).localeCompare(providerDisplayName(other.dataset.provider), "en", { sensitivity: "base" }) < 0);
   if (card.parentElement !== grid || card.nextElementSibling !== (next || null)) grid.insertBefore(card, next || null);
-  document.querySelectorAll("[data-provider-subgroup]").forEach((section) => {
-    section.hidden = section.querySelector(".provider-grid").childElementCount === 0;
-  });
+  applyProviderSearch();
   if (focused) {
     const controls = [...card.querySelectorAll("a[href], button:not(:disabled)")];
     (controls.find((control) => control.textContent === focusedLabel) || actions.querySelector("button:not(:disabled)"))?.focus({ preventScroll: true });
@@ -2279,6 +2329,8 @@ new ResizeObserver(([entry]) => {
     `${entry.target.getBoundingClientRect().height}px`,
   );
 }).observe(document.querySelector(".action-bar"), { box: "border-box" });
+
+setupProviderSearch();
 
 load().then(showRestartNotice).catch((error) => {
   showMessage(error.message, "error");

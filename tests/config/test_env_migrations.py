@@ -19,7 +19,10 @@ from anyroute.config.loader import ManagedConfigStore
 from anyroute.config.model_refs import ModelFallback, decode_model_fallbacks
 
 
-@pytest.mark.parametrize("schema", ["", "AR_CONFIG_SCHEMA=1\n", "AR_CONFIG_SCHEMA=2\n"])
+@pytest.mark.parametrize(
+    "schema",
+    ["", "AR_CONFIG_SCHEMA=1\n", "AR_CONFIG_SCHEMA=2\n", "AR_CONFIG_SCHEMA=3\n"],
+)
 def test_super_migration_persists_once_preserving_other_settings(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, schema: str
 ) -> None:
@@ -74,7 +77,7 @@ def test_super_migration_atomic_write_failure_preserves_managed_file(
     managed, _ = _paths(monkeypatch, tmp_path)
     managed.parent.mkdir(parents=True)
     original = (
-        b"AR_CONFIG_SCHEMA=2\nMODEL=nvidia_nim/nvidia/nemotron-3-super-120b-a12b\n"
+        b"AR_CONFIG_SCHEMA=3\nMODEL=nvidia_nim/nvidia/nemotron-3-super-120b-a12b\n"
     )
     managed.write_bytes(original)
 
@@ -295,7 +298,7 @@ def test_post_schema_invalid_explicit_path_is_never_dereferenced(
 ) -> None:
     managed, _legacy = _paths(monkeypatch, tmp_path)
     managed.parent.mkdir(parents=True)
-    managed.write_text("AR_CONFIG_SCHEMA=2\n", encoding="utf-8")
+    managed.write_text("AR_CONFIG_SCHEMA=3\n", encoding="utf-8")
 
     result = consolidate_managed_config({"AR_ENV_FILE": str(tmp_path / "missing.env")})
 
@@ -409,7 +412,7 @@ def test_only_managed_schema_marker_is_trusted(
     consolidate_managed_config({"AR_CONFIG_SCHEMA": "99"})
 
     values = dotenv_values_from_file(managed)
-    assert values["AR_CONFIG_SCHEMA"] == "2"
+    assert values["AR_CONFIG_SCHEMA"] == "3"
     assert values["MODEL"] == "deepseek/imported"
 
 
@@ -476,7 +479,7 @@ def test_concurrent_loaders_produce_one_valid_managed_file(
     assert {snapshot.settings.model for snapshot in snapshots} == {
         "deepseek/concurrent"
     }
-    assert dotenv_values_from_file(managed)["AR_CONFIG_SCHEMA"] == "2"
+    assert dotenv_values_from_file(managed)["AR_CONFIG_SCHEMA"] == "3"
     assert list(managed.parent.glob("*.tmp")) == []
 
 
@@ -515,13 +518,16 @@ def test_newer_managed_schema_fails_closed(
 ) -> None:
     managed, _legacy = _paths(monkeypatch, tmp_path)
     managed.parent.mkdir(parents=True)
-    managed.write_text("AR_CONFIG_SCHEMA=3\n", encoding="utf-8")
+    managed.write_text("AR_CONFIG_SCHEMA=4\n", encoding="utf-8")
 
     with pytest.raises(ValueError, match="unsupported schema"):
         consolidate_managed_config({})
 
 
-@pytest.mark.parametrize("schema", ["", "AR_CONFIG_SCHEMA=1\n", "AR_CONFIG_SCHEMA=2\n"])
+@pytest.mark.parametrize(
+    "schema",
+    ["", "AR_CONFIG_SCHEMA=1\n", "AR_CONFIG_SCHEMA=2\n", "AR_CONFIG_SCHEMA=3\n"],
+)
 def test_removed_feature_settings_are_dropped_once(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, schema: str
 ) -> None:
@@ -543,3 +549,38 @@ def test_removed_feature_settings_are_dropped_once(
     before = managed.read_bytes()
     assert not consolidate_managed_config({}).changed
     assert managed.read_bytes() == before
+
+
+def test_existing_config_keeps_the_old_default_port(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    managed, _legacy = _paths(monkeypatch, tmp_path)
+    managed.parent.mkdir(parents=True)
+    managed.write_text("AR_CONFIG_SCHEMA=2\nMODEL=groq/test\n", encoding="utf-8")
+
+    assert consolidate_managed_config({}).changed
+    values = dotenv_values_from_file(managed)
+    assert values["PORT"] == "8082"
+    assert values["AR_CONFIG_SCHEMA"] == "3"
+
+
+def test_existing_custom_port_is_kept(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    managed, _legacy = _paths(monkeypatch, tmp_path)
+    managed.parent.mkdir(parents=True)
+    managed.write_text("AR_CONFIG_SCHEMA=2\nPORT=9000\n", encoding="utf-8")
+
+    consolidate_managed_config({})
+    assert dotenv_values_from_file(managed)["PORT"] == "9000"
+
+
+def test_new_config_uses_the_new_default_port(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from anyroute.config.settings import DEFAULT_PORT, Settings
+
+    managed, _legacy = _paths(monkeypatch, tmp_path)
+    consolidate_managed_config({})
+    assert "PORT" not in dotenv_values_from_file(managed)
+    assert Settings.model_validate({}).port == DEFAULT_PORT == 8462

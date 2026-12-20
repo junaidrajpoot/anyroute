@@ -236,17 +236,17 @@ def test_browser_warning_retains_owning_instance_after_server_exit(
 @pytest.mark.parametrize(
     ("occupant", "expected"),
     [
-        ("running", "AnyRoute is already running on port 8082. Use it at http://"),
-        ("stopping", "The AnyRoute instance on port 8082 is still stopping."),
-        ("other", "port 8082 is already in use by another program"),
-        ("not_found", "port 8082 is already in use by another program"),
+        ("running", "AnyRoute is already running on port 8462. Use it at http://"),
+        ("stopping", "The AnyRoute instance on port 8462 is still stopping."),
+        ("other", "port 8462 is already in use by another program"),
+        ("not_found", "port 8462 is already in use by another program"),
         (
             "forbidden",
-            "port 8082 is already in use. If AnyRoute is not already running",
+            "port 8462 is already in use. If AnyRoute is not already running",
         ),
         (
             "unreachable",
-            "port 8082 is already in use. If AnyRoute is not already running",
+            "port 8462 is already in use. If AnyRoute is not already running",
         ),
     ],
 )

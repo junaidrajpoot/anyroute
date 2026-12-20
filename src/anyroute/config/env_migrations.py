@@ -29,7 +29,18 @@ from .paths import legacy_env_paths, managed_env_path
 from .provider_catalog import PROVIDER_CATALOG
 from .settings import ENV_KEY_BY_SETTING, Settings, settings_env_keys
 
-CONFIG_SCHEMA_VERSION = "2"
+CONFIG_SCHEMA_VERSION = "3"
+# The default port before schema 3; configs written then keep it.
+_LEGACY_DEFAULT_PORT = "8082"
+
+
+def _keep_legacy_port(values: dict[str, str]) -> dict[str, str]:
+    """Pin the old default so existing editor and Desktop connections keep working."""
+    if not (values.get("PORT") or "").strip():
+        values["PORT"] = _LEGACY_DEFAULT_PORT
+    return values
+
+
 LEGACY_HUGGINGFACE_TOKEN_ENV = "HF_TOKEN"
 HUGGINGFACE_API_KEY_ENV = "HUGGINGFACE_API_KEY"
 LEGACY_OPENCODE_PROXY_ENV = "OPENCODE_PROXY"
@@ -225,12 +236,16 @@ def consolidate_managed_config(
             atomic_write_managed_config(normalized, path=managed)
             _log_model_repairs(current, normalized)
             return ConfigMigrationResult(changed=True)
-        if schema == "1":
+        if schema in {"1", "2"}:
             current = _without_removed_features(base_values)
             repaired = normalize_retired_model_settings(
                 current, preserve_empty_overrides=False
             )
-            normalized = _normalize_credential_lists(repaired, process)
+            normalized = _keep_legacy_port(
+                _normalize_credential_lists(repaired, process)
+                if schema == "1"
+                else dict(repaired)
+            )
             normalized[AR_CONFIG_SCHEMA_ENV] = CONFIG_SCHEMA_VERSION
             atomic_write_managed_config(normalized, path=managed)
             _log_model_repairs(current, repaired)

@@ -39,6 +39,26 @@
 
         <div id="adminViews" class="admin-views">
           <section id="view-providers" class="admin-view active" data-view="providers">
+            <div class="provider-search" role="search">
+              <svg class="provider-search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              <input
+                id="providerSearch"
+                type="search"
+                placeholder="Search providers, e.g. OpenRouter, NIM, Cloudflare"
+                aria-label="Search providers"
+                aria-describedby="providerSearchCount"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <kbd class="provider-search-key" aria-hidden="true">/</kbd>
+              <span id="providerSearchCount" class="provider-search-count" aria-live="polite"></span>
+            </div>
+            <p id="providerSearchEmpty" class="provider-search-empty" hidden>
+              No providers match. Try a shorter name, or add a custom provider.
+            </p>
             <div id="providerGroups"></div>
             <div
               id="providersSections"

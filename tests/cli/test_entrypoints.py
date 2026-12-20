@@ -151,7 +151,7 @@ def test_server_startup_repairs_invalid_managed_provider_proxy(
     managed.write_text(
         "\n".join(
             (
-                "AR_CONFIG_SCHEMA=2",
+                "AR_CONFIG_SCHEMA=3",
                 "MODEL=nvidia_nim/test-model",
                 f"OPENAI_PROXY={invalid_proxy}",
                 "",
@@ -262,7 +262,7 @@ def test_load_server_settings_leaves_process_owned_invalid_proxy_explicit(
     managed = managed_env_path()
     managed.parent.mkdir(parents=True)
     managed.write_text(
-        "AR_CONFIG_SCHEMA=2\nOPENAI_PROXY=invalid://managed-proxy\n",
+        "AR_CONFIG_SCHEMA=3\nOPENAI_PROXY=invalid://managed-proxy\n",
         encoding="utf-8",
     )
     baseline = managed.read_bytes()

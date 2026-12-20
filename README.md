@@ -175,6 +175,10 @@ Run:
 ar-server
 ```
 
+AnyRoute listens on `http://127.0.0.1:8462`, a port chosen so it can run next to
+upstream free-claude-code (8082) and other local gateways. Installs from before
+v1.2 keep 8082. To change it, set **Port** under **Runtime** in Admin.
+
 AnyRoute opens the Admin UI after starting. On Windows and macOS, use the tray or
 menu-bar icon to open Admin, restart, or quit. When using `ar-server`, keep its
 terminal open.
@@ -198,7 +202,7 @@ in Admin.
 ar-claude
 ```
 
-`ar-claude` starts AnyRoute if needed and launches Claude Code pointed at it. To use
+`ar-claude` starts AnyRoute if needed and launches Claude Code pointed at it. It also opens the Admin page. If your Claude Code settings files point at another gateway (for example Claude Code Router), `ar-claude` overrides those keys for its own session only; the files are not changed. To use
 the Claude Desktop app or the VS Code / JetBrains extensions instead, see
 [Integrations](#integrations). Other tools and SDKs can call AnyRoute directly. See [Use The API Directly](#use-the-api-directly).
 
@@ -427,17 +431,17 @@ are configuring.
 
 Claude Code is the supported client, but any client or SDK for these APIs can
 call AnyRoute. Set the base URL to
-`http://127.0.0.1:8082/v1` for OpenAI clients and `http://127.0.0.1:8082` for
+`http://127.0.0.1:8462/v1` for OpenAI clients and `http://127.0.0.1:8462` for
 Anthropic and Gemini clients.
 Every AnyRoute model works on every endpoint. If Proxy
 Authentication is enabled, use its token as the client's API key, or add
 `-H "Authorization: Bearer <token>"` to each `curl` request.
-List the available models with `curl "http://127.0.0.1:8082/v1/models?view=messages"`.
+List the available models with `curl "http://127.0.0.1:8462/v1/models?view=messages"`.
 
 [`POST /v1/messages`](https://platform.claude.com/docs/en/api/messages):
 
 ```bash
-curl http://127.0.0.1:8082/v1/messages \
+curl http://127.0.0.1:8462/v1/messages \
   -H "Content-Type: application/json" \
   -d '{
     "model": "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
@@ -449,7 +453,7 @@ curl http://127.0.0.1:8082/v1/messages \
 [`POST /v1/chat/completions`](https://platform.openai.com/docs/api-reference/chat/create):
 
 ```bash
-curl http://127.0.0.1:8082/v1/chat/completions \
+curl http://127.0.0.1:8462/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{
     "model": "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
@@ -460,7 +464,7 @@ curl http://127.0.0.1:8082/v1/chat/completions \
 [`POST /v1/responses`](https://platform.openai.com/docs/api-reference/responses/create):
 
 ```bash
-curl http://127.0.0.1:8082/v1/responses \
+curl http://127.0.0.1:8462/v1/responses \
   -H "Content-Type: application/json" \
   -d '{
     "model": "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
@@ -471,7 +475,7 @@ curl http://127.0.0.1:8082/v1/responses \
 [`POST /v1/models/{model}:generateContent`](https://ai.google.dev/api/generate-content):
 
 ```bash
-curl http://127.0.0.1:8082/v1/models/nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b:generateContent \
+curl http://127.0.0.1:8462/v1/models/nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b:generateContent \
   -H "Content-Type: application/json" \
   -d '{"contents": [{"role": "user", "parts": [{"text": "Hello!"}]}]}'
 ```

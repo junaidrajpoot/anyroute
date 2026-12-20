@@ -70,7 +70,7 @@ def test_live_discovery_report_projects_only_safe_current_errors(
     assert "private-canary" not in json.dumps(result)
     assert requests == [
         (
-            "http://127.0.0.1:8082/admin/api/status",
+            "http://127.0.0.1:8462/admin/api/status",
             {
                 "timeout": 2.0,
                 "trust_env": False,
