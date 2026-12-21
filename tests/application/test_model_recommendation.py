@@ -156,7 +156,7 @@ def test_screenshot_case_quick_models_lead_every_slot_and_chain() -> None:
         "nvidia_nim/z-ai/glm-5.3-flash",
         "open_router/z-ai/glm-5.3:free",
     }
-    health = {ref: Health.BUSY for ref in slow}
+    health = dict.fromkeys(slow, Health.BUSY)
     _rec, plans = _plan(models, health)
     for label in (
         "Default",
