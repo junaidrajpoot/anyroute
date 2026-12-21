@@ -133,3 +133,48 @@ def test_recommended_values_load_as_settings() -> None:
     assert settings.model_opus == "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
     assert settings.model_fallbacks_opus
     assert settings.model_fallback_retry_rounds == 3
+
+
+def test_screenshot_case_quick_models_lead_every_slot_and_chain() -> None:
+    models = [
+        OfferedModel("nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"),
+        OfferedModel("nvidia_nim/moonshotai/kimi-k3.1-pro"),
+        OfferedModel("nvidia_nim/z-ai/glm-5.3-flash"),
+        OfferedModel("nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b"),
+        OfferedModel(
+            "open_router/prime-intellect/intellect-4:free", 1_048_576, False, True
+        ),
+        OfferedModel("open_router/z-ai/glm-5.3:free", 1_048_576, False, True),
+        OfferedModel(
+            "open_router/nvidia/nemotron-3.5-lightning:free", 1_000_000, False, True
+        ),
+        OfferedModel("cloudflare/@cf/openai/gpt-oss-120b", 131_072),
+    ]
+    slow = {
+        "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
+        "nvidia_nim/moonshotai/kimi-k3.1-pro",
+        "nvidia_nim/z-ai/glm-5.3-flash",
+        "open_router/z-ai/glm-5.3:free",
+    }
+    health = {ref: Health.BUSY for ref in slow}
+    _rec, plans = _plan(models, health)
+    for label in (
+        "Default",
+        "Opus",
+        "Fable",
+        "Sonnet",
+        "GPT 6.3 Astra",
+        "GPT 6.2 Astra",
+    ):
+        plan = plans[label]
+        assert plan.model not in slow, label
+        chain = list(plan.fallbacks)
+        quick_positions = [i for i, ref in enumerate(chain) if ref not in slow]
+        slow_positions = [i for i, ref in enumerate(chain) if ref in slow]
+        # Every working model comes before every slow one (Cloudflare is the
+        # last-resort exception and always sits at the very end).
+        non_last = [
+            i for i in quick_positions if not chain[i].startswith("cloudflare/")
+        ]
+        if slow_positions and non_last:
+            assert max(non_last) < min(slow_positions), (label, chain)

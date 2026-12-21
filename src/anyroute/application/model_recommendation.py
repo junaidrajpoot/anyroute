@@ -306,11 +306,32 @@ def ranked_for(
     return [model for _key, model in sorted(scored, key=lambda item: item[0])]
 
 
+def _known_anywhere(model: OfferedModel) -> bool:
+    return any(_family_rank(model, role) is not None for role in Role)
+
+
+def _pick_varied(
+    candidates: list[OfferedModel], chosen: list[OfferedModel], limit: int
+) -> None:
+    """Append from candidates, preferring providers the chain has not used."""
+    window = _CHAIN_LENGTH * 2  # Do not reach far down the ranking for variety.
+    while candidates and len(chosen) < limit:
+        used = {m.provider for m in chosen}
+        top = candidates[:window]
+        pick = next(
+            (m for m in top if m.provider not in used),
+            next((m for m in top if m.provider != chosen[-1].provider), candidates[0]),
+        )
+        chosen.append(pick)
+        candidates.remove(pick)
+
+
 def _chain(
     ranked: Sequence[OfferedModel],
     spread: int,
     last_resorts: Sequence[OfferedModel],
     role: Role,
+    health: Mapping[str, Health],
 ) -> tuple[str | None, tuple[str, ...]]:
     if not ranked:
         return None, ()
@@ -326,24 +347,18 @@ def _chain(
         if key not in seen:
             seen.add(key)
             distinct.append(model)
-    # Unrecognised models only fill in when recognised ones run out.
-    recognised = [m for m in distinct if _family_rank(m, role) is not None]
+    # Models no role knows only fill in when known ones run out.
+    recognised = [m for m in distinct if _known_anywhere(m)]
     pool = recognised if len(recognised) > _CHAIN_LENGTH else distinct
-    primary = pool[spread % len(pool)]
+    quick = [m for m in pool if health.get(m.ref, Health.OK) is Health.OK]
+    slow = [m for m in pool if m not in quick]
+    # Slots sharing a role spread over quick models only: a slow model never
+    # leads a slot while a quick one is available.
+    primary = (quick or slow)[spread % len(quick or slow)]
     chosen = [primary]
-    remaining = [m for m in pool if m is not primary]
-    window = _CHAIN_LENGTH * 2  # Do not reach far down the ranking for variety.
-    while remaining and len(chosen) < _CHAIN_LENGTH + 1:
-        # A provider the chain has not used yet, else one different from the
-        # last pick, else simply the next best.
-        used = {m.provider for m in chosen}
-        top = remaining[:window]
-        pick = next(
-            (m for m in top if m.provider not in used),
-            next((m for m in top if m.provider != chosen[-1].provider), remaining[0]),
-        )
-        chosen.append(pick)
-        remaining.remove(pick)
+    # Quick, working models first (from any role), slow ones after them.
+    _pick_varied([m for m in quick if m is not primary], chosen, _CHAIN_LENGTH + 1)
+    _pick_varied([m for m in slow if m is not primary], chosen, _CHAIN_LENGTH + 1)
     fallbacks = [m.ref for m in chosen[1:]]
     for model in last_resorts:
         if model.ref not in fallbacks and model.ref != primary.ref:
@@ -366,7 +381,7 @@ def recommend(
             if slot.role in {Role.LONG, Role.VISION}
             else [m for m in ranked if m.provider in _LAST_RESORT_PROVIDERS]
         )
-        model, fallbacks = _chain(ranked, slot.spread, last, slot.role)
+        model, fallbacks = _chain(ranked, slot.spread, last, slot.role, health)
         plans.append(SlotPlan(slot, model, fallbacks))
         if model is None:
             continue
