@@ -76,6 +76,10 @@ class ModelResponse(BaseModel):
     inference_idle_timeout_seconds: int | None = Field(
         default=None, serialization_alias="inferenceIdleTimeoutSecs"
     )
+    # Claude Desktop reads these from a gateway's /v1/models: a model that
+    # supports and prefers 1M opens its sessions with the 1M context window.
+    supports_1m: bool | None = None
+    prefer_1m: bool | None = None
 
 
 class ModelsListResponse(BaseModel):
@@ -121,12 +125,29 @@ def build_models_list_response(
     catalog = read_model_catalog(runtime, settings)
     if view in {ModelCatalogView.CLAUDE, ModelCatalogView.CLAUDE_DESKTOP}:
         desktop = view is ModelCatalogView.CLAUDE_DESKTOP
-        return _build_claude_models_response(
+        response = _build_claude_models_response(
             catalog,
             desktop=desktop,
             slot_models=gpt_slot_models(settings, desktop=desktop),
         )
+        return _with_context_window(response, settings.claude_context_window)
     return _build_direct_models_response(catalog, view=view)
+
+
+ONE_MILLION_TOKENS = 1_000_000
+
+
+def _with_context_window(
+    response: ModelsListResponse, context_window: int
+) -> ModelsListResponse:
+    """Tell Claude Desktop to open every model with the 1M window when set."""
+    if context_window < ONE_MILLION_TOKENS:
+        return response
+    # Copies: the Claude model entries are shared module constants.
+    flags = {"supports_1m": True, "prefer_1m": True}
+    return response.model_copy(
+        update={"data": [model.model_copy(update=flags) for model in response.data]}
+    )
 
 
 def gpt_slot_models(settings: Settings, *, desktop: bool) -> list[ModelResponse]:

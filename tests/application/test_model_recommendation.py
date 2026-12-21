@@ -56,7 +56,7 @@ def test_all_four_providers_spread_every_chain() -> None:
     providers = [_provider(ref) for ref in opus.fallbacks]
     assert {"open_router", "gemini", "nvidia_nim"} <= set(providers)
     assert providers[-1] == "cloudflare"  # Last resort, always last.
-    assert rec.values["REASONING_OPUS"] == "high"
+    assert rec.values["REASONING_OPUS"] == "medium"
     assert rec.values["REASONING_HAIKU"] == "low"
     assert plans["Haiku"].model is not None and "lightning" in plans["Haiku"].model
     assert plans["Vision"].model is not None and "vl" in plans["Vision"].model
@@ -178,3 +178,23 @@ def test_screenshot_case_quick_models_lead_every_slot_and_chain() -> None:
         ]
         if slow_positions and non_last:
             assert max(non_last) < min(slow_positions), (label, chain)
+
+
+def test_small_quick_models_never_lead_planning_or_coding_slots() -> None:
+    """A tiny model answered "hi" fast, then reasoned for 8 minutes on real work."""
+    nano = "nvidia_nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
+    lightning = "nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b"
+    capable = [
+        "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
+        "nvidia_nim/moonshotai/kimi-k3.1-pro",
+        "gemini/models/gemini-3.6-flash",
+    ]
+    models = [OfferedModel(ref, 1_048_576) for ref in [nano, lightning, *capable]]
+    health = dict.fromkeys(capable, Health.BUSY)
+    _rec, plans = _plan(models, health)
+    for label in ("Default", "Opus", "Fable", "Sonnet", "GPT 6.3 Astra"):
+        assert plans[label].model in capable, (label, plans[label].model)
+    # Small models still help: they stay in the chains as fallbacks.
+    assert nano in plans["GPT 6.3 Astra"].fallbacks + plans["Vision"].fallbacks + (
+        plans["Vision"].model,
+    )

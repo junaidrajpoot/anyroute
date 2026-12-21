@@ -67,7 +67,7 @@ SLOTS = (
         "REASONING_OPUS",
         "MODEL_FALLBACKS_OPUS",
         Role.PLANNER,
-        "high",
+        "medium",
         0,
     ),
     SlotSpec(
@@ -76,7 +76,7 @@ SLOTS = (
         "REASONING_FABLE",
         "MODEL_FALLBACKS_FABLE",
         Role.PLANNER,
-        "high",
+        "medium",
         1,
     ),
     SlotSpec(
@@ -103,7 +103,7 @@ SLOTS = (
         "REASONING_GPT_6_3_ASTRA",
         "MODEL_FALLBACKS_GPT_6_3_ASTRA",
         Role.PLANNER,
-        "high",
+        "medium",
         1,
     ),
     SlotSpec(
@@ -326,6 +326,38 @@ def _pick_varied(
         candidates.remove(pick)
 
 
+# Small models answer a quick test fast but can reason for minutes on real
+# work, so they never lead a planning, coding or long-context slot.
+_SMALL = re.compile(r"nano|mini(?!max)|tiny|lite|lightning|-[1-9]b\b|-[1-3]\db\b|-a3b")
+_CAPABLE_ROLES = frozenset({Role.PLANNER, Role.CODER, Role.LONG})
+
+
+def _lead(
+    role: Role, quick: list[OfferedModel], slow: list[OfferedModel], spread: int
+) -> OfferedModel:
+    """Pick a slot's first model: quick before slow, but capable before small.
+
+    Slots sharing a role spread over the best group only, so a slow model
+    never leads while a quick capable one is available.
+    """
+    if role in _CAPABLE_ROLES:
+        groups = [
+            [m for m in quick if _fits_role(m, role)],
+            [m for m in slow if _fits_role(m, role)],
+            [m for m in quick if not _SMALL.search(m.name)],
+            [m for m in slow if not _SMALL.search(m.name)],
+        ]
+    else:
+        groups: list[list[OfferedModel]] = []
+    groups += [quick, slow]
+    best = next(group for group in groups if group)
+    return best[spread % len(best)]
+
+
+def _fits_role(model: OfferedModel, role: Role) -> bool:
+    return _family_rank(model, role) is not None and not _SMALL.search(model.name)
+
+
 def _chain(
     ranked: Sequence[OfferedModel],
     spread: int,
@@ -352,9 +384,7 @@ def _chain(
     pool = recognised if len(recognised) > _CHAIN_LENGTH else distinct
     quick = [m for m in pool if health.get(m.ref, Health.OK) is Health.OK]
     slow = [m for m in pool if m not in quick]
-    # Slots sharing a role spread over quick models only: a slow model never
-    # leads a slot while a quick one is available.
-    primary = (quick or slow)[spread % len(quick or slow)]
+    primary = _lead(role, quick, slow, spread)
     chosen = [primary]
     # Quick, working models first (from any role), slow ones after them.
     _pick_varied([m for m in quick if m is not primary], chosen, _CHAIN_LENGTH + 1)

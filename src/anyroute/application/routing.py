@@ -49,6 +49,15 @@ from .reasoning import (
 )
 from .slot_identity import identity_note, set_identity_note
 
+_ONE_M_SUFFIX = "[1m]"
+
+
+def strip_1m_suffix(model_name: str) -> str:
+    """Drop the ``[1m]`` context marker Claude Code may leave on a model id."""
+    if model_name.lower().endswith(_ONE_M_SUFFIX):
+        return model_name[: -len(_ONE_M_SUFFIX)]
+    return model_name
+
 
 @dataclass(frozen=True, slots=True)
 class ProviderModelTarget:
@@ -138,6 +147,8 @@ class ModelRouter:
         self, claude_model_name: str, *, has_image: bool = False
     ) -> ResolvedModelRoute:
         """Resolve a requested model; ``has_image`` sends images to MODEL_VISION."""
+        # Claude Code marks a 1M-context session as ``<model>[1m]``.
+        claude_model_name = strip_1m_suffix(claude_model_name)
         alias = decode_slot_alias(claude_model_name)
         route = (
             # Answer under the id Claude Desktop sent, routed as its slot.

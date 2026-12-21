@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from anyroute.application.errors import InvalidRequestError
 from anyroute.application.routing import ModelRouter
 from anyroute.config.settings import Settings
-from anyroute.core.gateway_model_ids import desktop_model_id
+from anyroute.core.gateway_model_ids import desktop_model_id, desktop_slot_model_id
 from anyroute.harnesses import claude_desktop_integration as desktop
 from tests.api.support import create_test_app
 from tests.wire_payload import (
@@ -234,3 +234,50 @@ def test_pending_windows_migration_reports_recovery_without_writes(
     assert "retry Connect" in string_payload(detail)
     assert not desktop.config_root().exists()
     assert history.read_text() == '{"chat":"keep"}'
+
+
+def _desktop_models(**update: object) -> list[dict[str, object]]:
+    settings = Settings().model_copy(
+        update={
+            "model": "nvidia_nim/nemotron-3.5",
+            "model_gpt_6_3_astra": "gemini/astra",
+            "model_fallbacks": (),
+            "proxy_auth_enabled": False,
+            **update,
+        }
+    )
+    with TestClient(create_test_app(settings)) as client:
+        headers = {"X-AR-Model-View": "claude-desktop"}
+        payload = response_object(client.get("/v1/models", headers=headers))
+    return [object_payload(row) for row in array_payload(payload["data"])]
+
+
+def test_desktop_opens_every_model_with_the_1m_window() -> None:
+    """Desktop ignores settings.json for the window: it reads supports/prefer_1m."""
+    models = _desktop_models()
+    ids = [row["id"] for row in models]
+    assert "claude-opus-5-5" in ids
+    assert desktop_slot_model_id("gpt-6.3-astra") in ids
+    assert all(row["supports_1m"] is True for row in models)
+    assert all(row["prefer_1m"] is True for row in models)
+
+
+def test_desktop_window_below_1m_is_not_advertised_as_1m() -> None:
+    models = _desktop_models(claude_context_window=400_000)
+    assert all("supports_1m" not in row for row in models)
+    assert all("prefer_1m" not in row for row in models)
+
+
+def test_1m_session_model_ids_still_route() -> None:
+    settings = Settings().model_copy(
+        update={"model": "nvidia_nim/base", "model_gpt_6_3_astra": "gemini/astra"}
+    )
+    router = ModelRouter(settings)
+    slot_id = desktop_slot_model_id("gpt-6.3-astra")
+    route = router.resolve(slot_id + "[1m]")
+    assert route.primary.provider_model_ref == "gemini/astra"
+    assert route.original_model == slot_id
+    ref = "nvidia_nim/nemotron-3.5"
+    assert (
+        router.resolve(desktop_model_id(ref) + "[1m]").primary.provider_model_ref == ref
+    )
