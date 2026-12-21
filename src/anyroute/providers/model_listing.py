@@ -193,6 +193,7 @@ def extract_openai_model_infos(
             input_modalities=input_modalities,
             context_window_tokens=context_window_tokens,
             max_output_tokens=max_output_tokens,
+            free=model_is_free(model_id, item),
         )
         model_infos.setdefault(model_id, model_info)
         if aliases_field is not None:
@@ -260,6 +261,7 @@ def extract_tool_capable_model_infos(
                 max_output_tokens=optional_positive_int(
                     _path(item, ("top_provider", "max_completion_tokens"))
                 ),
+                free=model_is_free(model_id, item),
             )
         )
 
@@ -494,3 +496,37 @@ def _malformed(provider_name: str, reason: str) -> ModelListResponseError:
     return ModelListResponseError(
         f"{provider_name} model-list response is malformed: {reason}"
     )
+
+
+_FREE_SUFFIXES = (":free", "-free", "/free")
+
+
+def _price(value: object) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value)
+        except ValueError:
+            return None
+    return None
+
+
+def model_is_free(model_id: str, item: object) -> bool | None:
+    """Whether a listed model is free, from its name or reported prices.
+
+    OpenRouter-style listings report ``pricing.prompt`` and
+    ``pricing.completion`` per token; routers without prices mark free models
+    with a ``:free`` or ``-free`` suffix.
+    """
+    if model_id.casefold().endswith(_FREE_SUFFIXES):
+        return True
+    pricing = _field(item, "pricing")
+    if not isinstance(pricing, Mapping):
+        return None
+    prices = [_price(pricing.get(key)) for key in ("prompt", "completion")]
+    if any(price is None for price in prices):
+        return None
+    return all(price == 0 for price in prices)

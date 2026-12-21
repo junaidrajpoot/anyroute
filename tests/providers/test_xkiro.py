@@ -216,7 +216,10 @@ async def test_model_catalog_extracts_bare_model_ids(
     model_infos = await xkiro_provider.list_model_infos()
 
     assert model_infos == frozenset(
-        {ProviderModelInfo(_MODEL), ProviderModelInfo("xkiro/free")}
+        {
+            ProviderModelInfo(_MODEL, free=True),
+            ProviderModelInfo("xkiro/free", free=True),
+        }
     )
     mock_get.assert_awaited_once_with(
         "/models",
@@ -256,7 +259,7 @@ async def test_model_catalog_uses_documented_url_and_bearer_auth() -> None:
     async with _wire_provider(handler) as provider:
         model_infos = await provider.list_model_infos()
 
-    assert model_infos == frozenset({ProviderModelInfo(_MODEL)})
+    assert model_infos == frozenset({ProviderModelInfo(_MODEL, free=True)})
     assert len(requests) == 1
     assert str(requests[0].url) == "https://api.xkiro.com/v1/models"
     assert requests[0].headers["authorization"] == "Bearer wire-xkiro-key"

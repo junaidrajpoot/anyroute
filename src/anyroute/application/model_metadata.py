@@ -16,6 +16,9 @@ class ProviderModelInfo:
     context_window_tokens: int | None = None
     max_output_tokens: int | None = None
     reasoning_capability: ReasoningCapability = ReasoningCapability.UNKNOWN
+    # True for a free model, False for a paid one, None when the provider
+    # gives no price and no free marker.
+    free: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)

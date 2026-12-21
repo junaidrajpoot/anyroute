@@ -182,6 +182,13 @@ class Settings(BaseModel):
             for option in descriptor.options:
                 if option.default is not None and option.name not in provider.options:
                     raise ValueError(f"Missing {provider_id} option {option.name}")
+                value = provider.options.get(option.name)
+                if option.choices and value is not None:
+                    allowed = {choice for choice, _label in option.choices}
+                    if value not in allowed:
+                        raise ValueError(
+                            f"{option.env} must be one of: {', '.join(sorted(allowed))}"
+                        )
         return providers
 
     @property

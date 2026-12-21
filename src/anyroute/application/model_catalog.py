@@ -9,6 +9,7 @@ from anyroute.config.model_refs import (
     configured_chat_model_refs,
     split_provider_model_ref,
 )
+from anyroute.config.provider_catalog import MODEL_FILTER_OPTION_NAME
 from anyroute.core.gateway_model_ids import no_thinking_gateway_model_id
 from anyroute.core.model_capabilities import ModelInputModality
 
@@ -65,7 +66,7 @@ def read_model_catalog(
             ref.model_ref, runtime.cached_model_info(ref.provider_id, ref.model_id)
         )
     for info in runtime.cached_prefixed_model_infos():
-        if info.model_id not in models:
+        if info.model_id not in models and shown_by_filter(settings, info):
             models[info.model_id] = _catalog_model(info.model_id, info)
     for ref, model in tuple(models.items()):
         provider_id, model_id = split_provider_model_ref(ref)
@@ -97,6 +98,22 @@ def read_model_catalog(
         ),
         default_model_id=models[settings.model].wire_slug,
     )
+
+
+def shown_by_filter(settings: Settings, info: ProviderModelInfo) -> bool:
+    """Apply a provider's "Models to show" choice to one discovered model.
+
+    Models whose price the provider does not report are always shown, and the
+    caller keeps every model the settings already map.
+    """
+    provider_id = info.model_id.partition("/")[0]
+    provider = settings.providers.get(provider_id)
+    choice = (
+        provider.options.get(MODEL_FILTER_OPTION_NAME) if provider is not None else None
+    )
+    if choice not in {"free", "paid"} or info.free is None:
+        return True
+    return info.free is (choice == "free")
 
 
 def _catalog_model(ref: str, info: ProviderModelInfo | None) -> CatalogModel:

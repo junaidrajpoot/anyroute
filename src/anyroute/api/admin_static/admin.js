@@ -932,11 +932,52 @@ function renderModelRoutes(grid, fields) {
     row.setAttribute("role", "group");
     row.setAttribute("aria-label", `${name} model and effort`);
     row.append(renderField(fieldsByKey.get(modelKey)), renderField(fieldsByKey.get(effortKey)));
+    // Each model's own fallback chain sits right under it, not under "Show advanced".
+    // The shared chain (MODEL_FALLBACKS) stays always visible below the table.
+    const fallbackKey = modelKey.replace(/^MODEL_/, "MODEL_FALLBACKS_");
+    const fallbackField = modelKey === "MODEL" ? null : fieldsByKey.get(fallbackKey);
+    if (fallbackField) {
+      row.appendChild(renderRouteFallbacks(name, fallbackField));
+      fieldsByKey.delete(fallbackKey);
+    }
     grid.appendChild(row);
     fieldsByKey.delete(modelKey);
     fieldsByKey.delete(effortKey);
   }
   fieldsByKey.forEach((field) => grid.appendChild(renderField(field)));
+}
+
+function fallbackCount(value) {
+  try {
+    const entries = JSON.parse(value || "[]");
+    return Array.isArray(entries) ? entries.length : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function renderRouteFallbacks(name, field) {
+  const details = document.createElement("details");
+  details.className = "route-fallbacks";
+  const summary = document.createElement("summary");
+  const label = document.createElement("span");
+  label.textContent = `${name} fallback models`;
+  const count = document.createElement("span");
+  count.className = "route-fallbacks-count";
+  summary.append(label, count);
+  const body = renderField({ ...field, advanced: false });
+  const input = body.querySelector(`#field-${field.key}`);
+  const update = () => {
+    const total = fallbackCount(input?.value);
+    count.textContent = total ? `${total} in chain` : "uses Fallback Models";
+  };
+  details.open = fallbackCount(field.value) > 0;
+  details.append(summary, body);
+  details.addEventListener("input", update);
+  details.addEventListener("change", update);
+  details.addEventListener("click", () => setTimeout(update));
+  update();
+  return details;
 }
 
 function renderField(field) {

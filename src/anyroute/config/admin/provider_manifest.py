@@ -5,7 +5,7 @@ from typing import TypedDict
 
 from anyroute.config.provider_catalog import PROVIDER_CATALOG
 
-from .specs import ConfigFieldSpec
+from .specs import ConfigFieldSpec, ConfigOptionSpec
 
 
 class ProviderFieldOverride(TypedDict, total=False):
@@ -360,6 +360,10 @@ def provider_field_specs() -> tuple[ConfigFieldSpec, ...]:
                 key=option.env,
                 label=option.label,
                 section_id="providers",
+                field_type="select" if option.choices else "text",
+                options=tuple(
+                    ConfigOptionSpec(value, label) for value, label in option.choices
+                ),
                 provider_ids=(descriptor.provider_id,),
                 description=option.description,
             )

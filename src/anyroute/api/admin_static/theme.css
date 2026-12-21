@@ -524,3 +524,56 @@ kbd {
     display: none;
   }
 }
+
+/* Each model's fallback chain, inside its routing row */
+.route-fallbacks {
+  grid-column: 1 / -1;
+  border-top: 1px dashed var(--line-strong);
+  padding-top: 10px;
+}
+
+.route-fallbacks > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-strong);
+}
+
+.route-fallbacks > summary::-webkit-details-marker {
+  display: none;
+}
+
+.route-fallbacks > summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform var(--transition-fast);
+}
+
+.route-fallbacks[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.route-fallbacks-count {
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: var(--accent-muted);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.route-fallbacks > .field {
+  margin-top: 10px;
+}
+
+.route-fallbacks > .field > label {
+  display: none;
+}

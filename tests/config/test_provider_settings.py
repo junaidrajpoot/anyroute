@@ -206,10 +206,17 @@ def test_admin_option_fields_sit_between_credentials_and_base_urls() -> None:
     ]
 
     assert options == [
+        "OPENROUTER_MODEL_FILTER",
         "ANTHROPIC_WORKSPACE_ID",
+        "ZENMUX_MODEL_FILTER",
         "VERTEX_PROJECT_ID",
         "VERTEX_LOCATION",
+        "KILO_MODEL_FILTER",
         "CLOUDFLARE_ACCOUNT_ID",
+        "TOKENROUTER_MODEL_FILTER",
+        "NARAROUTE_MODEL_FILTER",
+        "ORCAROUTER_MODEL_FILTER",
+        "XKIRO_MODEL_FILTER",
     ]
     positions = [keys.index(key) for key in options]
     assert positions == sorted(positions)

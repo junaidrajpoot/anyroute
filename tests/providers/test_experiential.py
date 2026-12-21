@@ -190,7 +190,10 @@ async def test_model_catalog_returns_bare_ids(
     )
 
     assert await experiential_provider.list_model_infos() == frozenset(
-        {ProviderModelInfo("dots-3-note-preview-free"), ProviderModelInfo(_MODEL)}
+        {
+            ProviderModelInfo("dots-3-note-preview-free", free=True),
+            ProviderModelInfo(_MODEL),
+        }
     )
 
 

@@ -488,6 +488,7 @@ async def test_model_catalog_uses_documented_endpoint_and_auth() -> None:
                 "deepseek/deepseek-v4-flash-free",
                 supports_thinking=True,
                 input_modalities=frozenset({ModelInputModality.TEXT}),
+                free=True,
             )
         }
     )

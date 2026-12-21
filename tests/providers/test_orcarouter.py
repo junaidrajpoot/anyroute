@@ -185,7 +185,10 @@ async def test_model_catalog_extracts_bare_model_ids(
     model_infos = await orcarouter_provider.list_model_infos()
 
     assert model_infos == frozenset(
-        {ProviderModelInfo(_MODEL), ProviderModelInfo("orcarouter/free")}
+        {
+            ProviderModelInfo(_MODEL, free=True),
+            ProviderModelInfo("orcarouter/free", free=True),
+        }
     )
     mock_get.assert_awaited_once_with(
         "/models",
@@ -238,7 +241,7 @@ async def test_model_catalog_uses_documented_url_and_bearer_auth(
     finally:
         await orcarouter_provider.cleanup()
 
-    assert model_infos == frozenset({ProviderModelInfo(_MODEL)})
+    assert model_infos == frozenset({ProviderModelInfo(_MODEL, free=True)})
     assert len(requests) == 1
     assert str(requests[0].url) == "https://api.orcarouter.ai/v1/models"
     assert requests[0].headers["authorization"] == "Bearer wire-orcarouter-key"
@@ -282,7 +285,7 @@ async def test_lists_only_chat_completions_capable_models(
     assert model_infos == frozenset(
         {
             ProviderModelInfo("chat-model"),
-            ProviderModelInfo(_MODEL),
+            ProviderModelInfo(_MODEL, free=True),
             ProviderModelInfo("openai/gpt-4o-mini"),
         }
     )

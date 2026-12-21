@@ -124,6 +124,33 @@ class ProviderOption:
     description: str
     required: bool = False
     default: str | None = None
+    # (value, label) pairs: the option is a choice list instead of free text.
+    choices: tuple[tuple[str, str], ...] = ()
+
+
+# Which discovered models appear in the Admin dropdowns and Claude Code's
+# /model list. Mapped models are always kept and keep working.
+MODEL_FILTER_OPTION_NAME = "model_filter"
+MODEL_FILTER_CHOICES = (
+    ("free", "Free models only"),
+    ("paid", "Paid models only"),
+    ("all", "All models"),
+)
+
+
+def model_filter_option(env_prefix: str, default: str) -> ProviderOption:
+    return ProviderOption(
+        name=MODEL_FILTER_OPTION_NAME,
+        env=f"{env_prefix}_MODEL_FILTER",
+        label="Models to show",
+        description=(
+            "Which of this provider's models appear in the model dropdowns and in "
+            "Claude Code's /model list. Models you already mapped always stay "
+            "available."
+        ),
+        default=default,
+        choices=MODEL_FILTER_CHOICES,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,6 +217,7 @@ PROVIDER_CATALOG: dict[str, ProviderDescriptor] = {
         credential_url="https://openrouter.ai/keys",
         default_base_url=OPENROUTER_DEFAULT_BASE,
         proxy_env="OPENROUTER_PROXY",
+        options=(model_filter_option("OPENROUTER", "free"),),
     ),
     "groq": ProviderDescriptor(
         provider_id="groq",
@@ -380,6 +408,7 @@ PROVIDER_CATALOG: dict[str, ProviderDescriptor] = {
         credential_url="https://zenmux.ai/platform/pay-as-you-go",
         default_base_url=ZENMUX_DEFAULT_BASE,
         proxy_env="ZENMUX_PROXY",
+        options=(model_filter_option("ZENMUX", "all"),),
     ),
     "wandb": ProviderDescriptor(
         provider_id="wandb",
@@ -575,6 +604,7 @@ PROVIDER_CATALOG: dict[str, ProviderDescriptor] = {
         credential_url="https://app.kilo.ai",
         default_base_url=KILO_DEFAULT_BASE,
         proxy_env="KILO_PROXY",
+        options=(model_filter_option("KILO", "all"),),
     ),
     "minimax": ProviderDescriptor(
         provider_id="minimax",
@@ -677,6 +707,7 @@ PROVIDER_CATALOG: dict[str, ProviderDescriptor] = {
         credential_url="https://www.tokenrouter.com/",
         default_base_url=TOKENROUTER_DEFAULT_BASE,
         proxy_env="TOKENROUTER_PROXY",
+        options=(model_filter_option("TOKENROUTER", "all"),),
     ),
     "nararoute": ProviderDescriptor(
         provider_id="nararoute",
@@ -687,6 +718,7 @@ PROVIDER_CATALOG: dict[str, ProviderDescriptor] = {
         credential_url="https://router.bynara.id/keys",
         default_base_url=NARAROUTE_DEFAULT_BASE,
         proxy_env="NARAROUTE_PROXY",
+        options=(model_filter_option("NARAROUTE", "all"),),
     ),
     "poolside": ProviderDescriptor(
         provider_id="poolside",
@@ -757,6 +789,7 @@ PROVIDER_CATALOG: dict[str, ProviderDescriptor] = {
         credential_url="https://www.orcarouter.ai/console",
         default_base_url=ORCAROUTER_DEFAULT_BASE,
         proxy_env="ORCAROUTER_PROXY",
+        options=(model_filter_option("ORCAROUTER", "all"),),
     ),
     "atlascloud": ProviderDescriptor(
         provider_id="atlascloud",
@@ -777,6 +810,7 @@ PROVIDER_CATALOG: dict[str, ProviderDescriptor] = {
         credential_url="https://xkiro.com/dashboard/api/keys",
         default_base_url=XKIRO_DEFAULT_BASE,
         proxy_env="XKIRO_PROXY",
+        options=(model_filter_option("XKIRO", "all"),),
     ),
     "opper": ProviderDescriptor(
         provider_id="opper",

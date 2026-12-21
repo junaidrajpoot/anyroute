@@ -108,6 +108,22 @@ once it is mapped. Each slot has its own effort setting.
   Errors a retry cannot fix, such as a bad request or a long provider cooldown,
   reach Claude Code at once.
 
+### Free models only, by default
+
+OpenRouter lists hundreds of models, and most are paid. In each provider's
+**Configure** dialog, **Models to show** picks **Free models only**, **Paid
+models only** or **All models** for the Model Config dropdowns and for Claude
+Code's `/model` list. OpenRouter starts on *Free models only*; Kilo, ZenMux,
+TokenRouter, NaraRoute, OrcaRouter and xKiro start on *All models*. Models you
+have already mapped always stay available. A model counts as free when the
+provider reports a zero price or names it `:free` / `-free`.
+
+### Per-model fallback chains
+
+Every row in Model Config's routing table (Default, Fable, Opus, Sonnet, Haiku,
+the GPT slots and Vision) has its own **fallback models** list right under it.
+A row with an empty list uses the Default row's chain.
+
 ### Vision model for screenshots and rendered frames
 
 Set **Vision Model** (`MODEL_VISION`) to a model that accepts images. When the

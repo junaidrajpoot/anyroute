@@ -149,7 +149,6 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
             "models",
             "model_list",
             options=_reasoning_options(FALLBACK_REASONING_PREFERENCES),
-            advanced=True,
             description=(
                 f"Own fallback chain for {slot.label} requests. Leave empty to use "
                 "Fallback Models."
