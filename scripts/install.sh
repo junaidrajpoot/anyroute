@@ -363,6 +363,47 @@ ar_process_ids() {
         ' || true
 }
 
+# An update stops AnyRoute's own background server first (Claude sessions,
+# which ar-claude runs, are left alone) and reopens the app afterwards.
+AR_SERVER_COMMANDS="ar-desktop ar-server"
+restart_desktop_after_update=0
+
+stop_ar_servers_for_update() {
+    [ "$update_only" -eq 1 ] || return 0
+    stopped=""
+    for command_name in $AR_SERVER_COMMANDS; do
+        for process_id in $(ar_process_ids "$command_name"); do
+            kill "$process_id" 2>/dev/null || continue
+            stopped="$stopped $process_id"
+            [ "$command_name" != ar-desktop ] || restart_desktop_after_update=1
+        done
+    done
+    [ -n "$stopped" ] || return 0
+    step "Stopping the running AnyRoute CC so it can be updated"
+    waited=0
+    while [ "$waited" -lt 15 ]; do
+        alive=""
+        for process_id in $stopped; do
+            ! kill -0 "$process_id" 2>/dev/null || alive="$alive $process_id"
+        done
+        [ -n "$alive" ] || return 0
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+
+restart_desktop_app_after_update() {
+    [ "$restart_desktop_after_update" -eq 1 ] || return 0
+    [ "$(uname -s)" = "Darwin" ] || return 0
+    for app in "$HOME/Applications/AnyRoute CC.app" "/Applications/AnyRoute CC.app"; do
+        if [ -d "$app" ]; then
+            step "Reopening AnyRoute CC"
+            open "$app" 2>/dev/null || true
+            return 0
+        fi
+    done
+}
+
 assert_no_ar_processes_running() {
     running=""
     for command_name in $AR_COMMANDS; do
@@ -1029,6 +1070,7 @@ if [ "$dry_run" -eq 0 ]; then install_report_started=1; fi
 start_install_step Preflight
 add_known_bin_directories
 step "Checking for running AnyRoute CC processes"
+[ "$dry_run" -eq 1 ] || stop_ar_servers_for_update
 assert_no_ar_processes_running
 
 if installer_is_interactive; then
@@ -1096,6 +1138,7 @@ if [ "$enable_rtk_headroom" -eq 1 ]; then
     configure_headroom_for_claude
 fi
 complete_install_step
+[ "$dry_run" -eq 1 ] || restart_desktop_app_after_update
 
 if [ "$dry_run" -eq 1 ]; then
     printf '\nDry run complete. No changes were made.\n'

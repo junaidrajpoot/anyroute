@@ -401,6 +401,41 @@ function Add-KnownBinDirectories {
     }
 }
 
+# An update stops AnyRoute's own background server first (Claude sessions,
+# which ar-claude runs, are left alone) and reopens the desktop app afterwards.
+$script:RestartArDesktop = $false
+
+function Stop-ArServersForUpdate {
+    if ($DryRun -or -not $Update) { return }
+    $stopped = @()
+    foreach ($commandName in @("ar-desktop", "ar-server")) {
+        foreach ($process in @(Get-Process -Name $commandName -ErrorAction SilentlyContinue)) {
+            if ($commandName -eq "ar-desktop") { $script:RestartArDesktop = $true }
+            $stopped += $process
+        }
+    }
+    if ($stopped.Count -eq 0) { return }
+    Write-Step "Stopping the running AnyRoute CC so it can be updated"
+    foreach ($process in $stopped) {
+        try { $process.CloseMainWindow() | Out-Null } catch { }
+    }
+    foreach ($process in $stopped) {
+        if (-not $process.WaitForExit(5000)) {
+            Stop-Process -Id $process.Id -ErrorAction SilentlyContinue
+            $process.WaitForExit(10000) | Out-Null
+        }
+    }
+}
+
+function Start-ArDesktopAfterUpdate {
+    if (-not $script:RestartArDesktop) { return }
+    $desktop = Get-Command "ar-desktop" -ErrorAction SilentlyContinue
+    if ($null -ne $desktop) {
+        Write-Step "Reopening AnyRoute CC"
+        Start-Process -FilePath $desktop.Source -WindowStyle Hidden -ErrorAction SilentlyContinue
+    }
+}
+
 function Assert-NoArProcessesRunning {
     $running = @()
     foreach ($commandName in $ArCommands) {
@@ -1212,6 +1247,7 @@ try {
     Start-InstallStep "Preflight"
     Add-KnownBinDirectories
     Write-Step "Checking for running AnyRoute CC processes"
+    Stop-ArServersForUpdate
     Assert-NoArProcessesRunning
 
     if (Test-InteractiveInstaller) {
@@ -1260,6 +1296,7 @@ try {
     }
     Complete-InstallStep
     $installSucceeded = $true
+    Start-ArDesktopAfterUpdate
 }
 catch {
     $installError = $_
