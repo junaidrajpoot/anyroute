@@ -81,7 +81,9 @@ jobs:
     name: Publish release
     if: github.ref == 'refs/heads/main'
     runs-on: macos-latest
-    timeout-minutes: 15
+    # Free macOS runners can queue for a long time; a short limit cancelled
+    # releases before they ran a single step.
+    timeout-minutes: 60
     environment: pypi
     permissions:
       contents: write
