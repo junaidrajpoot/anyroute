@@ -190,6 +190,19 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         ),
     ),
     ConfigFieldSpec(
+        "CLAUDE_SETTINGS_CONTEXT",
+        "Apply Context Window to Claude Desktop",
+        "models",
+        "boolean",
+        restart_required=True,
+        description=(
+            "Write the context window into ~/.claude/settings.json so Claude "
+            "Desktop shows 1M for the GPT slots and gateway models. Values you "
+            "set yourself are never overwritten; turning this off removes only "
+            "what AnyRoute wrote. It also applies to plain claude sessions."
+        ),
+    ),
+    ConfigFieldSpec(
         "CLAUDE_CONTEXT_WINDOW",
         "Claude Code Context Window",
         "models",

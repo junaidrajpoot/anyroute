@@ -73,3 +73,27 @@ def test_invalid_settings_file_is_left_alone(tmp_path: Path) -> None:
     path.write_text("{not json")
     assert not claude_user_settings.apply(1_000_000, tmp_path / "s.json", path)
     assert path.read_text() == "{not json"
+
+
+def test_startup_sync_writes_and_removes_the_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from anyroute.runtime.integration_service import sync_claude_context
+
+    claude_dir = tmp_path / "claude"
+    claude_dir.mkdir()
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(claude_dir))
+    state = tmp_path / "claude-context-window.json"
+
+    def settings(enabled: bool) -> Settings:
+        return Settings.model_validate(
+            {"CLAUDE_SETTINGS_CONTEXT": enabled, "CLAUDE_CONTEXT_WINDOW": 1_000_000}
+        )
+
+    sync_claude_context(settings(True), state)
+    document = decode_object((claude_dir / "settings.json").read_text())
+    assert document["autoCompactWindow"] == 900_000
+    assert document["env"] == {"CLAUDE_CODE_MAX_CONTEXT_TOKENS": "1000000"}
+
+    sync_claude_context(settings(False), state)
+    assert decode_object((claude_dir / "settings.json").read_text()) == {}

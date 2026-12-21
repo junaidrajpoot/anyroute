@@ -83,7 +83,14 @@ class IntegrationService:
     def snapshot(self) -> JsonObject:
         return {name: update.snapshot() for name, update in self._updates().items()}
 
+    def _context_state_path(self) -> Path:
+        return claude_desktop_disconnect_path().with_name("claude-context-window.json")
+
+    def sync_claude_context(self) -> None:
+        sync_claude_context(self.settings, self._context_state_path())
+
     async def start(self) -> None:
+        await run_sync_owned(self.sync_claude_context)
         await self.refresh_claude_vscode()
         await self.refresh_claude_desktop()
         await self.refresh_jetbrains_acp()
@@ -333,7 +340,7 @@ class IntegrationService:
                     None if action == "status" else action == "connect",
                     disconnect_path=claude_desktop_disconnect_path(),
                 )
-            if action == "disconnect":
+            if action == "disconnect" and not self.settings.claude_settings_context:
                 claude_user_settings.remove(window_state)
             elif action == "connect" or (
                 action == "refresh"
@@ -426,3 +433,21 @@ class IntegrationService:
             raise ApplicationUnavailableError(
                 f"Could not access {files}. Check file permissions and try again."
             ) from None
+
+
+def sync_claude_context(settings: Settings, state: Path) -> None:
+    """Keep (or remove) the context window in Claude's user settings.
+
+    Claude Desktop's Code tab reads ~/.claude/settings.json but not AnyRoute's
+    environment, so this is how it learns the window for gateway models.
+    """
+    try:
+        if settings.claude_settings_context:
+            claude_user_settings.apply(settings.claude_context_window, state)
+        else:
+            claude_user_settings.remove(state)
+    except (OSError, ValueError) as exc:
+        logger.warning(
+            "Could not update Claude settings for the context window: {}",
+            type(exc).__name__,
+        )

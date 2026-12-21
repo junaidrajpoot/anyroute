@@ -72,6 +72,7 @@ ROUTING_FIELDS = (
     "model_fallback_cooldown_seconds",
     "model_stall_timeout_seconds",
     "claude_context_window",
+    "claude_settings_context",
 )
 REASONING_FIELDS = (
     "reasoning_policy",

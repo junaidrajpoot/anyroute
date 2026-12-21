@@ -337,6 +337,11 @@ class Settings(BaseModel):
     )
 
     # Context window Claude Code plans for (auto-compact threshold).
+    # Keep the window in ~/.claude/settings.json so Claude Desktop's Code tab,
+    # which AnyRoute does not launch, uses it too.
+    claude_settings_context: bool = Field(
+        default=True, validation_alias="CLAUDE_SETTINGS_CONTEXT"
+    )
     claude_context_window: int = Field(
         default=1_000_000,
         ge=100_000,
