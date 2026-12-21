@@ -334,3 +334,19 @@ def test_stall_timeout_grows_with_prompt_size() -> None:
     assert first_timeout(20, 0) == 20
     assert first_timeout(20, 900_000) == pytest.approx(155)
     assert first_timeout(0, 900_000) == 0
+
+
+def test_repeated_failures_keep_a_model_out_longer_until_it_succeeds() -> None:
+    clock = Clock()
+    health = CandidateHealth(clock=clock)
+    failure = ExecutionFailure(FailureKind.TIMEOUT, 504, "stalled", True)
+    for expected in (60, 120, 240, 480, 600, 600):
+        health.record_failure(PRIMARY, failure, 60)
+        clock.now += expected - 1
+        assert health.cooling(PRIMARY), expected
+        clock.now += 1
+        assert not health.cooling(PRIMARY), expected
+    health.record_success(PRIMARY)
+    health.record_failure(PRIMARY, failure, 60)
+    clock.now += 60
+    assert not health.cooling(PRIMARY)

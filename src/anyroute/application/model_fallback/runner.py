@@ -6,6 +6,7 @@ from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import aclosing
 
 from anyroute.core.failures import ExecutionFailure, FailureKind
+from anyroute.core.fallback_scope import with_next_model
 from anyroute.core.json_types import load_json_value
 from anyroute.core.request_outcomes import record_request_route
 from anyroute.core.stream_delivery import StreamDeliveryState
@@ -170,9 +171,13 @@ async def _stream_round(
         # client when no candidate remains.
         rejection: ApplicationError | None = None
         try:
+            has_next = position + 1 < len(ordered)
             try:
                 provider_stream = await _before(
-                    deadline, open_candidate(index, candidate, continuation)
+                    deadline,
+                    with_next_model(
+                        has_next, open_candidate(index, candidate, continuation)
+                    ),
                 )
             except _Stalled:
                 candidate_failure = _stalled_failure(stall_timeout)
@@ -188,7 +193,12 @@ async def _stream_round(
                 try:
                     chunk = await _before(
                         None if candidate_committed else deadline,
-                        anext(provider_stream),
+                        # Once output reached the client, the provider may
+                        # retry normally: a handover would cost more.
+                        with_next_model(
+                            has_next and not candidate_committed,
+                            anext(provider_stream),
+                        ),
                     )
                 except _Stalled:
                     candidate_failure = _stalled_failure(stall_timeout)

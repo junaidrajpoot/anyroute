@@ -17,6 +17,7 @@ from loguru import logger
 
 from anyroute.config.constants import PROVIDER_MAX_ATTEMPTS_DEFAULT
 from anyroute.core.diagnostics import reported_http_status
+from anyroute.core.fallback_scope import next_model_waiting
 from anyroute.core.stream_delivery import (
     StreamDeliveryState,
     current_stream_delivery,
@@ -440,7 +441,9 @@ class ProviderAttempt:
             error=error,
             status=status,
         )
-        retry_allowed = self._execution.can_attempt
+        # With another model waiting in the fallback chain, hand over now
+        # instead of retrying this busy provider with backoff.
+        retry_allowed = self._execution.can_attempt and not next_model_waiting()
         if not retry_allowed:
             self._execution.fail(error)
             error = self._execution._terminal_failure() or error
@@ -656,6 +659,14 @@ class ProviderAdmissionController:
                 return _GatePermit(generation=None, probe=False)
             if episode.terminal_until is not None:
                 failure = episode.failure()
+                execution.fail(failure)
+                raise failure
+            if next_model_waiting() and (
+                episode.probe_active or episode.ready_at > time.monotonic()
+            ):
+                # This provider is backing off after a rate limit or overload,
+                # and another model is waiting in the chain: let it answer.
+                failure = ProviderRecoveryExhausted(episode.last_error)
                 execution.fail(failure)
                 raise failure
 

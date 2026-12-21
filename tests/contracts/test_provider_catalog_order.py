@@ -52,6 +52,7 @@ _EXPECTED_PROVIDER_ORDER: tuple[str, ...] = (
     "zai",
     "zai_api",
     "tokenrouter",
+    "clod",
     "nararoute",
     "poolside",
     "llm7",

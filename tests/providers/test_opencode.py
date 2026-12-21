@@ -1220,9 +1220,11 @@ async def test_candidate_fallback_resolves_each_opencode_transport(
         await provider.cleanup()
 
     assert len(catalog_requests) == 1
+    # Before any output, a failing model with a successor hands over at once;
+    # once output reached the client it retries in place first.
+    retries = 2 if midstream else 1
     assert [request.url.path for request in generation_requests] == [
-        failed_path,
-        failed_path,
+        *[failed_path] * retries,
         fallback_path,
     ]
     payloads = [decode_object(request.content) for request in generation_requests]
@@ -1230,8 +1232,7 @@ async def test_candidate_fallback_resolves_each_opencode_transport(
         history = payloads[-1].get("messages", payloads[-1].get("input"))
         assert "Before. " in str(array_payload(history)[-2])
     assert [payload["model"] for payload in payloads] == [
-        upstream_id(primary_model),
-        upstream_id(primary_model),
+        *[upstream_id(primary_model)] * retries,
         upstream_id(fallback_model),
     ]
     events = parse_sse_text(body)

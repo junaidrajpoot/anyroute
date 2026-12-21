@@ -133,7 +133,7 @@ saves it in one click. Run it again whenever free tiers change.
 OpenRouter lists hundreds of models, and most are paid. In each provider's
 **Configure** dialog, **Models to show** picks **Free models only**, **Paid
 models only** or **All models** for the Model Config dropdowns and for Claude
-Code's `/model` list. OpenRouter starts on *Free models only*; Kilo, ZenMux,
+Code's `/model` list. OpenRouter and CLOD start on *Free models only*; Kilo, ZenMux,
 TokenRouter, NaraRoute, OrcaRouter and xKiro start on *All models*. Models you
 have already mapped always stay available. A model counts as free when the
 provider reports a zero price or names it `:free` / `-free`.
@@ -314,6 +314,7 @@ For another API endpoint, open **Providers → Custom providers → Add provider
 | [Z.ai Coding Plan](https://z.ai/manage-apikey/apikey-list) | `ZAI_API_KEY` | `zai/glm-5.2` |
 | [Z.ai API (pay as you go)](https://z.ai/manage-apikey/apikey-list) | `ZAI_API_KEY` | `zai_api/glm-4.7-flash` |
 | [TokenRouter](https://www.tokenrouter.com/) | `TOKENROUTER_API_KEY` | `tokenrouter/moonshotai/kimi-k3-free` |
+| [CLOD](https://clod.io/) | `CLOD_API_KEY` | `clod/clod/qwen3p5-9b` |
 | [NaraRoute](https://router.bynara.id/) | `NARAROUTE_API_KEY` | `nararoute/kimi-k3-free` |
 | [Poolside AI](https://platform.poolside.ai/) | `POOLSIDE_API_KEY` | `poolside/poolside/laguna-s-2.1` |
 | [LLM7.io](https://dash.llm7.io/) | `LLM7_API_KEY` | `llm7/default` |

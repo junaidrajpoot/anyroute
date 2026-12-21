@@ -30,6 +30,10 @@ TRANSIENT_KINDS = frozenset(
 # Failures that need someone to change a key or plan: keep them out longer.
 _ACCOUNT_KINDS = frozenset({FailureKind.AUTHENTICATION, FailureKind.PERMISSION})
 _ACCOUNT_MULTIPLIER = 10
+# A model that keeps failing stays out longer each time (1x, 2x, 4x...), up to
+# this multiple: one that is down all session stops costing every request a
+# stall, and a success brings it straight back.
+_REPEAT_MULTIPLIER_CAP = 10
 
 
 def is_transient(failure: ExecutionFailure) -> bool:
@@ -52,6 +56,7 @@ class CandidateHealth:
 
     clock: Callable[[], float] = time.monotonic
     _until: dict[tuple[str, int], float] = field(default_factory=dict)
+    _strikes: dict[tuple[str, int], int] = field(default_factory=dict)
     _lock: Lock = field(default_factory=Lock)
 
     @staticmethod
@@ -75,12 +80,18 @@ class CandidateHealth:
             # The request itself was the problem (too long, unsupported input):
             # the model is healthy for other requests.
             return
+        key = self._key(candidate)
         with self._lock:
-            self._until[self._key(candidate)] = self.clock() + seconds
+            strikes = self._strikes.get(key, 0)
+            self._strikes[key] = strikes + 1
+            if failure.kind not in _ACCOUNT_KINDS:
+                seconds *= min(1 << strikes, _REPEAT_MULTIPLIER_CAP)
+            self._until[key] = self.clock() + seconds
 
     def record_success(self, candidate: ProviderModelCandidate) -> None:
         with self._lock:
             self._until.pop(self._key(candidate), None)
+            self._strikes.pop(self._key(candidate), None)
 
     def cooling(self, candidate: ProviderModelCandidate) -> bool:
         key = self._key(candidate)
@@ -106,6 +117,7 @@ class CandidateHealth:
     def clear(self) -> None:
         with self._lock:
             self._until.clear()
+            self._strikes.clear()
 
 
 CANDIDATE_HEALTH = CandidateHealth()

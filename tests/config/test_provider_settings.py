@@ -214,6 +214,7 @@ def test_admin_option_fields_sit_between_credentials_and_base_urls() -> None:
         "KILO_MODEL_FILTER",
         "CLOUDFLARE_ACCOUNT_ID",
         "TOKENROUTER_MODEL_FILTER",
+        "CLOD_MODEL_FILTER",
         "NARAROUTE_MODEL_FILTER",
         "ORCAROUTER_MODEL_FILTER",
         "XKIRO_MODEL_FILTER",

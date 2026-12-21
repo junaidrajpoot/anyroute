@@ -916,3 +916,39 @@ def test_pending_removal_handles_missing_profile_and_later_ar_selection(
     assert result["disconnect_pending"] is False
     assert read(meta(tmp_path))["appliedId"] == desktop.DEFAULT_ID
     assert read(mode(tmp_path))["deploymentMode"] == "1p"
+
+
+def test_desktop_gets_each_models_context_window(tmp_path: Path) -> None:
+    """Desktop sets a Code session's window from contextWindowByModel only."""
+    root = tmp_path / "desktop"
+    record = claude_desktop_disconnect_path()
+    slot = "claude-ar/736c6f742f6770742d362e332d6173747261"
+    context = desktop.DesktopContext(("claude-opus-5-5", slot), 1_000_000)
+    assert desktop.configure(
+        root, URL, TOKEN, True, disconnect_path=record, context=context
+    )["connected"]
+    saved = read(profile(root))
+    assert saved["contextWindowByModel"] == {
+        "claude-opus-5-5": 1_000_000,
+        slot: 1_000_000,
+    }
+    assert saved["autoCompactWindow"] == 900_000
+
+    # New models later: a refresh adds them, and the connection stays current.
+    wider = desktop.DesktopContext((*context.model_ids, "claude-ar/abcd"), 1_000_000)
+    assert desktop.configure(root, URL, TOKEN, disconnect_path=record)["connected"]
+    assert desktop.refresh_connected(
+        root, URL, TOKEN, disconnect_path=record, context=wider
+    )
+    assert "claude-ar/abcd" in object_payload(
+        read(profile(root))["contextWindowByModel"]
+    )
+    assert desktop.configure(root, URL, TOKEN, disconnect_path=record)["connected"]
+
+
+def test_no_model_ids_writes_no_window_table(tmp_path: Path) -> None:
+    root = tmp_path / "desktop"
+    record = claude_desktop_disconnect_path()
+    context = desktop.DesktopContext((), 1_000_000)
+    desktop.configure(root, URL, TOKEN, True, disconnect_path=record, context=context)
+    assert "contextWindowByModel" not in read(profile(root))

@@ -21,6 +21,30 @@ AR_ID = str(uuid5(NAMESPACE_URL, _IDENTITY))
 DEFAULT_ID = str(uuid5(NAMESPACE_URL, _IDENTITY + "/default"))
 _VIEW_HEADER = "X-AR-Model-View"
 _KEY = "inferenceGatewayApiKey"
+# Desktop turns this table into each Code session's context window
+# (CLAUDE_CODE_MAX_CONTEXT_TOKENS); it ignores ~/.claude/settings.json for that.
+_WINDOWS = "contextWindowByModel"
+_COMPACT = "autoCompactWindow"
+# Kept current on every refresh, but a stale table still counts as connected.
+_CONTEXT_KEYS = (_WINDOWS, _COMPACT)
+
+
+@dataclass(frozen=True, slots=True)
+class DesktopContext:
+    """The window Desktop should give each model id AnyRoute lists for it."""
+
+    model_ids: tuple[str, ...]
+    window: int
+
+    def values(self) -> JsonObject:
+        if not self.model_ids or self.window <= 0:
+            return {}
+        return {
+            _WINDOWS: dict.fromkeys(self.model_ids, self.window),
+            _COMPACT: self.window * 9 // 10,
+        }
+
+
 # Desktop may encrypt the key in place, so AnyRoute can no longer compare it.
 _SEALED_PREFIX = "__sealed__:"
 
@@ -240,7 +264,7 @@ def _load(root: Path) -> _Library:
     return library
 
 
-def _values(url: str, token: str) -> JsonObject:
+def _values(url: str, token: str, context: DesktopContext | None = None) -> JsonObject:
     parsed = urlsplit(url)
     if (
         not token
@@ -263,6 +287,7 @@ def _values(url: str, token: str) -> JsonObject:
         "inferenceGatewayApiKey": token,
         "inferenceGatewayAuthScheme": "bearer",
         "modelDiscoveryEnabled": True,
+        **(context.values() if context is not None else {}),
     }
 
 
@@ -307,7 +332,7 @@ def _current(library: _Library, values: JsonObject, token_path: Path) -> bool:
         and all(
             profile.get(key) == value
             for key, value in values.items()
-            if key not in ("inferenceGatewayBaseUrl", _KEY)
+            if key not in ("inferenceGatewayBaseUrl", _KEY, *_CONTEXT_KEYS)
         )
         and (
             profile.get(_KEY) == values[_KEY]
@@ -406,7 +431,12 @@ def _disconnect(library: _Library, path: Path, intent: bool | None) -> None:
 
 
 def refresh_connected(
-    root: Path, proxy_root_url: str, auth_token: str, *, disconnect_path: Path
+    root: Path,
+    proxy_root_url: str,
+    auth_token: str,
+    *,
+    disconnect_path: Path,
+    context: DesktopContext | None = None,
 ) -> bool:
     library = _load(root)
     if _disconnect_intent(disconnect_path, root) is not None:
@@ -414,7 +444,9 @@ def refresh_connected(
     if not library.active or library.profile is None:
         return False
     return _update_profile(
-        library, _values(proxy_root_url, auth_token), _token_path(disconnect_path)
+        library,
+        _values(proxy_root_url, auth_token, context),
+        _token_path(disconnect_path),
     )
 
 
@@ -425,6 +457,7 @@ def configure(
     connected: bool | None = None,
     *,
     disconnect_path: Path,
+    context: DesktopContext | None = None,
 ) -> JsonObject:
     library = _load(root)
     disconnect_path = disconnect_path.resolve()
@@ -434,7 +467,7 @@ def configure(
         if intent is not None:
             raise PendingDisconnectError
         _check_pending_migration(library.root)
-        values = _values(proxy_root_url, auth_token)
+        values = _values(proxy_root_url, auth_token, context)
         if not library.entries:
             library.validate_default()
             library.entries = [library.ensure_default()]

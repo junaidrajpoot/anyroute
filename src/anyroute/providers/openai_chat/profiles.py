@@ -840,6 +840,13 @@ OPENAI_CHAT_PROFILES: dict[str, OpenAIChatProfile] = {
         ),
         NO_REASONING,
     ),
+    "clod": OpenAIChatProfile(
+        _policy(
+            "CLOD",
+            ReasoningReplayMode.REASONING_CONTENT,
+        ),
+        NO_REASONING,
+    ),
     "llamacpp": OpenAIChatProfile(
         _policy(
             "LLAMACPP",

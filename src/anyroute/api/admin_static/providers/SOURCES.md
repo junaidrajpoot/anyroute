@@ -53,6 +53,7 @@ The LLaMA.cpp icon comes from the upstream llama.cpp repository; its MIT license
 | `siliconcloud-color.svg` | https://unpkg.com/@lobehub/icons-static-svg@1.95.0/icons/siliconcloud-color.svg |
 | `together-color.svg` | https://unpkg.com/@lobehub/icons-static-svg@1.95.0/icons/together-color.svg |
 | `tokenrouter.png` | https://www.tokenrouter.com/logo-without-title.png |
+| `clod.svg` | Plain monogram drawn for AnyRoute (not the CLOD brand mark) |
 | `vercel.svg` | https://unpkg.com/@lobehub/icons-static-svg@1.95.0/icons/vercel.svg |
 | `vertexai-color.svg` | https://unpkg.com/@lobehub/icons-static-svg@1.95.0/icons/vertexai-color.svg |
 | `wafer.png` | https://www.wafer.ai/favicon-36.png |

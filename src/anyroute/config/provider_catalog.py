@@ -77,6 +77,8 @@ CHUTES_DEFAULT_BASE = "https://llm.chutes.ai/v1"
 FEATHERLESS_DEFAULT_BASE = "https://api.featherless.ai/v1"
 # TokenRouter OpenAI-compatible Chat Completions gateway.
 TOKENROUTER_DEFAULT_BASE = "https://api.tokenrouter.com/v1"
+# CLōD OpenAI-compatible Chat Completions gateway with free models.
+CLOD_DEFAULT_BASE = "https://api.clod.io/v1"
 # NaraRoute OpenAI-compatible Chat Completions gateway.
 NARAROUTE_DEFAULT_BASE = "https://router.bynara.id/v1"
 # Poolside AI OpenAI-compatible Chat Completions API.
@@ -708,6 +710,17 @@ PROVIDER_CATALOG: dict[str, ProviderDescriptor] = {
         default_base_url=TOKENROUTER_DEFAULT_BASE,
         proxy_env="TOKENROUTER_PROXY",
         options=(model_filter_option("TOKENROUTER", "all"),),
+    ),
+    "clod": ProviderDescriptor(
+        provider_id="clod",
+        display_name="CLOD",
+        website_url="https://clod.io/",
+        logo_filename="clod.svg",
+        credential_env="CLOD_API_KEY",
+        credential_url="https://clod.io/",
+        default_base_url=CLOD_DEFAULT_BASE,
+        proxy_env="CLOD_PROXY",
+        options=(model_filter_option("CLOD", "free"),),
     ),
     "nararoute": ProviderDescriptor(
         provider_id="nararoute",

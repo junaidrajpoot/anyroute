@@ -221,11 +221,9 @@ def test_fallback_sequence_uses_each_rows_selected_key(
         if not index or token != tokens[index - 1]
     ] == KEYS
     if failure_status == 429:
-        assert tokens == (
-            [KEYS[0]] * PROVIDER_MAX_ATTEMPTS_DEFAULT
-            + [KEYS[1]] * PROVIDER_MAX_ATTEMPTS_DEFAULT
-            + [KEYS[2]]
-        )
+        # A rate-limited row with another row behind it hands over at once
+        # instead of retrying with backoff.
+        assert tokens == KEYS
     assert all(body["model"] == "same-model" for _, body in calls)
     assert all(key not in result.text for key in KEYS)
 

@@ -275,6 +275,13 @@ _PROVIDER_FIELD_OVERRIDES: dict[str, ProviderFieldOverride] = {
             "TokenRouter OpenAI-compatible gateway API key for api.tokenrouter.com/v1."
         ),
     },
+    "CLOD_API_KEY": {
+        "label": "CLOD API Keys",
+        "description": (
+            "CLOD OpenAI-compatible gateway API key for api.clod.io/v1. Free models "
+            "are marked Free on clod.io; the model filter shows only those by default."
+        ),
+    },
     "NARAROUTE_API_KEY": {
         "label": "NaraRoute API Keys",
         "description": (
