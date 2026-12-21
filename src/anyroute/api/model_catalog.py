@@ -12,10 +12,11 @@ from anyroute.application.model_catalog import (
 )
 from anyroute.application.ports import ModelCatalogPort
 from anyroute.application.routing import supports_native_messages
-from anyroute.config.model_slots import GPT_SLOTS, normalize_requested_model
+from anyroute.config.model_slots import GPT_SLOTS
 from anyroute.config.settings import Settings
 from anyroute.core.gateway_model_ids import (
     desktop_model_id,
+    desktop_slot_model_id,
     gateway_model_id,
     no_thinking_gateway_model_id,
 )
@@ -131,18 +132,14 @@ def build_models_list_response(
 def gpt_slot_models(settings: Settings, *, desktop: bool) -> list[ModelResponse]:
     """Advertise each GPT slot that is mapped to a model.
 
-    Desktop gets ``claude-``-prefixed, dash-only ids like its other gateway ids;
-    routing matches both spellings to the same slot.
+    Claude Desktop drops ``claude-...`` ids it does not know, so it gets the
+    same encoded id form as its other gateway models; routing decodes it.
     """
     models: list[ModelResponse] = []
     for slot in GPT_SLOTS:
         if getattr(settings, slot.model_field) is None or slot.client_id is None:
             continue
-        model_id = (
-            f"claude-{normalize_requested_model(slot.client_id)}"
-            if desktop
-            else slot.client_id
-        )
+        model_id = desktop_slot_model_id(slot.client_id) if desktop else slot.client_id
         models.append(
             ModelResponse(
                 id=model_id,

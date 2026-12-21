@@ -8,6 +8,7 @@ from anyroute.application.routing import ModelRouter
 from anyroute.config.model_slots import match_model_slot
 from anyroute.config.reasoning import ReasoningPreference
 from anyroute.config.settings import Settings
+from anyroute.core.gateway_model_ids import desktop_slot_model_id
 
 
 def _settings(**values: str) -> Settings:
@@ -120,7 +121,10 @@ def test_only_mapped_gpt_slots_are_listed_for_claude_code() -> None:
     cli = gpt_slot_models(settings, desktop=False)
     desktop = gpt_slot_models(settings, desktop=True)
     assert [(m.id, m.display_name) for m in cli] == [("gpt-6.3-astra", "GPT 6.3 Astra")]
-    assert [m.id for m in desktop] == ["claude-gpt-6-3-astra"]
+    # Desktop hides unknown claude-... ids, so slots use its encoded id form.
+    assert [m.id for m in desktop] == [desktop_slot_model_id("gpt-6.3-astra")]
+    assert desktop[0].id.startswith("claude-ar/")
+    assert [m.display_name for m in desktop] == ["GPT 6.3 Astra"]
     # Desktop's id routes to the same slot.
     route = ModelRouter(settings).resolve(desktop[0].id)
     assert route.primary.provider_model_ref == "open_router/free/astra"
@@ -209,4 +213,23 @@ def test_messages_request_routes_images_to_vision() -> None:
     ).resolve_messages_request(request)
     assert routed.resolved.primary.provider_model_ref == (
         "open_router/google/gemma-4-31b-it:free"
+    )
+
+
+def test_desktop_slot_ids_route_and_answer_under_the_same_id() -> None:
+    router = ModelRouter(
+        _settings(MODEL_GPT_6_2_ASTRA="gemini/models/gemini-flash-latest")
+    )
+    desktop_id = desktop_slot_model_id("gpt-6.2-astra")
+    route = router.resolve(desktop_id)
+    assert route.primary.provider_model_ref == "gemini/models/gemini-flash-latest"
+    assert route.original_model == desktop_id
+
+
+def test_older_desktop_slot_ids_still_route() -> None:
+    router = ModelRouter(
+        _settings(MODEL_GPT_6_LUNA="gemini/models/gemini-flash-latest")
+    )
+    assert router.resolve("claude-gpt-6-luna").primary.provider_model_ref == (
+        "gemini/models/gemini-flash-latest"
     )

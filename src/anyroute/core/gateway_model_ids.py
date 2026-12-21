@@ -12,9 +12,34 @@ DESKTOP_MODEL_PREFIX = "claude-ar"
 DESKTOP_NO_THINKING_PREFIX = "claude-3-ar"
 
 
+# Claude Desktop hides plain ``claude-...`` ids it does not recognise, so named
+# slots (GPT 6.3 Astra, ...) travel as encoded ``slot/<alias>`` desktop ids.
+SLOT_PROVIDER_ID = "slot"
+
+
 def desktop_model_id(provider_model_ref: str, *, no_thinking: bool = False) -> str:
     prefix = DESKTOP_NO_THINKING_PREFIX if no_thinking else DESKTOP_MODEL_PREFIX
     return f"{prefix}/{provider_model_ref.encode('utf-8').hex()}"
+
+
+def desktop_slot_model_id(alias: str) -> str:
+    """A Desktop-visible id for a named slot such as ``gpt-6.3-astra``."""
+    return desktop_model_id(f"{SLOT_PROVIDER_ID}/{alias}")
+
+
+def decode_slot_alias(model_name: str) -> str | None:
+    """Return the slot alias a Desktop slot id carries, else None."""
+    prefix, separator, remainder = model_name.partition("/")
+    if prefix != DESKTOP_MODEL_PREFIX or not separator:
+        return None
+    try:
+        decoded = bytes.fromhex(remainder).decode("utf-8")
+    except ValueError:
+        return None
+    provider_id, separator, alias = decoded.partition("/")
+    if provider_id != SLOT_PROVIDER_ID or not separator or not alias:
+        return None
+    return alias
 
 
 @dataclass(frozen=True, slots=True)

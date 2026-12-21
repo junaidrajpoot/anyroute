@@ -29,6 +29,7 @@ from anyroute.core.gateway_model_ids import (
     DESKTOP_MODEL_PREFIX,
     DESKTOP_NO_THINKING_PREFIX,
     decode_gateway_model_id,
+    decode_slot_alias,
 )
 from anyroute.core.gemini import GeminiRequest
 from anyroute.core.openai_responses import OpenAIResponsesRequest
@@ -131,7 +132,13 @@ class ModelRouter:
         self, claude_model_name: str, *, has_image: bool = False
     ) -> ResolvedModelRoute:
         """Resolve a requested model; ``has_image`` sends images to MODEL_VISION."""
-        route = self._resolve_by_name(claude_model_name)
+        alias = decode_slot_alias(claude_model_name)
+        route = (
+            # Answer under the id Claude Desktop sent, routed as its slot.
+            replace(self._resolve_by_name(alias), original_model=claude_model_name)
+            if alias is not None
+            else self._resolve_by_name(claude_model_name)
+        )
         if has_image and self._settings.model_vision is not None:
             return self._vision_route(route)
         return route
