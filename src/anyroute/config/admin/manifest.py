@@ -180,6 +180,18 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         ),
     ),
     ConfigFieldSpec(
+        "MODEL_THINKING_TIMEOUT_SECONDS",
+        "Thinking Time Limit (seconds)",
+        "models",
+        "number",
+        description=(
+            "If a model is still only thinking this long after it started (no "
+            "answer or tool call yet), the next model in the chain continues the "
+            "reply from where it got to, and the slow one cools down. The last "
+            "model in a chain is never cut off. 0 disables."
+        ),
+    ),
+    ConfigFieldSpec(
         "MODEL_FALLBACK_COOLDOWN_SECONDS",
         "Failed Model Cooldown (seconds)",
         "models",

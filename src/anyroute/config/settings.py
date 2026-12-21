@@ -335,6 +335,15 @@ class Settings(BaseModel):
         le=600,
         validation_alias="MODEL_STALL_TIMEOUT_SECONDS",
     )
+    # Hand the reply to the next model when one is still only thinking this
+    # long after it started (no answer text or tool call yet). It continues
+    # from what was shown. The last model in a chain is never cut off. 0 = off.
+    model_thinking_timeout_seconds: float = Field(
+        default=90.0,
+        ge=0,
+        le=3600,
+        validation_alias="MODEL_THINKING_TIMEOUT_SECONDS",
+    )
 
     # Context window Claude Code plans for (auto-compact threshold).
     # Keep the window in ~/.claude/settings.json so Claude Desktop's Code tab,

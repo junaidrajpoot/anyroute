@@ -426,6 +426,7 @@ def recommend(
         values.update(
             {
                 "MODEL_STALL_TIMEOUT_SECONDS": 20,
+                "MODEL_THINKING_TIMEOUT_SECONDS": 90,
                 "MODEL_FALLBACK_COOLDOWN_SECONDS": 60,
                 "MODEL_FALLBACK_RETRY_ROUNDS": 3,
             }

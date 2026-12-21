@@ -63,7 +63,11 @@ async def _probe_one(
     routed = replace(
         routed,
         resolved=replace(
-            routed.resolved, fallbacks=(), retry_rounds=0, stall_timeout_seconds=0
+            routed.resolved,
+            fallbacks=(),
+            retry_rounds=0,
+            stall_timeout_seconds=0,
+            thinking_timeout_seconds=0,
         ),
     )
     started = asyncio.get_running_loop().time()

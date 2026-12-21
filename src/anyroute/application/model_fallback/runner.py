@@ -6,10 +6,17 @@ from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import aclosing
 
 from anyroute.core.failures import ExecutionFailure, FailureKind
+from anyroute.core.json_types import load_json_value
 from anyroute.core.request_outcomes import record_request_route
 from anyroute.core.stream_delivery import StreamDeliveryState
 from anyroute.core.stream_output import StreamOutput
-from anyroute.core.stream_recovery import ContinuationSeed
+from anyroute.core.stream_recovery import (
+    ContinuationSeed,
+    RecoveryAction,
+    SourceRecoverySnapshot,
+    StreamFailureContext,
+    assess_recovery,
+)
 from anyroute.core.trace import close_stream_input
 
 from ..errors import ApplicationError
@@ -38,6 +45,7 @@ async def stream_model_candidates(
     retry_rounds: int = 0,
     cooldown_seconds: float = 0.0,
     stall_timeout: float = 0.0,
+    thinking_timeout: float = 0.0,
     health: CandidateHealth = CANDIDATE_HEALTH,
     sleep: Callable[[float], Awaitable[object]] = asyncio.sleep,
 ) -> AsyncGenerator[StreamOutput]:
@@ -53,6 +61,10 @@ async def stream_model_candidates(
 
     A candidate that sends no output within ``stall_timeout`` seconds is
     abandoned for the next one; the last candidate of a round is never cut off.
+
+    A candidate still only thinking ``thinking_timeout`` seconds after it
+    started is cut off too, when the next one can safely continue the reply
+    from what was already shown; otherwise it is left to finish.
     """
     delivery = get_delivery()
     if delivery is None:
@@ -72,6 +84,7 @@ async def stream_model_candidates(
                     generation_id=generation_id,
                     cooldown_seconds=cooldown_seconds,
                     stall_timeout=stall_timeout,
+                    thinking_timeout=thinking_timeout,
                     health=health,
                     first_round=round_number == 0,
                 )
@@ -118,6 +131,7 @@ async def _stream_round(
     generation_id: int | None,
     cooldown_seconds: float,
     stall_timeout: float,
+    thinking_timeout: float,
     health: CandidateHealth,
     first_round: bool,
 ) -> AsyncGenerator[StreamOutput]:
@@ -140,6 +154,15 @@ async def _stream_round(
         record_request_route(target.provider_id, target.provider_model)
         provider_stream: AsyncIterator[StreamOutput] | None = None
         candidate_committed = False
+        # Until a candidate starts its answer (text or a tool call), it may be
+        # replaced once it has thought for ``thinking_timeout`` seconds.
+        thinking_deadline = (
+            loop.time() + thinking_timeout
+            if thinking_timeout > 0
+            and wire_api == "messages"
+            and position + 1 < len(ordered)
+            else None
+        )
         candidate_failure: ExecutionFailure | None = None
         # A candidate may reject a request it cannot represent (for example a
         # history another provider wrote). That is local to this candidate, so
@@ -184,6 +207,15 @@ async def _stream_round(
                 if not any(chunk.frames) and not chunk.completed_calls:
                     await asyncio.sleep(0)
                     continue
+                if thinking_deadline is not None:
+                    if _starts_answer(chunk):
+                        thinking_deadline = None
+                    elif loop.time() >= thinking_deadline:
+                        if _can_take_over(delivery):
+                            candidate_failure = _overthinking_failure(thinking_timeout)
+                            break
+                        # Nothing could continue this reply: let it finish.
+                        thinking_deadline = None
                 if not candidate_committed:
                     candidate_committed = True
                     if position > 0 or index > 0:
@@ -252,6 +284,53 @@ async def _stream_round(
                     recovery_action=action.value,
                     recovery_reason=reason,
                 )
+
+
+_ANSWER_BLOCKS = frozenset({"text", "tool_use", "server_tool_use"})
+
+
+def _starts_answer(chunk: StreamOutput) -> bool:
+    """Whether a Messages stream chunk opens a text or tool-call block."""
+    if chunk.completed_calls:
+        return True
+    for frame in chunk.frames:
+        if "content_block_start" not in frame:
+            continue
+        for line in frame.splitlines():
+            if not line.startswith("data:"):
+                continue
+            try:
+                data = load_json_value(line[5:])
+            except ValueError:
+                continue
+            if not isinstance(data, dict):
+                continue
+            block = data.get("content_block")
+            if isinstance(block, dict) and block.get("type") in _ANSWER_BLOCKS:
+                return True
+    return False
+
+
+def _can_take_over(delivery: StreamDeliveryState) -> bool:
+    """Whether the next model could continue (or restart) this reply now."""
+    assessment = assess_recovery(
+        content_released=delivery.content_released,
+        prefix=delivery.prefix,
+        source=SourceRecoverySnapshot(),
+        retryable=True,
+    )
+    return assessment.action in {RecoveryAction.CONTINUE, RecoveryAction.RESTART}
+
+
+def _overthinking_failure(seconds: float) -> ExecutionFailure:
+    """Thinking too long is transient: the next model continues the reply."""
+    return ExecutionFailure(
+        kind=FailureKind.TIMEOUT,
+        status_code=504,
+        message=f"The model was still thinking after {seconds:.0f} seconds.",
+        retryable=True,
+        stream_context=StreamFailureContext(SourceRecoverySnapshot()),
+    )
 
 
 def _rejection_failure(error: ApplicationError) -> ExecutionFailure:

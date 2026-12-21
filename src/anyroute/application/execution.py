@@ -504,6 +504,7 @@ class ProviderExecutor:
                 stall_timeout=stall_timeout(
                     resolved.stall_timeout_seconds, input_tokens
                 ),
+                thinking_timeout=resolved.thinking_timeout_seconds,
             ),
             stage="egress",
             source="api",

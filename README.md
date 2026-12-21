@@ -101,7 +101,12 @@ once it is mapped. Each slot has its own effort setting.
   model sends nothing for `MODEL_STALL_TIMEOUT_SECONDS` (default 20, plus 15 per
   100K prompt tokens so huge prompts get time to load), the next model takes
   over and the stalled one cools down. The last model in a chain is never cut
-  off, and output that has started is never interrupted.
+  off.
+- **No endless "Thinking".** A model still only thinking
+  `MODEL_THINKING_TIMEOUT_SECONDS` after it started (default 90, no answer or
+  tool call yet) hands the reply to the next model, which continues from the
+  thinking already shown instead of starting over. A model that has started its
+  answer is never interrupted.
 - **Whole-chain retries.** If every model fails with a temporary error before
   any output reaches Claude Code, AnyRoute waits 5s, then 15s, then 30s, and
   runs the chain again, up to `MODEL_FALLBACK_RETRY_ROUNDS` times (default 2).

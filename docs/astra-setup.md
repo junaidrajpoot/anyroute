@@ -60,6 +60,7 @@ These are in **Model Config**. The defaults already follow the rules below.
 | Setting | Default | Why |
 | --- | --- | --- |
 | Stalled Model Timeout (`MODEL_STALL_TIMEOUT_SECONDS`) | 20 s, plus 15 s per 100K prompt tokens | Free endpoints on NIM and OpenRouter often hang under load. A model that sends nothing in time hands over to the next one. Lower it to 10 for snappier failover on short prompts. |
+| Thinking Time Limit (`MODEL_THINKING_TIMEOUT_SECONDS`) | 90 s | Small free models can answer a quick test fast and then think for minutes on real work. A model still only thinking after this long hands the reply to the next one, which continues from where it got to. 0 turns it off. |
 | Failed Model Cooldown (`MODEL_FALLBACK_COOLDOWN_SECONDS`) | 60 s | A model that hit a rate limit (429), overload (503/529), timeout or stall is tried last for a while. |
 | Fallback Retry Rounds (`MODEL_FALLBACK_RETRY_ROUNDS`) | 2 | If every model fails with a temporary error, wait 5 s, then 15 s, and run the chain again instead of stopping the job. |
 | Claude Code Context Window (`CLAUDE_CONTEXT_WINDOW`) | 1M | Claude Code shows 1M and compacts at 900K, before the model's own limit. |
