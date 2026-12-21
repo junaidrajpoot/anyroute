@@ -25,6 +25,8 @@ from anyroute.core.stream_delivery import StreamDeliveryState, bind_stream_deliv
 from .dependencies import resolve_provider
 
 PROBE_TIMEOUT_SECONDS = 20.0
+# Answering later than this counts as slow: it moves behind quick models.
+FAST_ANSWER_SECONDS = 8.0
 _BUSY_KINDS = frozenset(
     {
         FailureKind.RATE_LIMIT,
@@ -64,6 +66,7 @@ async def _probe_one(
             routed.resolved, fallbacks=(), retry_rounds=0, stall_timeout_seconds=0
         ),
     )
+    started = asyncio.get_running_loop().time()
     try:
         with bind_stream_delivery(StreamDeliveryState()):
             async with asyncio.timeout(PROBE_TIMEOUT_SECONDS):
@@ -81,7 +84,10 @@ async def _probe_one(
                     if close is not None:
                         await close()
         if answered:
-            return Health.OK, "answered"
+            seconds = asyncio.get_running_loop().time() - started
+            if seconds > FAST_ANSWER_SECONDS:
+                return Health.BUSY, f"slow: answered in {seconds:.0f}s"
+            return Health.OK, f"answered in {seconds:.1f}s"
         return Health.BROKEN, "returned nothing"
     except TimeoutError:
         return Health.BUSY, f"slow: no answer within {PROBE_TIMEOUT_SECONDS:.0f}s"

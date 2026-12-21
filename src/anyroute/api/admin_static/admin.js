@@ -364,7 +364,11 @@ function autoSetChip(result) {
   const chip = document.createElement("span");
   chip.className = `auto-set-chip ${result?.status || "untested"}`;
   const slow = result?.status === "busy" && (result.reason || "").startsWith("slow");
-  chip.textContent = !result ? "not tested" : result.status === "ok" ? "works" : slow ? "slow to start" : result.status === "busy" ? "busy now" : "failed";
+  const seconds = /answered in ([\d.]+)s/.exec(result?.reason || "")?.[1];
+  chip.textContent = !result ? "not tested"
+    : result.status === "ok" ? (seconds ? `works · ${Math.round(Number(seconds))}s` : "works")
+    : slow ? (seconds ? `slow · ${Math.round(Number(seconds))}s` : "slow to start")
+    : result.status === "busy" ? "busy now" : "failed";
   if (result?.reason) chip.title = result.reason;
   return chip;
 }

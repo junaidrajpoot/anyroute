@@ -8,6 +8,7 @@ from anyroute.application.routing import ModelRouter
 from anyroute.config.model_slots import match_model_slot
 from anyroute.config.reasoning import ReasoningPreference
 from anyroute.config.settings import Settings
+from anyroute.core.anthropic import MessagesRequest
 from anyroute.core.gateway_model_ids import desktop_slot_model_id
 
 
@@ -233,3 +234,46 @@ def test_older_desktop_slot_ids_still_route() -> None:
     assert router.resolve("claude-gpt-6-luna").primary.provider_model_ref == (
         "gemini/models/gemini-flash-latest"
     )
+
+
+def _messages_request(model: str, system: object = None) -> MessagesRequest:
+    body: dict[str, object] = {
+        "model": model,
+        "max_tokens": 10,
+        "messages": [{"role": "user", "content": "Which model are you?"}],
+    }
+    if system is not None:
+        body["system"] = system
+    return MessagesRequest.model_validate(body)
+
+
+def test_slot_requests_tell_the_model_its_slot_and_real_model() -> None:
+    router = ModelRouter(
+        _settings(MODEL_GPT_6_3_ASTRA="gemini/models/gemini-flash-latest")
+    )
+    routed = router.resolve_messages_request(
+        _messages_request(desktop_slot_model_id("gpt-6.3-astra"), "Base prompt.")
+    )
+    system = routed.request.system
+    assert isinstance(system, str)
+    assert system.startswith("Base prompt.")
+    assert '"GPT 6.3 Astra"' in system
+    assert "gemini/models/gemini-flash-latest" in system
+
+
+def test_block_system_prompts_keep_their_blocks() -> None:
+    router = ModelRouter(_settings())
+    routed = router.resolve_messages_request(
+        _messages_request("claude-opus-5-5", [{"type": "text", "text": "Block."}])
+    )
+    system = routed.request.system
+    assert isinstance(system, list) and len(system) == 2
+    assert '"Opus"' in system[1].text
+
+
+def test_direct_model_requests_get_no_note() -> None:
+    router = ModelRouter(_settings())
+    routed = router.resolve_messages_request(
+        _messages_request("nvidia_nim/default/model", "Base.")
+    )
+    assert routed.request.system == "Base."
