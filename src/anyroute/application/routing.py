@@ -14,14 +14,18 @@ from anyroute.config.model_refs import (
     parse_provider_type,
     replace_retired_model_ref,
 )
-from anyroute.config.model_slots import VISION_SLOT, ModelSlot, match_model_slot
+from anyroute.config.model_slots import (
+    GPT_SLOTS,
+    VISION_SLOT,
+    ModelSlot,
+    match_model_slot,
+)
 from anyroute.config.provider_catalog import PROVIDER_CATALOG
 from anyroute.config.reasoning import ReasoningPreference
 from anyroute.config.settings import Settings
 from anyroute.core.anthropic import (
     MessagesRequest,
     NativeTokenCountRequest,
-    SystemContent,
     TokenCountRequest,
 )
 from anyroute.core.anthropic.passthrough import NativeMessagesRequest
@@ -43,6 +47,7 @@ from .reasoning import (
     resolve_reasoning_policy,
     resolve_responses_reasoning_policy,
 )
+from .slot_identity import identity_note, set_identity_note
 
 
 @dataclass(frozen=True, slots=True)
@@ -484,30 +489,19 @@ def newest_message_has_image(messages: object) -> bool:
     return _has_image(_field(messages[-1], "content"))
 
 
-def slot_identity_note(requested_model: str, served_by: str) -> str | None:
-    """A truthful line telling the model which AnyRoute slot it answers for."""
-    slot = match_model_slot(decode_slot_alias(requested_model) or requested_model)
-    if slot is None or not slot.by_name:
-        return None
-    return (
-        f'AnyRoute note: the user picked "{slot.label}" in AnyRoute. That is an '
-        f"AnyRoute model slot, currently served by {served_by}; if that model is "
-        "unavailable, another configured model answers instead. If asked which "
-        f'model you are, say you are answering as AnyRoute\'s "{slot.label}" '
-        f"slot, served by {served_by}."
-    )
-
-
 def _add_slot_identity(request: MessagesRequest, resolved: ResolvedModelRoute) -> None:
-    note = slot_identity_note(
-        resolved.original_model, resolved.primary.provider_model_ref
+    """Tell the model which slot it answers for and what really serves it."""
+    slot = match_model_slot(
+        decode_slot_alias(resolved.original_model) or resolved.original_model
     )
-    if note is None:
+    # Only the GPT slots; Fable, Opus, Sonnet and Haiku stay untouched.
+    if slot is None or slot not in GPT_SLOTS:
         return
-    system = request.system
-    if system is None:
-        request.system = note
-    elif isinstance(system, str):
-        request.system = f"{system}\n\n{note}"
-    else:
-        request.system = [*system, SystemContent(type="text", text=note)]
+    set_identity_note(
+        request,
+        identity_note(
+            slot.label,
+            resolved.primary.provider_model_ref,
+            [candidate.target.provider_model_ref for candidate in resolved.fallbacks],
+        ),
+    )

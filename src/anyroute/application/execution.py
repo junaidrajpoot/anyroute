@@ -46,6 +46,7 @@ from .routing import (
     RoutedNativeMessagesRequest,
     RoutedResponsesRequest,
 )
+from .slot_identity import retarget_identity_note
 
 ResponsesTokenCounter = Callable[[OpenAIResponsesRequest], int]
 
@@ -169,6 +170,13 @@ class ProviderExecutor:
                     preference=candidate.reasoning_preference,
                 )
             )
+            if index:
+                # A fallback answering names itself, not the primary.
+                retarget_identity_note(
+                    request,
+                    routed.resolved.primary.provider_model_ref,
+                    target.provider_model_ref,
+                )
             return provider.stream_messages(
                 request,
                 self._call(

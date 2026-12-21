@@ -257,18 +257,30 @@ def test_slot_requests_tell_the_model_its_slot_and_real_model() -> None:
     system = routed.request.system
     assert isinstance(system, str)
     assert system.startswith("Base prompt.")
-    assert '"GPT 6.3 Astra"' in system
-    assert "gemini/models/gemini-flash-latest" in system
+    assert (
+        "You're using GPT 6.3 Astra in Claude Code, served right now by "
+        "Gemini Flash Latest on Gemini." in system
+    )
 
 
 def test_block_system_prompts_keep_their_blocks() -> None:
-    router = ModelRouter(_settings())
+    router = ModelRouter(
+        _settings(MODEL_GPT_6_LUNA="gemini/models/gemini-flash-latest")
+    )
     routed = router.resolve_messages_request(
-        _messages_request("claude-opus-5-5", [{"type": "text", "text": "Block."}])
+        _messages_request("gpt-6-luna", [{"type": "text", "text": "Block."}])
     )
     system = routed.request.system
     assert isinstance(system, list) and len(system) == 2
-    assert '"Opus"' in system[1].text
+    assert system[0].text == "Block."
+    assert "You're using GPT 6 Luna in Claude Code" in system[1].text
+
+
+def test_claude_models_are_left_unchanged() -> None:
+    router = ModelRouter(_settings(MODEL_OPUS="gemini/models/gemini-flash-latest"))
+    for model in ("claude-opus-5-5", "claude-fable-5-2", "claude-sonnet-5-5"):
+        routed = router.resolve_messages_request(_messages_request(model, "Base."))
+        assert routed.request.system == "Base."
 
 
 def test_direct_model_requests_get_no_note() -> None:
@@ -277,3 +289,44 @@ def test_direct_model_requests_get_no_note() -> None:
         _messages_request("nvidia_nim/default/model", "Base.")
     )
     assert routed.request.system == "Base."
+
+
+def test_identity_sentence_names_provider_model_and_fallback_kind() -> None:
+    from anyroute.application.slot_identity import identity_sentence
+
+    assert identity_sentence(
+        "GPT 6.3 Astra",
+        "nvidia_nim/moonshotai/kimi-k3.1-pro",
+        ["open_router/z-ai/glm-5.3:free", "cloudflare/@cf/openai/gpt-oss-120b"],
+    ) == (
+        "You're using GPT 6.3 Astra in Claude Code, served right now by Kimi K3.1 "
+        "Pro on NVIDIA NIM (with automatic fallback to other free models)."
+    )
+    assert identity_sentence(
+        "GPT 6 Luna",
+        "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
+        ["open_router/vendor/paid-model"],
+    ).endswith(
+        "Nemotron 3 Ultra 550B A55B on NVIDIA NIM (with automatic fallback to other models)."
+    )
+
+
+def test_fallback_answers_under_its_own_name() -> None:
+    from anyroute.application.slot_identity import retarget_identity_note
+
+    router = ModelRouter(
+        _settings(
+            MODEL_GPT_6_3_ASTRA="nvidia_nim/moonshotai/kimi-k3.1-pro",
+            MODEL_FALLBACKS_GPT_6_3_ASTRA="open_router/z-ai/glm-5.3:free",
+        )
+    )
+    routed = router.resolve_messages_request(
+        _messages_request("gpt-6.3-astra", "Base.")
+    )
+    request = routed.request.model_copy(deep=True)
+    retarget_identity_note(
+        request, "nvidia_nim/moonshotai/kimi-k3.1-pro", "open_router/z-ai/glm-5.3:free"
+    )
+    assert isinstance(request.system, str)
+    assert "served right now by GLM 5.3 on OpenRouter" in request.system
+    assert request.system.count("AnyRoute note:") == 1
