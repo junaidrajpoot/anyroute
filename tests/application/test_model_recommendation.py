@@ -1,0 +1,135 @@
+"""One-click setup picks working models from whichever providers are set up."""
+
+import json
+
+from anyroute.application.model_recommendation import (
+    Health,
+    OfferedModel,
+    recommend,
+)
+from anyroute.config.loader import settings_from_env
+
+NIM = [
+    OfferedModel("nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"),
+    OfferedModel("nvidia_nim/moonshotai/kimi-k3.1-pro"),
+    OfferedModel("nvidia_nim/z-ai/glm-5.3-flash"),
+    OfferedModel("nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b"),
+    OfferedModel("nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b"),
+    OfferedModel("nvidia_nim/nvidia/nemotron-3.5-embed-8b"),
+]
+OPENROUTER = [
+    OfferedModel("open_router/z-ai/glm-5.3:free", 1_048_576, False, True),
+    OfferedModel(
+        "open_router/prime-intellect/intellect-4:free", 1_048_576, False, True
+    ),
+    OfferedModel(
+        "open_router/nvidia/nemotron-3.5-lightning:free", 1_000_000, False, True
+    ),
+    OfferedModel("open_router/google/gemma-4-31b-it:free", 262_144, True, True),
+]
+GEMINI = [
+    OfferedModel("gemini/models/gemini-flash-latest", 1_048_576),
+    OfferedModel("gemini/models/gemini-3.5-flash", 1_048_576),
+    OfferedModel("gemini/models/gemini-flash-lite-latest", 1_048_576),
+    OfferedModel("gemini/models/gemini-3.5-flash-preview-tts", 8_192),
+]
+CLOUDFLARE = [
+    OfferedModel("cloudflare/@cf/zai-org/glm-4.7-flash", 131_072),
+    OfferedModel("cloudflare/@cf/openai/gpt-oss-120b", 131_072),
+]
+
+
+def _plan(models: list[OfferedModel], health: dict[str, Health] | None = None):
+    rec = recommend(models, health)
+    return rec, {plan.slot.label: plan for plan in rec.slots}
+
+
+def _provider(ref: str) -> str:
+    return ref.partition("/")[0]
+
+
+def test_all_four_providers_spread_every_chain() -> None:
+    rec, plans = _plan(NIM + OPENROUTER + GEMINI + CLOUDFLARE)
+    assert rec.providers == ("cloudflare", "gemini", "nvidia_nim", "open_router")
+    opus = plans["Opus"]
+    assert opus.model == "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+    providers = [_provider(ref) for ref in opus.fallbacks]
+    assert {"open_router", "gemini", "nvidia_nim"} <= set(providers)
+    assert providers[-1] == "cloudflare"  # Last resort, always last.
+    assert rec.values["REASONING_OPUS"] == "high"
+    assert rec.values["REASONING_HAIKU"] == "low"
+    assert plans["Haiku"].model is not None and "lightning" in plans["Haiku"].model
+    assert plans["Vision"].model is not None and "vl" in plans["Vision"].model
+
+
+def test_only_openrouter_and_gemini() -> None:
+    rec, plans = _plan(OPENROUTER + GEMINI)
+    assert rec.providers == ("gemini", "open_router")
+    for plan in plans.values():
+        refs = [plan.model, *plan.fallbacks]
+        assert all(_provider(ref) in {"open_router", "gemini"} for ref in refs if ref)
+    assert {_provider(ref) for ref in plans["Sonnet"].fallbacks} == {
+        "open_router",
+        "gemini",
+    }
+
+
+def test_only_gemini_still_fills_every_text_slot() -> None:
+    _rec, plans = _plan(GEMINI)
+    for label in ("Default", "Opus", "Sonnet", "Haiku", "GPT 6.3 Astra"):
+        model = plans[label].model
+        assert model is not None and model.startswith("gemini/")
+
+
+def test_non_chat_models_are_never_picked() -> None:
+    rec, _plans = _plan(NIM + GEMINI)
+    assert not any("embed" in ref or "tts" in ref for ref in rec.refs())
+
+
+def test_newest_version_and_one_per_family() -> None:
+    _rec, plans = _plan(GEMINI)
+    chain = [plans["Opus"].model, *plans["Opus"].fallbacks]
+    assert chain[0] == "gemini/models/gemini-flash-latest"
+    assert "gemini/models/gemini-3.5-flash" not in chain[:2]
+
+
+def test_failed_models_are_dropped_and_slow_ones_move_back() -> None:
+    health = {
+        "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b": Health.BROKEN,
+        "nvidia_nim/moonshotai/kimi-k3.1-pro": Health.BUSY,
+    }
+    rec, plans = _plan(NIM + OPENROUTER + GEMINI, health)
+    assert "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b" not in rec.refs()
+    assert plans["Opus"].model != "nvidia_nim/moonshotai/kimi-k3.1-pro"
+    assert rec.skipped == {
+        "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b": "broken",
+        "nvidia_nim/moonshotai/kimi-k3.1-pro": "busy",
+    }
+
+
+def test_long_context_slot_only_uses_known_huge_windows() -> None:
+    _rec, plans = _plan(NIM + OPENROUTER + GEMINI + CLOUDFLARE)
+    luna = plans["GPT 6 Luna"]
+    assert luna.model is not None
+    assert not any(_provider(ref) == "cloudflare" for ref in luna.fallbacks)
+    assert not any(
+        ref.startswith("nvidia_nim/") for ref in [luna.model, *luna.fallbacks]
+    )
+
+
+def test_no_providers_means_nothing_to_apply() -> None:
+    rec, plans = _plan([])
+    assert rec.values == {}
+    assert all(plan.model is None for plan in plans.values())
+
+
+def test_recommended_values_load_as_settings() -> None:
+    rec, _plans = _plan(NIM + OPENROUTER + GEMINI + CLOUDFLARE)
+    env = {
+        key: value if isinstance(value, str | int) else json.dumps(value)
+        for key, value in rec.values.items()
+    }
+    settings = settings_from_env({key: str(value) for key, value in env.items()})
+    assert settings.model_opus == "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+    assert settings.model_fallbacks_opus
+    assert settings.model_fallback_retry_rounds == 3

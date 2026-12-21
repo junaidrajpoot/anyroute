@@ -32,6 +32,7 @@ class CatalogModel:
     input_modalities: frozenset[ModelInputModality] | None = None
     context_window_tokens: int | None = None
     max_output_tokens: int | None = None
+    free: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,6 +128,7 @@ def _catalog_model(ref: str, info: ProviderModelInfo | None) -> CatalogModel:
         input_modalities=info.input_modalities,
         context_window_tokens=info.context_window_tokens,
         max_output_tokens=info.max_output_tokens,
+        free=info.free,
     )
 
 

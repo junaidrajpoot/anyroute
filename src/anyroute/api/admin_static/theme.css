@@ -577,3 +577,92 @@ kbd {
 .route-fallbacks > .field > label {
   display: none;
 }
+
+/* Auto-set dialog */
+.auto-set-dialog {
+  width: min(1040px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+}
+
+.auto-set-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.auto-set-table th,
+.auto-set-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.auto-set-table tr:first-child th {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.auto-set-table ol {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+
+.auto-set-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.auto-set-model code {
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.auto-set-chip {
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.auto-set-chip.ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.auto-set-chip.busy {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.auto-set-chip.broken {
+  background: var(--error-bg);
+  color: var(--error);
+}
+
+.auto-set-chip.untested {
+  background: var(--panel-strong);
+  color: var(--muted);
+}
+
+.auto-set-skipped {
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.auto-set-dialog .provider-dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}

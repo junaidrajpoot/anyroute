@@ -1,6 +1,7 @@
 import json
 import mimetypes
 import os
+from collections.abc import Iterable
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -2653,3 +2654,75 @@ def test_admin_launch_url_uses_loopback_for_wildcard_host() -> None:
     settings = Settings.model_construct(host="0.0.0.0", port=8082)
 
     assert local_admin_url(settings) == "http://127.0.0.1:8082/admin"
+
+
+def test_admin_recommend_tests_models_and_drops_failures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from anyroute.api import admin_routes
+    from anyroute.application.model_recommendation import Health
+
+    settings = settings_from_env(
+        {"OPENROUTER_API_KEY": normalize_api_keys("open-router-key")}
+    )
+    app = create_test_app(settings)
+    provider_manager_for_app(app).cache_model_infos(
+        "open_router",
+        {
+            ProviderModelInfo(
+                "z-ai/glm-5.3:free", context_window_tokens=1_048_576, free=True
+            ),
+            ProviderModelInfo(
+                "prime-intellect/intellect-4:free",
+                context_window_tokens=1_048_576,
+                free=True,
+            ),
+            ProviderModelInfo("vendor/paid-model", free=False),
+        },
+    )
+    probed: list[str] = []
+
+    async def fake_probe(
+        refs: Iterable[str], _lease: object
+    ) -> dict[str, tuple[Health, str]]:
+        result = {}
+        for ref in refs:
+            probed.append(ref)
+            result[ref] = (
+                (Health.BROKEN, "not found")
+                if ref == "open_router/z-ai/glm-5.3:free"
+                else (Health.OK, "answered")
+            )
+        return result
+
+    monkeypatch.setattr(admin_routes, "probe_models", fake_probe)
+    response = _local_client(app).post("/admin/api/models/recommend", json={})
+
+    assert response.status_code == 200
+    body = response_object(response)
+    assert body["providers"] == ["open_router"]
+    assert body["tested"] is True
+    values = object_payload(body["values"])
+    # The failed model is gone; the paid one was never offered (Free only).
+    assert values["MODEL_OPUS"] == "open_router/prime-intellect/intellect-4:free"
+    assert "open_router/z-ai/glm-5.3:free" in probed
+    assert "open_router/vendor/paid-model" not in probed
+    results = object_payload(body["results"])
+    assert (
+        object_payload(results["open_router/z-ai/glm-5.3:free"])["status"] == "broken"
+    )
+
+
+def test_admin_recommend_can_skip_testing(monkeypatch: pytest.MonkeyPatch) -> None:
+    from anyroute.api import admin_routes
+
+    async def never(*_args):
+        raise AssertionError("must not probe")
+
+    monkeypatch.setattr(admin_routes, "probe_models", never)
+    app = create_test_app(settings_from_env({}))
+    response = _local_client(app).post(
+        "/admin/api/models/recommend", json={"probe": False}
+    )
+    assert response.status_code == 200
+    assert response_object(response)["tested"] is False

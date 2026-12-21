@@ -358,6 +358,139 @@ function applyProviderSearch() {
   byId("providerSearchEmpty").hidden = !(terms.length && shown === 0);
 }
 
+const autoSet = { values: null, busy: false };
+
+function autoSetChip(result) {
+  const chip = document.createElement("span");
+  chip.className = `auto-set-chip ${result?.status || "untested"}`;
+  const slow = result?.status === "busy" && (result.reason || "").startsWith("slow");
+  chip.textContent = !result ? "not tested" : result.status === "ok" ? "works" : slow ? "slow to start" : result.status === "busy" ? "busy now" : "failed";
+  if (result?.reason) chip.title = result.reason;
+  return chip;
+}
+
+function autoSetModel(ref, results) {
+  const item = document.createElement("span");
+  item.className = "auto-set-model";
+  const name = document.createElement("code");
+  name.textContent = ref;
+  item.append(name, autoSetChip(results[ref]));
+  return item;
+}
+
+function renderAutoSetPlan(plan) {
+  const container = byId("autoSetPlan");
+  container.replaceChildren();
+  const rows = plan.slots.filter((slot) => slot.model);
+  if (!rows.length) {
+    byId("autoSetStatus").textContent = "No usable models found. Add a provider key under Providers first, then try again.";
+    byId("autoSetStatus").className = "message-area error";
+    return false;
+  }
+  const table = document.createElement("table");
+  table.className = "auto-set-table";
+  const head = document.createElement("tr");
+  ["Slot", "Model", "Effort", "Fallbacks, in order"].forEach((text) => {
+    const cell = document.createElement("th");
+    cell.textContent = text;
+    head.appendChild(cell);
+  });
+  table.appendChild(head);
+  for (const slot of rows) {
+    const row = document.createElement("tr");
+    const label = document.createElement("th");
+    label.scope = "row";
+    label.textContent = slot.label;
+    const model = document.createElement("td");
+    model.appendChild(autoSetModel(slot.model, plan.results));
+    const effort = document.createElement("td");
+    effort.textContent = slot.effort ? slot.effort[0].toUpperCase() + slot.effort.slice(1) : "From client";
+    const chain = document.createElement("td");
+    const list = document.createElement("ol");
+    slot.fallbacks.forEach((ref) => {
+      const entry = document.createElement("li");
+      entry.appendChild(autoSetModel(ref, plan.results));
+      list.appendChild(entry);
+    });
+    chain.appendChild(slot.fallbacks.length ? list : document.createTextNode("None available"));
+    row.append(label, model, effort, chain);
+    table.appendChild(row);
+  }
+  container.appendChild(table);
+  const skipped = Object.entries(plan.results).filter(([, result]) => result.status === "broken");
+  const details = byId("autoSetSkipped");
+  details.hidden = !skipped.length;
+  details.querySelector("summary").textContent = `${skipped.length} model${skipped.length === 1 ? "" : "s"} skipped because they failed the test`;
+  details.querySelector("ul").replaceChildren(...skipped.map(([ref, result]) => {
+    const item = document.createElement("li");
+    item.textContent = `${ref}: ${result.reason || "failed"}`;
+    return item;
+  }));
+  const providers = plan.providers.length;
+  byId("autoSetStatus").textContent = `Built from ${providers} provider${providers === 1 ? "" : "s"}: ${plan.providers.join(", ")}.` + (plan.tested ? " Every model shown was tested just now." : "");
+  byId("autoSetStatus").className = "message-area ok";
+  return true;
+}
+
+async function openAutoSet() {
+  const dialog = byId("autoSetDialog");
+  if (autoSet.busy) return;
+  autoSet.busy = true;
+  autoSet.values = null;
+  byId("autoSetPlan").replaceChildren();
+  byId("autoSetSkipped").hidden = true;
+  byId("applyAutoSet").disabled = true;
+  byId("autoSetDirty").hidden = Object.keys(changedValues()).length === 0;
+  byId("autoSetStatus").textContent = "Testing models from your providers with one tiny request each. This takes up to a minute…";
+  byId("autoSetStatus").className = "message-area";
+  dialog.showModal();
+  try {
+    const plan = await api("/admin/api/models/recommend", { method: "POST", body: JSON.stringify({ probe: true }) });
+    if (renderAutoSetPlan(plan)) {
+      autoSet.values = plan.values;
+      byId("applyAutoSet").disabled = false;
+      byId("applyAutoSet").focus();
+    }
+  } catch (error) {
+    byId("autoSetStatus").textContent = `Could not build a recommendation: ${error.message}`;
+    byId("autoSetStatus").className = "message-area error";
+  } finally {
+    autoSet.busy = false;
+  }
+}
+
+async function applyAutoSet() {
+  if (!autoSet.values) return;
+  const button = byId("applyAutoSet");
+  button.disabled = true;
+  byId("autoSetStatus").textContent = "Applying…";
+  byId("autoSetStatus").className = "message-area";
+  try {
+    const result = await api("/admin/api/config/apply", { method: "POST", body: JSON.stringify({ values: autoSet.values }) });
+    if (!result.applied) {
+      byId("autoSetStatus").textContent = `Not applied: ${(result.errors || []).join("; ") || "the settings were rejected"}`;
+      byId("autoSetStatus").className = "message-area error";
+      button.disabled = false;
+      return;
+    }
+    byId("autoSetDialog").close();
+    await load();
+    showMessage("Auto-set applied: every slot now has a tested model and fallback chain.", "ok");
+  } catch (error) {
+    byId("autoSetStatus").textContent = `Could not apply: ${error.message}`;
+    byId("autoSetStatus").className = "message-area error";
+    button.disabled = false;
+  }
+}
+
+function setupAutoSet() {
+  const dialog = byId("autoSetDialog");
+  if (!dialog) return;
+  byId("applyAutoSet").addEventListener("click", applyAutoSet);
+  byId("cancelAutoSet").addEventListener("click", () => dialog.close());
+  byId("closeAutoSet").addEventListener("click", () => dialog.close());
+}
+
 function setupProviderSearch() {
   const input = byId("providerSearch");
   if (!input) return;
@@ -875,6 +1008,13 @@ function renderSections(sections, fields) {
       heading.className = "section-heading";
       heading.innerHTML = `<div><h3>${section.label}</h3><p>${section.description}</p></div>`;
       if (section.id === "models") {
+        const autoSetButton = document.createElement("button");
+        autoSetButton.type = "button";
+        autoSetButton.id = "openAutoSet";
+        autoSetButton.className = "primary-button";
+        autoSetButton.textContent = "Auto-set best models";
+        autoSetButton.addEventListener("click", openAutoSet);
+        heading.appendChild(autoSetButton);
         const refreshButton = document.createElement("button");
         refreshButton.type = "button";
         refreshButton.className = "secondary-button";
@@ -2372,6 +2512,7 @@ new ResizeObserver(([entry]) => {
 }).observe(document.querySelector(".action-bar"), { box: "border-box" });
 
 setupProviderSearch();
+setupAutoSet();
 
 load().then(showRestartNotice).catch((error) => {
   showMessage(error.message, "error");

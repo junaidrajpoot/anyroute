@@ -108,6 +108,21 @@ once it is mapped. Each slot has its own effort setting.
   Errors a retry cannot fix, such as a bad request or a long provider cooldown,
   reach Claude Code at once.
 
+### One-click setup: Auto-set best models
+
+Add your provider keys, open **Model Config** and click **Auto-set best models**.
+AnyRoute looks only at the providers you added and the models they offer you
+(respecting each provider's *Models to show* choice), sends every candidate one
+tiny test request, and proposes a model, effort and fallback chain for every
+slot: planning models for Opus, Fable and GPT 6.3 Astra, coding models for
+Sonnet and the other Astra slots, fast models for Haiku, 1M-context models for
+GPT 6 Luna and image models for Vision. Chains alternate providers so one outage
+cannot stop a job, and providers with small context windows, such as
+Cloudflare, come last. Models that fail the test are skipped and listed;
+models that were slow or busy move further back. You see the full plan with a
+status for each model before anything is saved, and **Apply these settings**
+saves it in one click. Run it again whenever free tiers change.
+
 ### Free models only, by default
 
 OpenRouter lists hundreds of models, and most are paid. In each provider's

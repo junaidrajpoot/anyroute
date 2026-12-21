@@ -20,8 +20,13 @@ from anyroute.application.connected_accounts import (
     ConnectedAccountLoginMode,
 )
 from anyroute.application.errors import ApplicationError
-from anyroute.application.model_catalog import read_model_catalog
+from anyroute.application.model_catalog import read_model_catalog, shown_by_filter
 from anyroute.application.model_metadata import ProviderModelRefreshResult
+from anyroute.application.model_recommendation import (
+    Health,
+    offered_from_infos,
+    recommend,
+)
 from anyroute.config.admin.custom_providers import CustomProviderMutation
 from anyroute.config.admin.manifest import FIELD_BY_KEY
 from anyroute.config.errors import ConfigConflictError
@@ -34,6 +39,7 @@ from anyroute.core.version import package_version
 
 from .admin_security import require_loopback_admin
 from .dependencies import get_services
+from .model_probe import probe_models
 from .ports import ApiServices
 
 router = APIRouter()
@@ -379,6 +385,73 @@ async def _integration_response(
             status_code=exc.status_code,
             headers={"Cache-Control": "no-store"},
         )
+
+
+class RecommendPayload(BaseModel):
+    """Whether to test each candidate with a tiny request first."""
+
+    probe: bool = True
+
+
+@router.post("/admin/api/models/recommend")
+async def recommend_models(
+    request: Request,
+    payload: RecommendPayload | None = None,
+    services: ApiServices = Depends(get_services),
+):
+    """Suggest a model and fallback chain per slot; nothing is saved."""
+    require_loopback_admin(request)
+    probe = payload is None or payload.probe
+    # Only models discovered through providers that have keys or are
+    # connected, after each provider's "Models to show" choice; configured
+    # names alone (such as the default MODEL) do not count.
+    settings = services.requests.current_settings()
+    offered = offered_from_infos(
+        info
+        for info in services.requests.cached_prefixed_model_infos()
+        if shown_by_filter(settings, info)
+    )
+    health: dict[str, Health] = {}
+    reasons: dict[str, str] = {}
+    plan = recommend(offered)
+    if probe and plan.values:
+        lease = await services.requests.acquire()
+        try:
+            tested: set[str] = set()
+            # Test what the plan uses; later passes test the replacements for
+            # models that failed.
+            for _attempt in range(3):
+                pending = [ref for ref in plan.refs() if ref not in tested][:30]
+                if not pending:
+                    break
+                results = await probe_models(pending, lease)
+                tested.update(results)
+                for ref, (state, reason) in results.items():
+                    health[ref] = state
+                    reasons[ref] = reason
+                plan = recommend(offered, health)
+        finally:
+            await lease.release()
+    return _no_store(
+        {
+            "providers": list(plan.providers),
+            "tested": probe,
+            "slots": [
+                {
+                    "label": slot_plan.slot.label,
+                    "model": slot_plan.model,
+                    "effort": slot_plan.slot.effort or None,
+                    "fallbacks": list(slot_plan.fallbacks),
+                }
+                for slot_plan in plan.slots
+            ],
+            "values": plan.values,
+            "results": {
+                ref: {"status": str(health[ref]), "reason": reasons.get(ref, "")}
+                for ref in health
+            },
+        }
+    )
 
 
 @router.post("/admin/api/models/refresh")

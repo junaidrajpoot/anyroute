@@ -183,6 +183,29 @@
         </div>
       </footer>
     </div>
+    <dialog id="autoSetDialog" class="integration-dialog auto-set-dialog" aria-labelledby="autoSetTitle" aria-describedby="autoSetDescription">
+      <div class="section-heading">
+        <h3 id="autoSetTitle">Auto-set best models</h3>
+        <button id="closeAutoSet" class="ghost-button" type="button" aria-label="Close">×</button>
+      </div>
+      <p id="autoSetDescription">
+        Picks a model, effort and fallback chain for every slot from the providers you added,
+        after sending each candidate one tiny test request. Nothing is saved until you apply.
+      </p>
+      <p id="autoSetStatus" class="message-area" role="status"></p>
+      <div id="autoSetPlan" class="auto-set-plan"></div>
+      <details id="autoSetSkipped" class="auto-set-skipped" hidden>
+        <summary></summary>
+        <ul></ul>
+      </details>
+      <p id="autoSetDirty" class="message-area warn" hidden>
+        Your unsaved changes on this page will be replaced.
+      </p>
+      <div class="provider-dialog-footer">
+        <button id="cancelAutoSet" class="secondary-button" type="button">Cancel</button>
+        <button id="applyAutoSet" class="primary-button" type="button" disabled>Apply these settings</button>
+      </div>
+    </dialog>
     <dialog id="providerDialog" class="integration-dialog provider-dialog" aria-labelledby="providerDialogTitle">
       <div class="section-heading">
         <h3 id="providerDialogTitle"></h3>
