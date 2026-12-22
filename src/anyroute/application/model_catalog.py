@@ -9,7 +9,10 @@ from anyroute.config.model_refs import (
     configured_chat_model_refs,
     split_provider_model_ref,
 )
-from anyroute.config.provider_catalog import MODEL_FILTER_OPTION_NAME
+from anyroute.config.provider_catalog import (
+    KNOWN_FREE_MODELS,
+    MODEL_FILTER_OPTION_NAME,
+)
 from anyroute.core.gateway_model_ids import no_thinking_gateway_model_id
 from anyroute.core.model_capabilities import ModelInputModality
 
@@ -107,14 +110,16 @@ def shown_by_filter(settings: Settings, info: ProviderModelInfo) -> bool:
     Models whose price the provider does not report are always shown, and the
     caller keeps every model the settings already map.
     """
-    provider_id = info.model_id.partition("/")[0]
+    provider_id, _, model = info.model_id.partition("/")
+    known_free = KNOWN_FREE_MODELS.get(provider_id)
+    free = info.free if known_free is None else model in known_free
     provider = settings.providers.get(provider_id)
     choice = (
         provider.options.get(MODEL_FILTER_OPTION_NAME) if provider is not None else None
     )
-    if choice not in {"free", "paid"} or info.free is None:
+    if choice not in {"free", "paid"} or free is None:
         return True
-    return info.free is (choice == "free")
+    return free is (choice == "free")
 
 
 def _catalog_model(ref: str, info: ProviderModelInfo | None) -> CatalogModel:

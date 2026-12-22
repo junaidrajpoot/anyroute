@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "anyroute"
 dynamic = ["version"]
-description = "Use Claude Code free with OpenRouter, NVIDIA NIM, Gemini and 60+ providers: map Fable 5.2, Opus 5.5, Sonnet 5.5, GPT 6 Astra and GPT 6 Luna to any model, with auto fallback and a 1M context window"
+description = "Use Claude Code free with OpenRouter, NVIDIA NIM, Gemini and 60+ providers: map Fable 5.2, Opus 5.6, Sonnet 5.6, GPT 6 Astra and GPT 6 Luna to any model, with auto fallback and a 1M context window"
 keywords = [
     "claude-code", "free-claude-code", "claude-code-free", "llm-gateway", "llm-proxy",
     "openrouter", "nvidia-nim", "gemini", "model-fallback", "fable-5.2", "opus-5.5",

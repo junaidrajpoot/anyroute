@@ -27,6 +27,8 @@ def _settings(**values: str) -> Settings:
         ("claude-gpt-6-2-astra", "gpt_6_2_astra"),
         ("claude-gpt-6-3-astra", "gpt_6_3_astra"),
         ("gpt-6-luna", "gpt_6_luna"),
+        ("claude-opus-5-6", "opus"),
+        ("claude-sonnet-5-6", "sonnet"),
         ("claude-opus-5-5", "opus"),
         ("claude-sonnet-5-5", "sonnet"),
     ],

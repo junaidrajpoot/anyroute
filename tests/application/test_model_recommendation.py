@@ -56,8 +56,8 @@ def test_all_four_providers_spread_every_chain() -> None:
     providers = [_provider(ref) for ref in opus.fallbacks]
     assert {"open_router", "gemini", "nvidia_nim"} <= set(providers)
     assert providers[-1] == "cloudflare"  # Last resort, always last.
-    assert rec.values["REASONING_OPUS"] == "medium"
-    assert rec.values["REASONING_HAIKU"] == "low"
+    assert rec.values["REASONING_OPUS"] == "low"
+    assert rec.values["REASONING_HAIKU"] == "off"
     assert plans["Haiku"].model is not None and "lightning" in plans["Haiku"].model
     assert plans["Vision"].model is not None and "vl" in plans["Vision"].model
 
@@ -198,3 +198,26 @@ def test_small_quick_models_never_lead_planning_or_coding_slots() -> None:
     assert nano in plans["GPT 6.3 Astra"].fallbacks + plans["Vision"].fallbacks + (
         plans["Vision"].model,
     )
+
+
+def test_model_that_did_not_answer_never_leads_while_another_answered() -> None:
+    """Seen live: GLM-5.3 led six slots although it refused every request."""
+    refused = ["zai/glm-5.3", "gemini/models/gemini-3.6-flash"]
+    small = "nvidia_nim/qwen/qwen4-35b-a3b"
+    slow = "open_router/nvidia/nemotron-3-ultra-550b-a55b:free"
+    models = [OfferedModel(ref, 1_048_576) for ref in [*refused, small, slow]]
+    health = dict.fromkeys(refused, Health.REFUSED) | {slow: Health.BUSY}
+    _rec, plans = _plan(models, health)
+    for label in ("Default", "Opus", "Fable", "Sonnet", "GPT 6.3 Astra"):
+        chain = [plans[label].model, *plans[label].fallbacks]
+        assert chain[0] == slow, (label, chain)
+        assert chain[1] == small, (label, chain)
+    # Only the small model answered: it leads instead of a refusing big one.
+    _rec, plans = _plan(models[:3], dict.fromkeys(refused, Health.REFUSED))
+    assert plans["GPT 6.3 Astra"].model == small
+
+
+def test_model_that_rejects_claude_code_sized_prompts_is_never_suggested() -> None:
+    models = [*GEMINI, OfferedModel("clod/clod/qwen3p5-9b", 262_144, True, True)]
+    rec, _plans = _plan(models)
+    assert "clod/clod/qwen3p5-9b" not in rec.refs()

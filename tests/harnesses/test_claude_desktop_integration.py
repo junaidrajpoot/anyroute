@@ -918,37 +918,35 @@ def test_pending_removal_handles_missing_profile_and_later_ar_selection(
     assert read(mode(tmp_path))["deploymentMode"] == "1p"
 
 
-def test_desktop_gets_each_models_context_window(tmp_path: Path) -> None:
-    """Desktop sets a Code session's window from contextWindowByModel only."""
+def test_desktop_uses_1m_wherever_the_gateway_offers_it(tmp_path: Path) -> None:
     root = tmp_path / "desktop"
     record = claude_desktop_disconnect_path()
-    slot = "claude-ar/736c6f742f6770742d362e332d6173747261"
-    context = desktop.DesktopContext(("claude-opus-5-5", slot), 1_000_000)
     assert desktop.configure(
-        root, URL, TOKEN, True, disconnect_path=record, context=context
+        root, URL, TOKEN, True, disconnect_path=record, prefer_1m=True
     )["connected"]
-    saved = read(profile(root))
-    assert saved["contextWindowByModel"] == {
-        "claude-opus-5-5": 1_000_000,
-        slot: 1_000_000,
-    }
-    assert saved["autoCompactWindow"] == 900_000
+    assert read(profile(root))["modelPrefer1mContext"] is True
 
-    # New models later: a refresh adds them, and the connection stays current.
-    wider = desktop.DesktopContext((*context.model_ids, "claude-ar/abcd"), 1_000_000)
-    assert desktop.configure(root, URL, TOKEN, disconnect_path=record)["connected"]
+    # A smaller window turns it off, and the connection stays current.
     assert desktop.refresh_connected(
-        root, URL, TOKEN, disconnect_path=record, context=wider
+        root, URL, TOKEN, disconnect_path=record, prefer_1m=False
     )
-    assert "claude-ar/abcd" in object_payload(
-        read(profile(root))["contextWindowByModel"]
-    )
+    assert read(profile(root))["modelPrefer1mContext"] is False
     assert desktop.configure(root, URL, TOKEN, disconnect_path=record)["connected"]
 
 
-def test_no_model_ids_writes_no_window_table(tmp_path: Path) -> None:
+def test_refresh_removes_keys_desktop_warned_about(tmp_path: Path) -> None:
     root = tmp_path / "desktop"
     record = claude_desktop_disconnect_path()
-    context = desktop.DesktopContext((), 1_000_000)
-    desktop.configure(root, URL, TOKEN, True, disconnect_path=record, context=context)
-    assert "contextWindowByModel" not in read(profile(root))
+    desktop.configure(root, URL, TOKEN, True, disconnect_path=record)
+    saved = read(profile(root))
+    write(
+        profile(root),
+        saved | {"contextWindowByModel": {"x": 1_000_000}, "autoCompactWindow": 1},
+    )
+    assert desktop.refresh_connected(
+        root, URL, TOKEN, disconnect_path=record, prefer_1m=True
+    )
+    after = read(profile(root))
+    assert "contextWindowByModel" not in after
+    assert "autoCompactWindow" not in after
+    assert after["modelPrefer1mContext"] is True

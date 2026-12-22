@@ -21,30 +21,11 @@ AR_ID = str(uuid5(NAMESPACE_URL, _IDENTITY))
 DEFAULT_ID = str(uuid5(NAMESPACE_URL, _IDENTITY + "/default"))
 _VIEW_HEADER = "X-AR-Model-View"
 _KEY = "inferenceGatewayApiKey"
-# Desktop turns this table into each Code session's context window
-# (CLAUDE_CODE_MAX_CONTEXT_TOKENS); it ignores ~/.claude/settings.json for that.
-_WINDOWS = "contextWindowByModel"
-_COMPACT = "autoCompactWindow"
-# Kept current on every refresh, but a stale table still counts as connected.
-_CONTEXT_KEYS = (_WINDOWS, _COMPACT)
-
-
-@dataclass(frozen=True, slots=True)
-class DesktopContext:
-    """The window Desktop should give each model id AnyRoute lists for it."""
-
-    model_ids: tuple[str, ...]
-    window: int
-
-    def values(self) -> JsonObject:
-        if not self.model_ids or self.window <= 0:
-            return {}
-        return {
-            _WINDOWS: dict.fromkeys(self.model_ids, self.window),
-            _COMPACT: self.window * 9 // 10,
-        }
-
-
+# "Use 1M wherever it's available": Desktop opens every model the gateway's
+# /v1/models marks as supports_1m with the 1M context window.
+_PREFER_1M = "modelPrefer1mContext"
+# Written by AnyRoute 1.8.0; Desktop rejects them with a configuration warning.
+_RETIRED_KEYS = ("contextWindowByModel", "autoCompactWindow")
 # Desktop may encrypt the key in place, so AnyRoute can no longer compare it.
 _SEALED_PREFIX = "__sealed__:"
 
@@ -264,7 +245,7 @@ def _load(root: Path) -> _Library:
     return library
 
 
-def _values(url: str, token: str, context: DesktopContext | None = None) -> JsonObject:
+def _values(url: str, token: str, prefer_1m: bool | None = None) -> JsonObject:
     parsed = urlsplit(url)
     if (
         not token
@@ -287,7 +268,7 @@ def _values(url: str, token: str, context: DesktopContext | None = None) -> Json
         "inferenceGatewayApiKey": token,
         "inferenceGatewayAuthScheme": "bearer",
         "modelDiscoveryEnabled": True,
-        **(context.values() if context is not None else {}),
+        **({_PREFER_1M: prefer_1m} if prefer_1m is not None else {}),
     }
 
 
@@ -332,7 +313,7 @@ def _current(library: _Library, values: JsonObject, token_path: Path) -> bool:
         and all(
             profile.get(key) == value
             for key, value in values.items()
-            if key not in ("inferenceGatewayBaseUrl", _KEY, *_CONTEXT_KEYS)
+            if key not in ("inferenceGatewayBaseUrl", _KEY, _PREFER_1M)
         )
         and (
             profile.get(_KEY) == values[_KEY]
@@ -358,6 +339,8 @@ def _update_profile(library: _Library, values: JsonObject, token_path: Path) -> 
         # a sealed copy of it must read as stale, not as the old token.
         token_path.unlink(missing_ok=True)
     profile.update({k: v for k, v in values.items() if not (sealed and k == _KEY)})
+    for key in _RETIRED_KEYS:
+        profile.pop(key, None)
     # Desktop otherwise restricts tool network access to the inference gateway.
     profile.setdefault("coworkEgressAllowedHosts", ["*"])
     profile["inferenceCustomHeaders"] = headers
@@ -436,7 +419,7 @@ def refresh_connected(
     auth_token: str,
     *,
     disconnect_path: Path,
-    context: DesktopContext | None = None,
+    prefer_1m: bool | None = None,
 ) -> bool:
     library = _load(root)
     if _disconnect_intent(disconnect_path, root) is not None:
@@ -445,7 +428,7 @@ def refresh_connected(
         return False
     return _update_profile(
         library,
-        _values(proxy_root_url, auth_token, context),
+        _values(proxy_root_url, auth_token, prefer_1m),
         _token_path(disconnect_path),
     )
 
@@ -457,7 +440,7 @@ def configure(
     connected: bool | None = None,
     *,
     disconnect_path: Path,
-    context: DesktopContext | None = None,
+    prefer_1m: bool | None = None,
 ) -> JsonObject:
     library = _load(root)
     disconnect_path = disconnect_path.resolve()
@@ -467,7 +450,7 @@ def configure(
         if intent is not None:
             raise PendingDisconnectError
         _check_pending_migration(library.root)
-        values = _values(proxy_root_url, auth_token, context)
+        values = _values(proxy_root_url, auth_token, prefer_1m)
         if not library.entries:
             library.validate_default()
             library.entries = [library.ensure_default()]

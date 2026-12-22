@@ -4,6 +4,7 @@ Adapter factories live in :mod:`providers.runtime.factory`; this module stays fr
 provider implementation imports (see contract tests).
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -138,6 +139,13 @@ MODEL_FILTER_CHOICES = (
     ("paid", "Paid models only"),
     ("all", "All models"),
 )
+
+
+# Providers whose model list names no prices or free marks. Only these models
+# are known to answer without credit; everything else there counts as paid.
+KNOWN_FREE_MODELS: Mapping[str, frozenset[str]] = {
+    "clod": frozenset({"clod/qwen3p5-9b"}),
+}
 
 
 def model_filter_option(env_prefix: str, default: str) -> ProviderOption:

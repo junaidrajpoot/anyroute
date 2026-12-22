@@ -9,7 +9,7 @@ from typing import Literal
 
 from loguru import logger
 
-from anyroute.api.model_catalog import ModelCatalogView, build_models_list_response
+from anyroute.api.model_catalog import ONE_MILLION_TOKENS
 from anyroute.application.errors import (
     ApplicationError,
     ApplicationUnavailableError,
@@ -311,18 +311,6 @@ class IntegrationService:
             self._desktop_update, partial(self._claude_desktop, "refresh")
         )
 
-    def _desktop_context(self) -> claude_desktop_integration.DesktopContext:
-        """Every model id Desktop is shown, with the configured window."""
-        settings = self.settings
-        models = build_models_list_response(
-            settings,
-            self.provider_manager.catalog_snapshot(),
-            view=ModelCatalogView.CLAUDE_DESKTOP,
-        )
-        return claude_desktop_integration.DesktopContext(
-            tuple(model.id for model in models.data), settings.claude_context_window
-        )
-
     async def _claude_desktop(self, action: IntegrationAction) -> JsonObject:
         def desktop_connected(root: Path, url: str, token: str) -> bool:
             # A connection made before this version has no window record yet.
@@ -337,14 +325,14 @@ class IntegrationService:
             window_state = claude_desktop_disconnect_path().with_name(
                 "claude-context-window.json"
             )
-            context = self._desktop_context() if action != "status" else None
+            prefer_1m = self.settings.claude_context_window >= ONE_MILLION_TOKENS
             if action == "refresh":
                 changed = claude_desktop_integration.refresh_connected(
                     root,
                     url,
                     token,
                     disconnect_path=claude_desktop_disconnect_path(),
-                    context=context,
+                    prefer_1m=prefer_1m,
                 )
                 result: JsonObject = {"changed": changed}
             else:
@@ -354,7 +342,7 @@ class IntegrationService:
                     token,
                     None if action == "status" else action == "connect",
                     disconnect_path=claude_desktop_disconnect_path(),
-                    context=context,
+                    prefer_1m=prefer_1m,
                 )
             if action == "disconnect" and not self.settings.claude_settings_context:
                 claude_user_settings.remove(window_state)

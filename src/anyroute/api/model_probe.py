@@ -7,6 +7,7 @@ the first output, so a probe costs one short request per model.
 """
 
 import asyncio
+import re
 import uuid
 from collections.abc import Iterable
 from dataclasses import replace
@@ -20,6 +21,7 @@ from anyroute.application.ports import RequestRuntimeLease
 from anyroute.application.routing import ModelRouter, supports_native_messages
 from anyroute.core.anthropic import MessagesRequest, get_token_count
 from anyroute.core.failures import ExecutionFailure, FailureKind
+from anyroute.core.fallback_scope import with_next_model
 from anyroute.core.stream_delivery import StreamDeliveryState, bind_stream_delivery
 
 from .dependencies import resolve_provider
@@ -27,6 +29,10 @@ from .dependencies import resolve_provider
 PROBE_TIMEOUT_SECONDS = 20.0
 # Answering later than this counts as slow: it moves behind quick models.
 FAST_ANSWER_SECONDS = 8.0
+# A refused model gets one more try after this pause: testing several models at
+# once can itself trip a free tier's per-second limit.
+RETRY_PAUSE_SECONDS = 4.0
+_RATE_LIMITED = FailureKind.RATE_LIMIT.value.replace("_", " ")
 _BUSY_KINDS = frozenset(
     {
         FailureKind.RATE_LIMIT,
@@ -34,6 +40,14 @@ _BUSY_KINDS = frozenset(
         FailureKind.TIMEOUT,
         FailureKind.UNAVAILABLE,
     }
+)
+
+# Some providers report an empty balance as a rate limit (Z.ai code 1113), so
+# the wording decides: waiting never fixes these.
+_NEEDS_PAYMENT = re.compile(
+    r"insufficient[ _](balance|credit|quota|funds)|no resource package|"
+    r"add credit|payment required",
+    re.IGNORECASE,
 )
 
 
@@ -79,7 +93,14 @@ async def _probe_one(
                 )
                 answered = False
                 try:
-                    async for chunk in stream:
+                    # Report a refusal at once instead of retrying it with
+                    # backoff, so its reason is read before time runs out.
+                    chunks = aiter(stream)
+                    while True:
+                        try:
+                            chunk = await with_next_model(True, anext(chunks))
+                        except StopAsyncIteration:
+                            break
                         if any(chunk.frames):
                             answered = True
                             break
@@ -94,10 +115,12 @@ async def _probe_one(
             return Health.OK, f"answered in {seconds:.1f}s"
         return Health.BROKEN, "returned nothing"
     except TimeoutError:
-        return Health.BUSY, f"slow: no answer within {PROBE_TIMEOUT_SECONDS:.0f}s"
+        return Health.REFUSED, f"no answer within {PROBE_TIMEOUT_SECONDS:.0f}s"
     except ExecutionFailure as failure:
+        if failure.status_code == 402 or _NEEDS_PAYMENT.search(failure.message):
+            return Health.BROKEN, "needs payment"
         state = (
-            Health.BUSY
+            Health.REFUSED
             if failure.retryable or failure.kind in _BUSY_KINDS
             else Health.BROKEN
         )
@@ -125,7 +148,11 @@ async def probe_models(
     async def run(ref: str) -> tuple[str, tuple[Health, str]]:
         gate = gates.setdefault(ref.partition("/")[0], asyncio.Semaphore(per_provider))
         async with gate:
-            return ref, await _probe_one(ref, lease, router)
+            result = await _probe_one(ref, lease, router)
+            if result == (Health.REFUSED, _RATE_LIMITED):
+                await asyncio.sleep(RETRY_PAUSE_SECONDS)
+                result = await _probe_one(ref, lease, router)
+            return ref, result
 
     unique = list(dict.fromkeys(refs))
     return dict(await asyncio.gather(*(run(ref) for ref in unique)))

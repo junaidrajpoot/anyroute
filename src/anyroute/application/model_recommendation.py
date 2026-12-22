@@ -27,7 +27,8 @@ class Role(StrEnum):
 
 class Health(StrEnum):
     OK = "ok"
-    BUSY = "busy"  # Rate limited or slow right now; kept, but tried later.
+    BUSY = "busy"  # Answered, but slowly; kept, but tried later.
+    REFUSED = "refused"  # No answer (rate limited, overloaded): backup only.
     BROKEN = "broken"  # Not found, rejected or unauthorized; never picked.
 
 
@@ -67,7 +68,7 @@ SLOTS = (
         "REASONING_OPUS",
         "MODEL_FALLBACKS_OPUS",
         Role.PLANNER,
-        "medium",
+        "low",
         0,
     ),
     SlotSpec(
@@ -76,7 +77,7 @@ SLOTS = (
         "REASONING_FABLE",
         "MODEL_FALLBACKS_FABLE",
         Role.PLANNER,
-        "medium",
+        "low",
         1,
     ),
     SlotSpec(
@@ -85,7 +86,7 @@ SLOTS = (
         "REASONING_SONNET",
         "MODEL_FALLBACKS_SONNET",
         Role.CODER,
-        "medium",
+        "low",
         0,
     ),
     SlotSpec(
@@ -94,7 +95,7 @@ SLOTS = (
         "REASONING_HAIKU",
         "MODEL_FALLBACKS_HAIKU",
         Role.FAST,
-        "low",
+        "off",
         0,
     ),
     SlotSpec(
@@ -103,7 +104,7 @@ SLOTS = (
         "REASONING_GPT_6_3_ASTRA",
         "MODEL_FALLBACKS_GPT_6_3_ASTRA",
         Role.PLANNER,
-        "medium",
+        "low",
         1,
     ),
     SlotSpec(
@@ -112,7 +113,7 @@ SLOTS = (
         "REASONING_GPT_6_2_ASTRA",
         "MODEL_FALLBACKS_GPT_6_2_ASTRA",
         Role.CODER,
-        "medium",
+        "low",
         1,
     ),
     SlotSpec(
@@ -121,7 +122,7 @@ SLOTS = (
         "REASONING_GPT_6_ASTRA",
         "MODEL_FALLBACKS_GPT_6_ASTRA",
         Role.CODER,
-        "medium",
+        "low",
         2,
     ),
     SlotSpec(
@@ -130,7 +131,7 @@ SLOTS = (
         "REASONING_GPT_6_LUNA",
         "MODEL_FALLBACKS_GPT_6_LUNA",
         Role.LONG,
-        "medium",
+        "low",
         0,
     ),
     SlotSpec(
@@ -139,7 +140,7 @@ SLOTS = (
         "REASONING_VISION",
         "MODEL_FALLBACKS_VISION",
         Role.VISION,
-        "low",
+        "off",
         0,
     ),
 )
@@ -215,6 +216,10 @@ _NOT_CHAT = re.compile(
     r"starcoder|bge-|clip|ocr|-tts|aqa|antigravity-preview|customtools"
 )
 
+# They answer a tiny test but reject every real Claude Code request: CLOD caps
+# its free models at 8,000 input tokens, less than Claude Code's own prompt.
+_TOO_SMALL_FOR_CLAUDE_CODE = frozenset({"clod/clod/qwen3p5-9b"})
+
 # Rarely all down together with the others, and small context: always last.
 _LAST_RESORT_PROVIDERS = frozenset({"cloudflare"})
 # Generous free tiers first when families rank the same.
@@ -263,7 +268,7 @@ def _family_rank(model: OfferedModel, role: Role) -> int | None:
 
 
 def _usable(model: OfferedModel, role: Role) -> bool:
-    if _NOT_CHAT.search(model.name):
+    if _NOT_CHAT.search(model.name) or model.ref in _TOO_SMALL_FOR_CLAUDE_CODE:
         return False
     if role is Role.VISION and model.accepts_images is False:
         return False
@@ -288,9 +293,10 @@ def ranked_for(
                 (
                     model.provider in _LAST_RESORT_PROVIDERS,
                     context and context < _BIG_CONTEXT,
-                    # A model that was slow, overloaded or rate limited when
-                    # tested moves behind ones that answered; it stays as a
-                    # fallback.
+                    # A model that did not answer its test, then one that
+                    # answered slowly, moves behind ones that answered
+                    # quickly; both can still be fallbacks.
+                    state is Health.REFUSED,
                     state is Health.BUSY,
                     family is None,
                     family if family is not None else 0,
@@ -333,9 +339,15 @@ _CAPABLE_ROLES = frozenset({Role.PLANNER, Role.CODER, Role.LONG})
 
 
 def _lead(
-    role: Role, quick: list[OfferedModel], slow: list[OfferedModel], spread: int
+    role: Role,
+    quick: list[OfferedModel],
+    slow: list[OfferedModel],
+    refused: list[OfferedModel],
+    spread: int,
 ) -> OfferedModel:
     """Pick a slot's first model: quick before slow, but capable before small.
+
+    A model that did not answer its test leads only when no model answered.
 
     Slots sharing a role spread over the best group only, so a slow model
     never leads while a quick capable one is available.
@@ -349,7 +361,7 @@ def _lead(
         ]
     else:
         groups: list[list[OfferedModel]] = []
-    groups += [quick, slow]
+    groups += [quick, slow, refused]
     best = next(group for group in groups if group)
     return best[spread % len(best)]
 
@@ -383,12 +395,14 @@ def _chain(
     recognised = [m for m in distinct if _known_anywhere(m)]
     pool = recognised if len(recognised) > _CHAIN_LENGTH else distinct
     quick = [m for m in pool if health.get(m.ref, Health.OK) is Health.OK]
-    slow = [m for m in pool if m not in quick]
-    primary = _lead(role, quick, slow, spread)
+    refused = [m for m in pool if health.get(m.ref) is Health.REFUSED]
+    slow = [m for m in pool if m not in quick and m not in refused]
+    primary = _lead(role, quick, slow, refused, spread)
     chosen = [primary]
     # Quick, working models first (from any role), slow ones after them.
     _pick_varied([m for m in quick if m is not primary], chosen, _CHAIN_LENGTH + 1)
     _pick_varied([m for m in slow if m is not primary], chosen, _CHAIN_LENGTH + 1)
+    _pick_varied([m for m in refused if m is not primary], chosen, _CHAIN_LENGTH + 1)
     fallbacks = [m.ref for m in chosen[1:]]
     for model in last_resorts:
         if model.ref not in fallbacks and model.ref != primary.ref:

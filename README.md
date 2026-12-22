@@ -30,7 +30,7 @@
 **AnyRoute CC** lets you use **Claude Code free** of API charges with free-tier
 models from OpenRouter, NVIDIA NIM, Gemini and 60+ other providers. Run it from
 the terminal, the Claude Desktop app, VS Code or JetBrains. Claude Code's
-**Fable 5.2**, **Opus 5.5**, **Sonnet 5.5** and **Haiku 5.5** model choices,
+**Fable 5.2**, **Opus 5.6**, **Sonnet 5.6** and **Haiku 5.5** model choices,
 plus the **GPT 6 Astra**, **GPT 6.2 Astra**, **GPT 6.3 Astra** and **GPT 6 Luna** slots, each map
 to any model you pick, with automatic fallback for long jobs and a 1M context
 window. It is a Claude Code-focused fork of **Free Claude Code**.
@@ -41,7 +41,7 @@ not to Anthropic's models, and each provider's own free-tier limits apply.
 ## Features
 
 - Run [Claude Code](https://code.claude.com/docs/en/overview) on models from any supported provider.
-  - Route Claude Code's [Fable 5.2](https://www.anthropic.com/claude/fable), [Opus 5.5](https://www.anthropic.com/claude/opus), [Sonnet 5.5](https://www.anthropic.com/claude/sonnet), and [Haiku 5.5](https://www.anthropic.com/claude/haiku) choices to the models you choose, or send everything to one model.
+  - Route Claude Code's [Fable 5.2](https://www.anthropic.com/claude/fable), [Opus 5.6](https://www.anthropic.com/claude/opus), [Sonnet 5.6](https://www.anthropic.com/claude/sonnet), and [Haiku 5.5](https://www.anthropic.com/claude/haiku) choices to the models you choose, or send everything to one model.
   - Add **GPT 6 Astra**, **GPT 6.2 Astra**, **GPT 6.3 Astra** and **GPT 6 Luna** to Claude Code's `/model` picker and map each to any provider model, such as a free OpenRouter, NVIDIA NIM or Gemini model.
   - Native streaming, tool use, and interleaved thinking are preserved.
   - Pick AnyRoute models from Claude Code's native `/model` picker.
@@ -136,7 +136,9 @@ models only** or **All models** for the Model Config dropdowns and for Claude
 Code's `/model` list. OpenRouter and CLOD start on *Free models only*; Kilo, ZenMux,
 TokenRouter, NaraRoute, OrcaRouter and xKiro start on *All models*. Models you
 have already mapped always stay available. A model counts as free when the
-provider reports a zero price or names it `:free` / `-free`.
+provider reports a zero price or names it `:free` / `-free`. CLOD
+reports neither, so *Free models only* shows just the models known to work there
+without credit.
 
 ### Per-model fallback chains
 
@@ -172,6 +174,21 @@ Claude Code to check.
 **Recipe:** [Astra-style setup with free models](docs/astra-setup.md) maps every
 slot by role (planning, coding, vision), ends each chain with Cloudflare, and sets
 up long autonomous runs.
+
+**Claude Desktop still shows 200K?** Connect it from Admin, then start a *new*
+session; older sessions keep their old window. The label is what Claude plans
+for, so a model with a smaller real limit can still refuse a very long job.
+
+On some Macs, Claude Code also takes 20 seconds or more to start because it
+reads every certificate in the system keychain, and Desktop gives up on the
+window meanwhile. Using Claude Code's built-in certificates fixes that until you
+next log in (skip this if your network needs a company certificate):
+
+```bash
+launchctl setenv CLAUDE_CODE_CERT_STORE bundled
+```
+
+Then fully quit and reopen Claude Desktop.
 
 ## Quick Start
 

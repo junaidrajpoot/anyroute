@@ -17,8 +17,12 @@ def next_model_waiting() -> bool:
 
 
 async def with_next_model[T](has_next: bool, awaitable: Awaitable[T]) -> T:
-    """Await ``awaitable`` with :func:`next_model_waiting` set to ``has_next``."""
-    token = _HAS_NEXT_MODEL.set(has_next)
+    """Await ``awaitable`` with :func:`next_model_waiting` set to ``has_next``.
+
+    An outer ``True`` stays in force: a caller testing a single model also wants
+    its refusal at once.
+    """
+    token = _HAS_NEXT_MODEL.set(has_next or _HAS_NEXT_MODEL.get())
     try:
         return await awaitable
     finally:

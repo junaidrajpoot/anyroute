@@ -12,14 +12,14 @@ offers today. A model that is gone gets skipped like any failed model.
 
 ## 1. Map slots by role
 
-Claude Code uses **Opus 5.5 / Fable 5.2** for planning (Plan Mode) and hard
-reasoning, **Sonnet 5.5** for edits and terminal commands, and **Haiku 5.5**
+Claude Code uses **Opus 5.6 / Fable 5.2** for planning (Plan Mode) and hard
+reasoning, **Sonnet 5.6** for edits and terminal commands, and **Haiku 5.5**
 for small background tasks. The GPT slots are extra choices in `/model`.
 
 | Slot | Role | Primary (example) | Fallbacks, in order (example) |
 | --- | --- | --- | --- |
-| Opus 5.5, Fable 5.2 | Planning, multi-file reasoning | `nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b` | `open_router/qwen/qwen3-coder:free`, then Cloudflare |
-| Sonnet 5.5 | File edits, bash, tool calls | `open_router/qwen/qwen3-coder:free` | `nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b`, then Cloudflare |
+| Opus 5.6, Fable 5.2 | Planning, multi-file reasoning | `nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b` | `open_router/qwen/qwen3-coder:free`, then Cloudflare |
+| Sonnet 5.6 | File edits, bash, tool calls | `open_router/qwen/qwen3-coder:free` | `nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b`, then Cloudflare |
 | Haiku 5.5 | Quick lookups and summaries | a small, fast free model | Cloudflare |
 | GPT 6.3 Astra | Coding and code migrations | `open_router/qwen/qwen3-coder:free` | Nemotron 3 Ultra, a GitHub Copilot model, then Cloudflare |
 | GPT 6.2 Astra | General coding | Nemotron 3 Ultra | Qwen3 Coder, then Cloudflare |

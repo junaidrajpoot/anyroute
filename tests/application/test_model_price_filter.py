@@ -114,3 +114,12 @@ def test_provider_dialog_offers_a_choice_list() -> None:
         "paid",
         "all",
     ]
+
+
+def test_clod_shows_only_models_known_to_work_without_credit() -> None:
+    """CLOD lists no prices, so an unknown price there must not pass as free."""
+    settings = Settings.model_validate({})
+    assert shown_by_filter(settings, _info("clod/clod/qwen3p5-9b", None))
+    assert not shown_by_filter(settings, _info("clod/clod/deepseek-v4-pro", None))
+    everything = settings_from_env({"CLOD_MODEL_FILTER": "all"})
+    assert shown_by_filter(everything, _info("clod/clod/deepseek-v4-pro", None))

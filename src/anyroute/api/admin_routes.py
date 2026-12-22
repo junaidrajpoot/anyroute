@@ -430,6 +430,9 @@ async def recommend_models(
                     health[ref] = state
                     reasons[ref] = reason
                 plan = recommend(offered, health)
+            # Suggest only what was actually tested.
+            offered = [model for model in offered if model.ref in tested]
+            plan = recommend(offered, health)
         finally:
             await lease.release()
     return _no_store(

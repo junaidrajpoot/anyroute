@@ -98,6 +98,17 @@ SUPPORTED_CLAUDE_MODELS = [
         created_at=DISCOVERED_MODEL_CREATED_AT,
     ),
     ModelResponse(
+        id="claude-opus-5-6",
+        display_name="Claude Opus 5.6",
+        created_at=DISCOVERED_MODEL_CREATED_AT,
+    ),
+    ModelResponse(
+        id="claude-sonnet-5-6",
+        display_name="Claude Sonnet 5.6",
+        created_at=DISCOVERED_MODEL_CREATED_AT,
+    ),
+    # Older Claude Desktop versions hide claude-... ids newer than themselves.
+    ModelResponse(
         id="claude-opus-5-5",
         display_name="Claude Opus 5.5",
         created_at=DISCOVERED_MODEL_CREATED_AT,

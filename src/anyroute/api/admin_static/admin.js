@@ -368,7 +368,9 @@ function autoSetChip(result) {
   chip.textContent = !result ? "not tested"
     : result.status === "ok" ? (seconds ? `works · ${Math.round(Number(seconds))}s` : "works")
     : slow ? (seconds ? `slow · ${Math.round(Number(seconds))}s` : "slow to start")
-    : result.status === "busy" ? "busy now" : "failed";
+    : result.status === "refused" ? "no answer"
+    : result.status === "busy" ? "busy now"
+    : result.reason === "needs payment" ? "needs payment" : "failed";
   if (result?.reason) chip.title = result.reason;
   return chip;
 }

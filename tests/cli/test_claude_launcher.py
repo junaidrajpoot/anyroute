@@ -93,7 +93,7 @@ def test_claude_overrides_settings_env_that_routes_elsewhere(
                 "ANTHROPIC_BASE_URL": proxy,
                 "ANTHROPIC_API_BASE_URL": proxy,
                 "ANTHROPIC_MODEL": "default",
-                "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-5",
+                "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-6",
                 "ANTHROPIC_API_KEY": "launcher-test-token",
                 "CLAUDE_CODE_USE_BEDROCK": "0",
             }

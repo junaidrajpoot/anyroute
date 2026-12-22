@@ -639,6 +639,7 @@ kbd {
   color: var(--ok);
 }
 
+.auto-set-chip.refused,
 .auto-set-chip.busy {
   background: var(--warn-bg);
   color: var(--warn);
