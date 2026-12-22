@@ -395,7 +395,12 @@ stop_ar_servers_for_update() {
 restart_desktop_app_after_update() {
     [ "$restart_desktop_after_update" -eq 1 ] || return 0
     [ "$(uname -s)" = "Darwin" ] || return 0
-    for app in "$HOME/Applications/AnyRoute CC.app" "/Applications/AnyRoute CC.app"; do
+    for app in "/Applications/AnyRoute CC.app" "$HOME/Applications/AnyRoute CC.app"; do
+        # On a shared Mac, the first one can be another user's copy.
+        if [ "$app" = "/Applications/AnyRoute CC.app" ] &&
+            [ "$(cat "$app/Contents/Resources/.anyroute-home" 2>/dev/null)" != "$HOME" ]; then
+            continue
+        fi
         if [ -d "$app" ]; then
             step "Reopening AnyRoute CC"
             open "$app" 2>/dev/null || true
@@ -917,7 +922,11 @@ install_macos_desktop_app() {
 
 show_installer_next_steps() {
     if [ "$desktop_ready" -eq 1 ]; then
-        printf '\nAnyRoute CC is installed and verified. Open AnyRoute CC from Applications or the desktop to run it in the background.\n'
+        printf '\nAnyRoute CC is installed and verified.\n\n'
+        printf 'To start it: press Cmd+Space, type AnyRoute CC, and press Return.\n'
+        printf 'It is also in your Applications folder, with a shortcut on your desktop.\n'
+        printf 'It has no window: look for its icon in the menu bar, at the top right of\n'
+        printf 'the screen. Click the icon to open Admin, restart, or quit.\n\n'
         printf 'For terminal use, start the proxy with: ar-server\n'
     else
         printf '\nAnyRoute CC is installed and verified. Start the proxy with: ar-server\n'

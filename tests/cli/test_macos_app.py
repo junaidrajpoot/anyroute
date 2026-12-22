@@ -110,6 +110,9 @@ def installer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, runtime: object):
     monkeypatch.setattr(macos_app, "files", replace_files)
     monkeypatch.setattr(macos_app.Path, "home", lambda: home)
     monkeypatch.setattr(macos_app.sys, "platform", "darwin")
+    # An isolated home never touches the shared Applications folder.
+    monkeypatch.setattr(macos_app, "login_home", lambda: None)
+    monkeypatch.setattr(macos_app, "SYSTEM_APPLICATIONS", tmp_path / "Applications")
     calls = []
 
     def sign(command: list[str], **kwargs: object):
@@ -259,3 +262,73 @@ def test_unrelated_desktop_item_is_preserved(
     item.write_text("unrelated")
     macos_app.install()
     assert item.read_text() == "unrelated"
+
+
+@pytest.fixture
+def system_folder(
+    installer: tuple[Path, Path, list[list[str]]], monkeypatch: pytest.MonkeyPatch
+) -> tuple[Path, Path]:
+    home, _resources, _calls = installer
+    macos_app.SYSTEM_APPLICATIONS.mkdir()
+    monkeypatch.setattr(macos_app, "login_home", lambda: home)
+    return home, macos_app.SYSTEM_APPLICATIONS / macos_app.APP_NAME
+
+
+def test_app_goes_to_the_main_applications_folder(
+    system_folder: tuple[Path, Path],
+) -> None:
+    home, app = system_folder
+    assert macos_app.install() == app
+    assert macos_app.belongs_to(app, home)
+    assert (home / "Desktop/AnyRoute CC.app").readlink() == app
+    assert not (home / "Applications").exists()
+    assert macos_app.install() == app
+    assert list(app.parent.iterdir()) == [app]
+
+
+def test_update_moves_an_older_personal_install(
+    system_folder: tuple[Path, Path],
+) -> None:
+    home, app = system_folder
+    old = owned_app(home)
+    (home / "Desktop").mkdir()
+    (home / "Desktop/AnyRoute CC.app").symlink_to(old, target_is_directory=True)
+    assert macos_app.install() == app
+    assert not old.exists()
+    assert (home / "Desktop/AnyRoute CC.app").readlink() == app
+
+
+def test_another_users_copy_is_never_replaced(
+    system_folder: tuple[Path, Path],
+) -> None:
+    home, app = system_folder
+    macos_app.install()
+    marker = app / "Contents/Resources" / macos_app.HOME_FILE
+    marker.write_text("/Users/someone-else\n")
+    assert macos_app.install() == home / "Applications/AnyRoute CC.app"
+    assert marker.read_text() == "/Users/someone-else\n"
+
+
+def test_blocked_applications_folder_falls_back_to_the_personal_one(
+    system_folder: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home, app = system_folder
+    rename = Path.rename
+
+    def deny(path: Path, destination: Path):
+        if destination == app:
+            raise PermissionError("managed Mac")
+        return rename(path, destination)
+
+    monkeypatch.setattr(Path, "rename", deny)
+    assert macos_app.install() == home / "Applications/AnyRoute CC.app"
+    assert list(app.parent.iterdir()) == []
+
+
+def test_isolated_home_keeps_its_own_applications_folder(
+    installer: tuple[Path, Path, list[list[str]]],
+) -> None:
+    home, _resources, _calls = installer
+    macos_app.SYSTEM_APPLICATIONS.mkdir()
+    assert macos_app.install() == home / "Applications/AnyRoute CC.app"
+    assert list(macos_app.SYSTEM_APPLICATIONS.iterdir()) == []

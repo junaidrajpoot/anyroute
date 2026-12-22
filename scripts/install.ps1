@@ -1044,7 +1044,13 @@ function Install-ArDesktopShortcuts {
 function Show-InstallerNextSteps {
     Write-Host "`nAnyRoute CC is installed and verified."
     if ($script:DesktopReady) {
-        Write-Host "Open the AnyRoute CC desktop shortcut to run it in the background."
+        Write-Host ""
+        Write-Host "To start it: press the Windows key, type AnyRoute CC, and press Enter."
+        Write-Host "You can also double-click the AnyRoute CC shortcut on your desktop."
+        Write-Host "It has no window: look for its icon next to the clock on the taskbar."
+        Write-Host "If you don't see it, click the small ^ arrow there. Click the icon to"
+        Write-Host "open Admin, restart, or quit."
+        Write-Host ""
     }
     Write-Host "For terminal use, start the proxy with: ar-server"
     if ($script:InstallClaudeCode) {

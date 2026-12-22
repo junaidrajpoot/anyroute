@@ -958,3 +958,40 @@ def test_uninstallers_guard_running_commands_and_preserve_shared_owners() -> Non
         assert "is not installed" in text
         assert "no tool" not in text
         assert "nothing to uninstall" not in text
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX uninstaller")
+@pytest.mark.parametrize("mine", [True, False])
+def test_uninstall_sh_removes_only_this_users_copy_from_the_shared_folder(
+    posix_uninstall_harness: PosixUninstallHarness, tmp_path: Path, mine: bool
+) -> None:
+    home = posix_uninstall_harness.home
+    shared = tmp_path / "Shared Applications"
+    app = shared / "AnyRoute CC.app"
+    resources = app / "Contents/Resources"
+    resources.mkdir(parents=True)
+    (resources / ".anyroute-owner").write_text("io.github.junaidrajpoot.anyroute\n")
+    (resources / ".anyroute-home").write_text(f"{home if mine else '/Users/other'}\n")
+    personal = home / "Applications/AnyRoute CC.app"
+    link = home / "Desktop/AnyRoute CC.app"
+    if mine:
+        shutil.rmtree(personal)
+        link.unlink()
+        link.symlink_to(app, target_is_directory=True)
+    source = (_repo_root() / "scripts/uninstall.sh").read_text(encoding="utf-8")
+    assert source.count('"/Applications/') == 1
+    script = tmp_path / "uninstall.sh"
+    script.write_text(
+        source.replace('"/Applications/', f'"{shared}/'), encoding="utf-8"
+    )
+    result = subprocess.run(
+        ["/bin/sh", str(script)],
+        env=posix_uninstall_harness.env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert app.exists() is not mine
+    assert not link.is_symlink()
+    assert not personal.exists()

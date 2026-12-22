@@ -214,11 +214,22 @@ The installer sets up AnyRoute CC and Claude Code. When prompted, you can option
 
 #### Windows
 
-Open **AnyRoute CC** from your desktop or Start menu.
+1. Press the **Windows key**, type **AnyRoute CC**, and press **Enter**. You can
+   also double-click the **AnyRoute CC** shortcut on your desktop.
+2. The Admin page opens in your browser. AnyRoute itself has no window.
+3. Its icon sits next to the clock on the taskbar. If you don't see it, click the
+   small **^** arrow there. Click the icon to open Admin, restart, or quit.
 
 #### macOS
 
-Open **AnyRoute CC** from your desktop or Applications folder.
+1. Press **Cmd+Space**, type **AnyRoute CC**, and press **Return**. It is also in
+   your **Applications** folder, with a shortcut on your desktop.
+2. The Admin page opens in your browser. AnyRoute has no window and no Dock icon.
+3. Its icon sits in the **menu bar** at the top right of the screen. Click it to
+   open Admin, restart, or quit.
+
+If you can't write to the main Applications folder, for example on a managed work
+Mac, the app goes to the **Applications** folder inside your home folder instead.
 
 #### Linux
 
@@ -232,19 +243,19 @@ AnyRoute listens on `http://127.0.0.1:8462`, a port chosen so it can run next to
 upstream free-claude-code (8082) and other local gateways. Installs from before
 v1.2 keep 8082. To change it, set **Port** under **Runtime** in Admin.
 
-AnyRoute opens the Admin UI after starting. On Windows and macOS, use the tray or
-menu-bar icon to open Admin, restart, or quit. When using `ar-server`, keep its
-terminal open.
+If the Admin page doesn't open by itself, go to
+[http://127.0.0.1:8462/admin](http://127.0.0.1:8462/admin). When using
+`ar-server`, keep its terminal open.
 
 <a id="nvidia-nim-provider"></a>
 
 ### 3. Configure NVIDIA NIM
 
 1. Create an API key at [build.nvidia.com/settings/api-keys](https://build.nvidia.com/settings/api-keys).
-2. Open the Admin UI URL from the server log.
+2. Open the Admin page.
 3. Open NVIDIA NIM in **Providers**, click **Add key**, paste the key, and click **Save**.
-4. Leave `MODEL` on the default `nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b`, or search the model dropdown and select another model.
-5. Click **Apply** to save your model selection.
+4. Click **Auto-set best models**. It tests the models your keys can use and suggests ones that answer right now.
+5. Check the suggestion and click **Apply**.
 
 To protect the local proxy with a bearer token, enable **Proxy Authentication**
 in Admin.

@@ -224,9 +224,10 @@ verify_ar_commands_removed() {
 }
 
 macos_app_is_ar_owned() {
-    app_dir=$1
-    [ -d "$app_dir" ] && [ ! -L "$app_dir" ] || return 1
-    for owner_file in "$app_dir/Contents/Resources/$AR_MACOS_OWNER_FILE" "$app_dir/Contents/$AR_MACOS_OWNER_FILE"; do
+    # POSIX sh has no local variables: never reuse a caller's name here.
+    checked_app=$1
+    [ -d "$checked_app" ] && [ ! -L "$checked_app" ] || return 1
+    for owner_file in "$checked_app/Contents/Resources/$AR_MACOS_OWNER_FILE" "$checked_app/Contents/$AR_MACOS_OWNER_FILE"; do
         if [ -f "$owner_file" ] && [ "$(cat "$owner_file")" = "$AR_MACOS_BUNDLE_ID" ]; then
             return 0
         fi
@@ -234,11 +235,26 @@ macos_app_is_ar_owned() {
     return 1
 }
 
+# The shared Applications folder can hold another user's copy: leave it alone.
+macos_app_is_mine() {
+    macos_app_is_ar_owned "$1" || return 1
+    home_file="$1/Contents/Resources/.anyroute-home"
+    [ -f "$home_file" ] && [ "$(cat "$home_file")" = "$HOME" ]
+}
+
 remove_macos_desktop_app() {
     [ "$(uname -s)" = "Darwin" ] || return 0
 
     app_dir="$HOME/Applications/AnyRoute CC.app"
     desktop_link="$HOME/Desktop/AnyRoute CC.app"
+    system_app="/Applications/AnyRoute CC.app"
+    if macos_app_is_mine "$system_app"; then
+        if [ -L "$desktop_link" ] && [ "$(readlink "$desktop_link")" = "$system_app" ]; then
+            run rm -f "$desktop_link"
+        fi
+        run rm -rf "$system_app"
+        [ -e "$app_dir" ] || return 0
+    fi
 
     if ! macos_app_is_ar_owned "$app_dir"; then
         if [ -e "$app_dir" ] || [ -L "$app_dir" ]; then

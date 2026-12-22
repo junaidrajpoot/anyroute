@@ -18,6 +18,10 @@ from anyroute.cli.desktop_assets import export_app_icon
 
 BUNDLE_ID = "io.github.junaidrajpoot.anyroute"
 OWNER_FILE = ".anyroute-owner"
+# Whose install a copy in the shared folder is: Macs can have several users.
+HOME_FILE = ".anyroute-home"
+APP_NAME = "AnyRoute CC.app"
+SYSTEM_APPLICATIONS = Path("/Applications")
 
 
 def runtime_settings() -> tuple[dict[str, str], str]:
@@ -65,12 +69,57 @@ def is_owned(app: Path) -> bool:
     return False
 
 
+def belongs_to(app: Path, home: Path) -> bool:
+    """Whether this user installed the copy in the shared Applications folder."""
+    marker = app / "Contents/Resources" / HOME_FILE
+    return (
+        is_owned(app)
+        and marker.is_file()
+        and marker.read_text(encoding="utf-8").strip() == str(home)
+    )
+
+
+def login_home() -> Path | None:
+    """The account's real home; a different HOME means an isolated install."""
+    if sys.platform == "win32":
+        return None
+    import pwd
+
+    return Path(pwd.getpwuid(os.getuid()).pw_dir)
+
+
+def _can_use_system_folder(home: Path) -> bool:
+    app = SYSTEM_APPLICATIONS / APP_NAME
+    return (
+        home == login_home()
+        and os.access(SYSTEM_APPLICATIONS, os.W_OK | os.X_OK)
+        and (not (app.exists() or app.is_symlink()) or belongs_to(app, home))
+    )
+
+
 def install() -> Path:
-    """Sign a complete sibling bundle before replacing an AnyRoute-owned application."""
+    """Install where people look: Applications, else the user's own Applications."""
     if sys.platform != "darwin":
         raise ValueError("Application installation is supported only on macOS.")
     home = Path.home()
-    app = home / "Applications/AnyRoute CC.app"
+    personal = home / "Applications" / APP_NAME
+    app = personal
+    if _can_use_system_folder(home):
+        try:
+            app = _publish(SYSTEM_APPLICATIONS / APP_NAME, home)
+        except PermissionError as error:
+            print(f"Using {personal.parent} instead: {error}", file=sys.stderr)
+    if app == personal:
+        _publish(personal, home)
+    elif is_owned(personal):
+        # Earlier versions installed here; one copy avoids opening a stale app.
+        shutil.rmtree(personal, ignore_errors=True)
+    _link_on_desktop(home, app, personal)
+    return app
+
+
+def _publish(app: Path, home: Path) -> Path:
+    """Sign a complete sibling bundle before replacing an AnyRoute-owned application."""
     if (app.exists() or app.is_symlink()) and not is_owned(app):
         raise ValueError(f"An app not managed by AnyRoute CC already exists at {app}.")
     settings, architecture = runtime_settings()
@@ -94,6 +143,7 @@ def install() -> Path:
         executable.chmod(0o755)
         export_app_icon(resources / "AppIcon.icns")
         (resources / OWNER_FILE).write_text(BUNDLE_ID + "\n", encoding="utf-8")
+        (resources / HOME_FILE).write_text(f"{home}\n", encoding="utf-8")
         with (resources / "runtime.plist").open("wb") as stream:
             plistlib.dump(settings, stream)
         with (contents / "Info.plist").open("wb") as stream:
@@ -132,12 +182,19 @@ def install() -> Path:
             print(
                 f"The previous application is preserved at {backup}.", file=sys.stderr
             )
-    desktop = home / "Desktop/AnyRoute CC.app"
+    return app
+
+
+def _link_on_desktop(home: Path, app: Path, personal: Path) -> None:
+    desktop = home / "Desktop" / APP_NAME
     desktop.parent.mkdir(parents=True, exist_ok=True)
-    if desktop.is_symlink() and desktop.readlink() == app:
-        return app
+    if desktop.is_symlink():
+        target = desktop.readlink()
+        if target == app:
+            return
+        if target == personal:
+            desktop.unlink()
     if desktop.exists() or desktop.is_symlink():
         print(f"A non-AnyRoute item already exists at {desktop}; leaving it unchanged.")
     else:
         desktop.symlink_to(app, target_is_directory=True)
-    return app

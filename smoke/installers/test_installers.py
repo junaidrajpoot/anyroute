@@ -1155,7 +1155,7 @@ def test_install_sh_stops_if_macos_bundle_setup_fails(
     assert "Command failed with exit code 37" in result.stderr
     assert "AnyRoute CC is installed and verified." in result.stdout
     assert "Start the proxy with: ar-server" in result.stdout
-    assert "Open AnyRoute CC from Applications" not in result.stdout
+    assert "press Cmd+Space" not in result.stdout
     assert not (posix_harness.root / "home" / "Desktop" / "AnyRoute CC.app").exists()
 
 
