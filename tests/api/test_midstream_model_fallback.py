@@ -7,6 +7,7 @@ import pytest
 from anyroute.application.model_fallback import stream_model_candidates
 from anyroute.application.response_collection import WireProtocol
 from anyroute.application.routing import ProviderModelCandidate
+from anyroute.core import fallback_scope
 from anyroute.core.anthropic.sse import parse_sse_text
 from anyroute.core.json_types import JsonObject, JsonValue
 from anyroute.core.reasoning import ReasoningPolicy
@@ -137,6 +138,57 @@ async def test_messages_fallback_accepts_partial_output_slots(
                 if block.get("type") == "text"
             )
     assert ("Find 17." in str(bodies[0]["messages"])) is (case != "text_empty_part")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("source", ["chat", "messages", "responses"])
+@pytest.mark.parametrize("unfinished_call", [False, True])
+async def test_slow_reply_that_breaks_moves_on_at_once(
+    source: str, unfinished_call: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Repeating minutes of slow output on the same model helps nobody."""
+    monkeypatch.setattr(fallback_scope, "SLOW_REPLY_SECONDS", 0.0)
+    broken = (
+        after_text(source, partial_tool(source))
+        if unfinished_call
+        else text_events(source, "Before. ", complete=False)
+    )
+    async with (
+        _harness(source, lambda _: (200, broken), max_attempts=5) as (first, slow, _),
+        _harness("chat", lambda _: (200, text_events("chat", "Done."))) as (
+            second,
+            next_bodies,
+            _,
+        ),
+    ):
+        raw = await delivered_candidates(
+            [first, second], "messages", tools=_tools("messages")
+        )
+    assert (len(slow), len(next_bodies)) == (1, 1)
+    events = parse_sse_text(raw)
+    assert_completed(events, "messages")
+    assert public_text(events, "messages") == "Before. Done."
+
+
+@pytest.mark.asyncio
+async def test_slow_reply_without_another_model_is_still_repaired(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(fallback_scope, "SLOW_REPLY_SECONDS", 0.0)
+    async with _harness(
+        "chat",
+        lambda bodies: (
+            (
+                200,
+                text_events("chat", "Hello " if len(bodies) == 1 else "there."),
+            )
+            if len(bodies) > 1
+            else (200, text_events("chat", "Hello ", complete=False))
+        ),
+    ) as (only, bodies, _):
+        raw = await delivered_candidates([only], "messages")
+    assert len(bodies) == 2
+    assert public_text(parse_sse_text(raw), "messages") == "Hello there."
 
 
 @pytest.mark.asyncio

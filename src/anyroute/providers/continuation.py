@@ -324,6 +324,7 @@ def public_recovery(
     retryable: bool,
     normal_stop_seen: bool,
     source: SourceRecoveryState,
+    give_way: bool = False,
 ) -> PublicRecovery | None:
     delivery = execution.delivery
     if delivery is None or not delivery.content_released:
@@ -357,7 +358,7 @@ def public_recovery(
             usage_estimated=True,
         )
         return PublicRecovery()
-    if not execution.can_attempt:
+    if give_way or not execution.can_attempt:
         trace_event(
             stage="provider",
             event="provider.recovery.exhausted",

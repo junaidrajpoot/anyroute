@@ -7,6 +7,7 @@ body), then admission's verdict, then a clean restart, then public recovery of
 delivered content, and finally the terminal failure.
 """
 
+import asyncio
 import sys
 from collections.abc import AsyncGenerator, AsyncIterator, Callable, Mapping
 from contextlib import aclosing
@@ -21,6 +22,7 @@ from anyroute.core.continuation_request import (
     UpstreamProtocol,
 )
 from anyroute.core.failures import ExecutionFailure
+from anyroute.core.fallback_scope import next_model_should_continue
 from anyroute.core.json_types import JsonObject
 from anyroute.core.stream_output import StreamOutput
 from anyroute.core.stream_recovery import ContinuationSeed
@@ -176,7 +178,9 @@ async def _attempts(
         **(plan.sent_fields(body) if plan.sent_fields is not None else {}),
     )
     source: SourceRecoveryState | None = None
+    clock = asyncio.get_running_loop().time
     while execution.can_attempt:
+        started = clock()
         source = SourceRecoveryState(execution, previous=source)
         attempt = plan.start(
             AttemptContext(body, operation_kind, history, source, request)
@@ -209,6 +213,7 @@ async def _attempts(
                 history=history,
                 operation_kind=operation_kind,
                 source=source,
+                elapsed=clock() - started,
             )
             match resolution:
                 case _Retry(body=next_body):
@@ -270,6 +275,7 @@ class _Shell:
         history: RequestHistory,
         operation_kind: ProviderOperationKind,
         source: SourceRecoveryState,
+        elapsed: float,
     ) -> _Resolution:
         plan = self._plan
         execution = self._execution
@@ -335,6 +341,15 @@ class _Shell:
             if admission is not None
             else classify(error).retryable_mid_stream
         )
+        # Repeating a reply that was slow before it broke costs that time again.
+        give_way = next_model_should_continue(elapsed)
+        logger.info(
+            "{}: reply interrupted after {:.0f}s ({}): {}",
+            plan.provider_name,
+            elapsed,
+            type(underlying_provider_error(error)).__name__,
+            "the next model continues" if give_way else "resolving on this model",
+        )
         step = next_step(
             stage=stage,
             admission_retry_allowed=(
@@ -342,7 +357,7 @@ class _Shell:
             ),
             retryable=retryable,
             content_released=content_released,
-            attempts_remaining=execution.attempts_remaining,
+            attempts_remaining=0 if give_way else execution.attempts_remaining,
             normal_stop_seen=normal_stop_seen,
         )
         if step is NextStep.RETRY:
@@ -367,6 +382,7 @@ class _Shell:
                 retryable=retryable,
                 normal_stop_seen=normal_stop_seen,
                 source=source,
+                give_way=give_way,
             )
             if recovered is not None:
                 if recovered.body is None:

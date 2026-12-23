@@ -33,7 +33,7 @@ Change `[YOUR IDEA]` in the first line, then paste this:
 ```text
 Make an animated video about: [YOUR IDEA]
 
-1. Read index.html in this folder. The comment at the top explains everything you can use.
+1. Read only the first 69 lines of index.html in this folder (Read tool, limit 69). They explain everything you can use. The rest is the drawing engine: do not read it.
 2. Think of a clear little story with 5 scenes of 6 seconds: a beginning, a problem or a journey, and a happy ending.
 3. In index.html, use the Edit tool to replace this one line with your video, in exactly the same format as the example in the comment:
 let video = null; // YOUR VIDEO GOES HERE
@@ -44,6 +44,7 @@ Rules:
 - Every scene needs a title, a place, a caption and 3 to 5 things. At least one thing moves.
 - Choose emoji that really show the story.
 - Use only words from the lists in the comment. Change nothing else in index.html.
+- Never use the Write tool on index.html and never rewrite the whole file. If an edit fails, read those lines again and retry the same small edit.
 - Finish by checking the commas and brackets.
 ```
 
@@ -79,7 +80,7 @@ folder:
 ```text
 Make the video in index.html 2 minutes long. Write part 2, part 3 and part 4, then stop.
 
-1. Read index.html: the comment at the top, and the scenes that are already there.
+1. Read only the first 260 lines of index.html (Read tool, limit 260), up to the line that says STOP READING HERE: the comment, and the scenes that are already there.
 2. Continue the same story with 5 new scenes of 6 seconds in each part:
    - Part 2: the main character meets someone new and starts a bigger adventure.
    - Part 3: something goes wrong, and it looks impossible.
@@ -92,6 +93,7 @@ Rules:
 - Use exactly the same format, main character and colours as the scenes that are already there.
 - Never use the same place twice in a row. Use at least 4 different places in each part, from the list of places in the comment.
 - Every scene has a new title, a new caption, and 3 to 5 things that were not all in the scene before. At least one thing moves.
+- Never use the Write tool on index.html and never rewrite the whole file. Make one small edit for each part.
 - Do not change the scenes that are already there. Leave the lines for part 5 and part 6 as they are.
 - Check the commas and brackets after each part.
 ```
@@ -123,6 +125,11 @@ while it records. A 3-minute video takes about 3 minutes to save.
   other parts of the video keep working.
 - Something looks wrong? Tell Claude in plain words: "In scene 2, use a bus
   instead of a car."
+- **It got slow?** Start a new chat for each step, work on one video at a time, and
+  give every video its own folder.
+- **The page is blank or broken?** Claude may have replaced the whole file.
+  Download the starter page again and start over: that is much faster than letting
+  Claude rebuild it.
 - For a new video, download the starter page again into a new folder.
 - The style is simple cartoons with emoji. It suits short stories and explainers,
   not realistic video.

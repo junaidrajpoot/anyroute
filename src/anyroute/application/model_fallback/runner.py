@@ -194,10 +194,12 @@ async def _stream_round(
                     chunk = await _before(
                         None if candidate_committed else deadline,
                         # Once output reached the client, the provider may
-                        # retry normally: a handover would cost more.
+                        # retry normally: a handover would cost more, unless
+                        # the reply was slow before it broke.
                         with_next_model(
-                            has_next and not candidate_committed,
+                            has_next,
                             anext(provider_stream),
+                            reply_started=candidate_committed,
                         ),
                     )
                 except _Stalled:

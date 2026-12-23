@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <!--
 VIDEO STARTER: this page draws, plays and saves your video.
-You only describe the scenes. Near the end of this file there is one line that says YOUR VIDEO GOES HERE.
-Replace that one line with your video. Change nothing else.
+You only describe the scenes. Right below this comment there is one line that says YOUR VIDEO GOES HERE.
+Replace that one line with your video, using the Edit tool. Never use the Write tool on this file: it would erase the engine.
 Below it are lines for PART 2 to PART 6, which make the video longer. Each part is a list of 5 more scenes:
   let part2 = [ { title: ... }, { title: ... }, { title: ... }, { title: ... }, { title: ... } ];
 Example of a video that has only one scene (write 5):
@@ -47,6 +47,26 @@ action    person: stand, walk, run, wave, jump, cheer, sad, dance, sit
 colour    clothes colour of a person, like "#e53935". Keep it the same in every scene.
 holds     an emoji in a person's hand     say   a few words in a speech bubble
 -->
+<script>window.early = []; window.onerror = (message, file, row) => { early.push(message + " (line " + row + ")"); };</script>
+<script>
+let video = null; // YOUR VIDEO GOES HERE
+</script>
+<script>
+let part2 = []; // PART 2 GOES HERE
+</script>
+<script>
+let part3 = []; // PART 3 GOES HERE
+</script>
+<script>
+let part4 = []; // PART 4 GOES HERE
+</script>
+<script>
+let part5 = []; // PART 5 GOES HERE
+</script>
+<script>
+let part6 = []; // PART 6 GOES HERE
+</script>
+<!-- ===== STOP READING HERE. Everything below is the finished drawing engine. Never read, change or rewrite it. ===== -->
 <html><head><meta charset="utf-8"><title>Video starter</title>
 <style>
 body { margin: 0; background: #14121c; color: #fff; font: 16px sans-serif; text-align: center; }
@@ -64,6 +84,7 @@ button { background: #6d5df6; color: #fff; border: 0; border-radius: 12px; paddi
 let canvas = document.querySelector("canvas"), ctx = canvas.getContext("2d"), TAU = Math.PI * 2;
 function problem(text) { let box = document.getElementById("problem"); if (!box.textContent) box.textContent = "Problem in the video: " + text; }
 window.onerror = (message, file, row) => problem(message + " (line " + row + ")");
+early.forEach(problem);
 
 function move(from, to, s, seconds) { let p = Math.max(0, Math.min(1, s / (seconds || 1))); return from + (to - from) * p * p * (3 - 2 * p); }
 function sway(s, amount, speed) { return Math.sin(s * (speed || 1) * 3) * amount; }
@@ -291,24 +312,6 @@ function playMusic(name, t, total, playing) {
     if (mood.beat && i % 2) tap(at, 0.05, 0.05);
   }
 }
-</script>
-<script>
-let video = null; // YOUR VIDEO GOES HERE
-</script>
-<script>
-let part2 = []; // PART 2 GOES HERE
-</script>
-<script>
-let part3 = []; // PART 3 GOES HERE
-</script>
-<script>
-let part4 = []; // PART 4 GOES HERE
-</script>
-<script>
-let part5 = []; // PART 5 GOES HERE
-</script>
-<script>
-let part6 = []; // PART 6 GOES HERE
 </script>
 <script>
 let time = 0, playing = true, last = 0, scenes = [], total = 30;
