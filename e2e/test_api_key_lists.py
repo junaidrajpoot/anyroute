@@ -206,6 +206,30 @@ def test_process_owned_list_disables_all_editing_controls(
         expect(control).to_be_disabled()
 
 
+@pytest.mark.parametrize(
+    "admin_base_url", [{"NVIDIA_NIM_API_KEY": "key-from-computer"}], indirect=True
+)
+def test_key_set_on_the_computer_explains_why_it_is_locked(
+    page: Page, admin_base_url: str
+):
+    page.goto(admin_base_url + "/admin")
+    dialog = open_provider(page, "nvidia_nim")
+    help_text = dialog.locator(".field-locked-help")
+    expect(help_text).to_have_count(1)
+    expect(dialog.locator(".api-key-row input")).to_have_attribute(
+        "placeholder", "Already set on this computer"
+    )
+    expect(help_text).to_contain_text("already has a setting called NVIDIA_NIM_API_KEY")
+    expect(help_text.locator("li").first).not_to_be_visible()
+    help_text.get_by_text("How to change it").click()
+    expect(help_text.locator("li").first).to_contain_text("Windows:")
+    expect(help_text).to_contain_text("restart your computer")
+    expect(help_text).not_to_contain_text("key-from-computer")
+    close_provider(page)
+    dialog = open_provider(page, "gemini")
+    expect(dialog.locator(".field-locked-help")).to_have_count(0)
+
+
 def test_conflict_preserves_draft_and_reopening_loads_fresh_references(
     page: Page, admin_base_url: str
 ):

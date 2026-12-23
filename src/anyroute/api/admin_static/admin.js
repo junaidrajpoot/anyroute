@@ -60,7 +60,7 @@ function sourceLabel(source) {
   const labels = {
     default: "default",
     managed_env: "",
-    process: "process env",
+    process: "set on this computer,",
   };
   return Object.prototype.hasOwnProperty.call(labels, source) ? labels[source] : source;
 }
@@ -1127,6 +1127,50 @@ function renderRouteFallbacks(name, field) {
 }
 
 function renderField(field) {
+  const wrapper = renderFieldControl(field);
+  if (field.locked && field.source === "process") {
+    wrapper.appendChild(lockedFieldHelp(field));
+  }
+  return wrapper;
+}
+
+// A computer-wide environment variable wins over Admin, often left behind by
+// another tool. Say so in plain words, with the way out.
+function lockedFieldHelp(field) {
+  const name = () => {
+    const code = document.createElement("code");
+    code.textContent = field.key;
+    return code;
+  };
+  const help = document.createElement("div");
+  help.className = "field-locked-help";
+  help.setAttribute("role", "note");
+  const reason = document.createElement("p");
+  reason.append(
+    "Your computer already has a setting called ", name(),
+    ", often added by another tool. AnyRoute is using it, so it can't be changed here.",
+  );
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = "How to change it";
+  const steps = document.createElement("ul");
+  const step = (system, ...parts) => {
+    const item = document.createElement("li");
+    const strong = document.createElement("strong");
+    strong.textContent = system;
+    item.append(strong, " ", ...parts);
+    steps.appendChild(item);
+  };
+  step("Windows:", "open Start, search for \u201cenvironment variables\u201d, choose \u201cEdit environment variables for your account\u201d, and delete ", name(), ". If it isn't there, look under System variables.");
+  step("Mac and Linux:", "remove the line with ", name(), " from your shell file, usually .zshrc or .bashrc in your home folder.");
+  const finish = document.createElement("p");
+  finish.textContent = "Then quit AnyRoute, restart your computer, and open AnyRoute again. Other tools that use this setting will need it added again.";
+  details.append(summary, steps, finish);
+  help.append(reason, details);
+  return help;
+}
+
+function renderFieldControl(field) {
   const wrapper = document.createElement("div");
   wrapper.className = `field${field.advanced ? " advanced-field" : ""}`;
   wrapper.dataset.key = field.key;

@@ -260,6 +260,19 @@ If the Admin page doesn't open by itself, go to
 To protect the local proxy with a bearer token, enable **Proxy Authentication**
 in Admin.
 
+**The key box is locked, or says "set on this computer"?** Your computer already
+has that key saved as an environment variable, often from another tool. AnyRoute
+uses it, so you can go straight to Auto-set. To use a different key, remove the
+old one first. For OpenRouter it is called `OPENROUTER_API_KEY`:
+
+- **Windows:** open Start, search for **environment variables**, choose **Edit
+  environment variables for your account**, and delete it. If it isn't there,
+  look under **System variables**.
+- **macOS and Linux:** remove its line from your shell file, usually `.zshrc` or
+  `.bashrc` in your home folder.
+
+Then quit AnyRoute, restart your computer, and open AnyRoute again.
+
 ### 4. Run Claude Code
 
 ```bash

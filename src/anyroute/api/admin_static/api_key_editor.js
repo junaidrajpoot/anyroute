@@ -194,7 +194,8 @@ window.ArApiKeyEditor = class {
       input.spellcheck = false;
       input.disabled = !!this.field.locked;
       input.setAttribute("aria-label", `Key ${index + 1}`);
-      input.placeholder = entry.reference === undefined ? "Enter API key" : "Configured - enter a new key to replace";
+      input.placeholder = this.field.locked ? "Already set on this computer"
+        : entry.reference === undefined ? "Enter API key" : "Configured - enter a new key to replace";
       input.value = entry.value;
       input.addEventListener("input", () => { entry.value = input.value; this.changed(); });
       const remove = this.button("Remove", `Remove Key ${index + 1}`, () => {
