@@ -2,10 +2,14 @@
 <!--
 VIDEO STARTER: this page draws, plays and saves your video.
 You only describe the scenes. Near the end of this file there is one line that says YOUR VIDEO GOES HERE.
-Replace that one line with your video. Change nothing else. Example of a complete video:
+Replace that one line with your video. Change nothing else.
+Below it are lines for PART 2 to PART 6, which make the video longer. Each part is a list of 5 more scenes:
+  let part2 = [ { title: ... }, { title: ... }, { title: ... }, { title: ... }, { title: ... } ];
+Example of a video that has only one scene (write 5):
 
 let video = {
   name: "lost-dog",
+  music: "happy",
   scenes: [
     {
       title: "Max is lost",
@@ -23,10 +27,12 @@ let video = {
   ]
 };
 
+music     happy, calm, exciting, sad, mystery, none (one mood for the whole video, the page plays it)
 title     short, at most 5 words
 place     city, street, park, forest, farm, mountains, desert, beach, sea, underwater, snow, space, moon, home, kitchen, office, school, shop, plain
 time      day, sunset, night
 weather   clear, clouds, rain, storm, snow
+seconds   how long the scene is, 5 to 10
 caption   one short sentence at the bottom, at most 8 words
 things    2 to 5 things in each scene. The first one is the most important one.
 
@@ -46,11 +52,13 @@ holds     an emoji in a person's hand     say   a few words in a speech bubble
 body { margin: 0; background: #14121c; color: #fff; font: 16px sans-serif; text-align: center; }
 canvas { display: block; height: 80vh; margin: 16px auto; border-radius: 16px; background: #000; }
 button { background: #6d5df6; color: #fff; border: 0; border-radius: 12px; padding: 10px 18px; margin: 4px; font-size: 16px; }
+#sound { color: #a9a4bd; font-size: 14px; padding: 4px; }
 #problem { color: #ff8a80; padding: 8px; white-space: pre-wrap; }
 </style></head><body>
 <canvas width="720" height="1280"></canvas>
 <button id="play">Pause</button> <button id="restart">Restart</button> <button id="save">Save video</button>
 <span id="label"></span>
+<div id="sound">Click anywhere on the page to hear the music.</div>
 <div id="problem"></div>
 <script>
 let canvas = document.querySelector("canvas"), ctx = canvas.getContext("2d"), TAU = Math.PI * 2;
@@ -102,6 +110,21 @@ let DAY = { day: ["#4fc3f7", "#e1f5fe"], sunset: ["#7b3fa0", "#ff9d5c"], night: 
 let INSIDE = { home: ["#ffe0b2", "#a1887f"], kitchen: ["#c8e6c9", "#8d6e63"], office: ["#cfd8dc", "#78909c"], school: ["#fff9c4", "#a1887f"], shop: ["#f8bbd0", "#8d6e63"] };
 let SIZE = { small: 130, medium: 210, big: 320, huge: 440 }, SPOT = { left: 150, middle: 360, center: 360, right: 570 };
 let FLOAT = ["sea", "underwater", "space"];
+// Words people and models use for the places above.
+let ALSO = [
+  ["underwater", /ocean|reef|coral|deep|aquarium|seabed/], ["sea", /boat|ship|harbou?r|lake|river|water/], ["beach", /island|shore|coast|sand/],
+  ["space", /planet|galaxy|orbit|star|sky/], ["moon", /mars|crater/], ["snow", /ice|arctic|winter|pole/], ["mountains", /mountain|hill|volcano|cave|cliff/],
+  ["forest", /jungle|wood|swamp/], ["farm", /field|barn|village|ranch|plantation/], ["desert", /dune|canyon|pyramid/], ["city", /town|downtown|airport|station|bridge|factory/],
+  ["street", /road|neighbou?r|suburb|bus/], ["shop", /store|market|bakery|mall|cafe|café|restaurant|bank/], ["kitchen", /cook/], ["school", /class|library|university|museum/],
+  ["office", /work|studio|lab|hospital|meeting/], ["home", /house|room|apartment|garage/], ["park", /garden|meadow|playground|stadium|zoo/]
+];
+let PLACES = "city street park forest farm mountains desert beach sea underwater snow space moon home kitchen office school shop plain".split(" ");
+function placeOf(scene) {
+  let word = String(scene.place || "park").toLowerCase().trim();
+  if (PLACES.includes(word)) return word;
+  let found = ALSO.find(([, words]) => words.test(word));
+  return found ? found[0] : "park";
+}
 function pick(table, key, normal) { return key in table ? table[key] : table[normal]; }
 
 function drawPlace(place, time, weather, s) {
@@ -195,22 +218,102 @@ function drawThing(thing, order, count, place, s, length) {
 }
 function shadow(x, y, width) { ctx.fillStyle = "rgba(0,0,0,0.18)"; ctx.beginPath(); ctx.ellipse(x, y, Math.max(1, width), Math.max(1, width * 0.18), 0, 0, TAU); ctx.fill(); }
 function drawScene(scene, s) {
-  let place = String(scene.place || "park").toLowerCase(), used = {}, later = [];
-  drawPlace(place, scene.time, scene.weather || "clear", s);
+  let place = placeOf(scene), used = {}, later = [], visit = scene.visit || 0;
+  // When the story comes back to a place, show it in another light and from the other side.
+  let time = visit && (!scene.time || scene.time == "day") ? ["day", "sunset", "day", "night"][visit % 4] : scene.time, zoom = 1.02 + 0.05 * move(0, 1, s, scene.seconds || 6);
+  ctx.save(); ctx.translate(360, 1000); ctx.scale(visit % 2 && place != "school" && place != "shop" ? -zoom : zoom, zoom); ctx.translate(-360, -1000);
+  drawPlace(place, time, scene.weather || "clear", s);
+  ctx.restore();
   let things = (scene.things || []).filter(t => t && t.what && (/person/i.test(t.what) || !/[a-z]/i.test(t.what))).slice(0, 6).map(thing => { let key = (thing.level == "sky") + "/" + (thing.at in SPOT ? thing.at : "middle") + "/" + (thing.to || ""); used[key] = (used[key] || 0) + 1; return { thing, twin: used[key] - 1 }; });
   things.map((item, i) => [item, i]).reverse().forEach(([item, i]) => { let say = drawThing(item.thing, things.length - 1 - i, item, place, s, scene.seconds || 6); if (say) later.push(say); });
   if (!INSIDE[place] && !FLOAT.includes(place) && place != "moon") drawWeather(scene.weather, s);
   later.forEach(say => say());
   if (scene.caption) { ctx.font = "bold 36px sans-serif"; let w = Math.min(680, ctx.measureText(scene.caption).width + 60); ctx.fillStyle = "rgba(10,10,30,0.72)"; ctx.beginPath(); ctx.roundRect(360 - w / 2, 1183, w, 66, 30); ctx.fill(); words(scene.caption, 360, 1217, 36, "#fff"); }
 }
+
+// Music is made here, note by note, so there are no files and no copyright to worry about.
+// chords and tune are counted in half steps from the root note. beat: 0 no drums, 1 soft, 2 strong.
+let MOODS = {
+  happy: { bpm: 116, root: 60, beat: 1, chords: [[0, 4, 7], [7, 11, 14], [9, 12, 16], [5, 9, 12]], tune: [12, 16, 19, 16, 14, 16, 12, null, 14, 19, 23, 19, 21, 19, 14, null] },
+  calm: { bpm: 72, root: 57, beat: 0, chords: [[0, 4, 7, 11], [5, 9, 12, 16], [9, 12, 16, 19], [5, 9, 12, 16]], tune: [19, null, 16, null, 12, null, 14, null, 16, null, 21, null, 19, null, null, null] },
+  exciting: { bpm: 136, root: 57, beat: 2, chords: [[0, 3, 7], [8, 12, 15], [3, 7, 10], [10, 14, 17]], tune: [12, 12, 15, 12, 19, 12, 15, 17, 12, 12, 15, 12, 22, 19, 17, 15] },
+  sad: { bpm: 66, root: 57, beat: 0, chords: [[0, 3, 7], [8, 12, 15], [5, 8, 12], [7, 10, 14]], tune: [19, null, 15, null, 14, null, 12, null, 15, null, 14, null, 12, null, null, null] },
+  mystery: { bpm: 84, root: 52, beat: 1, chords: [[0, 3, 7], [1, 5, 8], [0, 3, 7], [6, 10, 13]], tune: [12, null, null, 15, null, 13, null, null, 12, null, null, 18, null, 15, null, null] }
+};
+let audio = null, speakers = null, tape = null, nextStep = 0, lastTime = 0;
+function startSound() {
+  if (!audio) {
+    audio = new AudioContext(); speakers = audio.createGain(); tape = audio.createMediaStreamDestination();
+    let limit = audio.createDynamicsCompressor(); speakers.connect(limit); limit.connect(audio.destination); limit.connect(tape);
+  }
+  document.getElementById("sound").textContent = "";
+  return audio.resume();
+}
+document.addEventListener("pointerdown", startSound);
+function note(half, at, length, loud, wave) {
+  let sound = audio.createOscillator(), level = audio.createGain();
+  sound.type = wave; sound.frequency.value = 440 * Math.pow(2, (half - 69) / 12);
+  level.gain.setValueAtTime(0, at); level.gain.linearRampToValueAtTime(loud, at + Math.min(0.03, length / 4)); level.gain.exponentialRampToValueAtTime(0.0005, at + length);
+  sound.connect(level); level.connect(speakers); sound.start(at); sound.stop(at + length + 0.05);
+}
+function kick(at, loud) {
+  let sound = audio.createOscillator(), level = audio.createGain();
+  sound.frequency.setValueAtTime(130, at); sound.frequency.exponentialRampToValueAtTime(42, at + 0.14);
+  level.gain.setValueAtTime(loud, at); level.gain.exponentialRampToValueAtTime(0.0005, at + 0.22);
+  sound.connect(level); level.connect(speakers); sound.start(at); sound.stop(at + 0.25);
+}
+let hiss = null;
+function tap(at, loud, length) {
+  if (!hiss) { hiss = audio.createBuffer(1, audio.sampleRate / 4, audio.sampleRate); let d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  let sound = audio.createBufferSource(), high = audio.createBiquadFilter(), level = audio.createGain();
+  sound.buffer = hiss; high.type = "highpass"; high.frequency.value = 5000;
+  level.gain.setValueAtTime(loud, at); level.gain.exponentialRampToValueAtTime(0.0005, at + length);
+  sound.connect(high); high.connect(level); level.connect(speakers); sound.start(at); sound.stop(at + length);
+}
+function playMusic(name, t, total, playing) {
+  let mood = name in MOODS ? MOODS[name] : name == "none" ? null : MOODS.happy;
+  if (!audio || audio.state != "running" || !mood) return;
+  if (!playing) { speakers.gain.setTargetAtTime(0, audio.currentTime, 0.05); lastTime = t; return; }
+  let step = 30 / mood.bpm;
+  if (t < lastTime || t > lastTime + 0.5 || nextStep * step < t - 0.1) nextStep = Math.ceil(t / step - 0.01);
+  lastTime = t;
+  speakers.gain.setTargetAtTime(Math.max(0, Math.min(1, (total - t) / 2)), audio.currentTime, 0.05);
+  while (nextStep * step < Math.min(t + 0.2, total)) {
+    let i = nextStep++, at = Math.max(audio.currentTime, audio.currentTime + i * step - t), inBar = i % 8;
+    let chord = mood.chords[Math.floor(i / 8) % mood.chords.length], tune = mood.tune[i % mood.tune.length], slow = !mood.beat;
+    if (inBar == 0) chord.forEach(half => note(mood.root + half, at, step * 8, slow ? 0.07 : 0.045, "triangle"));
+    if (inBar % 4 == 0) note(mood.root + chord[0] - 24, at, step * 3.5, 0.2, "triangle");
+    let part = Math.floor(i / 32) % 4; // the tune: full, thinner, an octave up, then a rest
+    if (tune !== null && part != 3 && (part != 1 || i % 2 == 0)) note(mood.root + tune + (part == 2 ? 12 : 0), at, step * (slow ? 3 : 1.6), slow ? 0.11 : 0.09, slow ? "sine" : "triangle");
+    if (!slow) note(mood.root + 12 + chord[i % 3], at, step * 0.9, 0.03, "sine");
+    if (mood.beat && part != 3 && inBar % 4 == 0) kick(at, mood.beat == 2 ? 0.5 : 0.3);
+    if (mood.beat == 2 && inBar % 4 == 2) tap(at, 0.2, 0.12);
+    if (mood.beat && i % 2) tap(at, 0.05, 0.05);
+  }
+}
 </script>
 <script>
 let video = null; // YOUR VIDEO GOES HERE
 </script>
 <script>
+let part2 = []; // PART 2 GOES HERE
+</script>
+<script>
+let part3 = []; // PART 3 GOES HERE
+</script>
+<script>
+let part4 = []; // PART 4 GOES HERE
+</script>
+<script>
+let part5 = []; // PART 5 GOES HERE
+</script>
+<script>
+let part6 = []; // PART 6 GOES HERE
+</script>
+<script>
 let time = 0, playing = true, last = 0, scenes = [], total = 30;
 let [playButton, restartButton, saveButton, label] = ["play", "restart", "save", "label"].map(id => document.getElementById(id));
-try { if (!video) throw new Error("no scenes yet. Paste the prompt in Claude Code to make them."); scenes = video.scenes; total = scenes.reduce((sum, scene) => sum + (scene.seconds || 6), 0); } catch (e) { problem(e.message); }
+try { if (!video) throw new Error("no scenes yet. Paste the prompt in Claude Code to make them."); scenes = video.scenes.concat(...[() => part2, () => part3, () => part4, () => part5, () => part6].map(part => { try { return part(); } catch (e) { return []; } })); let visits = {}; scenes.forEach(scene => { let place = placeOf(scene); scene.visit = visits[place] || 0; visits[place] = scene.visit + 1; }); total = scenes.reduce((sum, scene) => sum + (scene.seconds || 6), 0); } catch (e) { problem(e.message); }
 function drawTitle(text, s) {
   let lines = [""], a = Math.min(1, s * 1.5), size = 60;
   String(text || "").split(" ").forEach(w => { let n = lines.length - 1; if ((lines[n] + " " + w).trim().length > 17) lines.push(w); else lines[n] = (lines[n] + " " + w).trim(); });
@@ -231,23 +334,50 @@ function draw(t) {
     layer(a, () => drawScene(scene, s)); layer(a, () => drawTitle(scene.title, s));
   });
 }
+function clock(t) { return Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0"); }
 function tick(now) {
   if (playing) { time = Math.min(total, time + Math.min(0.05, (now - last) / 1000)); if (time >= total) playing = false; }
-  last = now; draw(time); label.textContent = time.toFixed(1) + " / " + total.toFixed(1);
+  last = now; draw(time); playMusic(video && video.music, time, total, playing); label.textContent = clock(time) + " / " + clock(total);
   playButton.textContent = playing ? "Pause" : "Play"; requestAnimationFrame(tick);
 }
-function saveVideo() {
-  let type = ["video/mp4;codecs=avc1.42E01F", "video/mp4;codecs=avc1.4D401F", "video/webm"].find(t => MediaRecorder.isTypeSupported(t)), parts = [];
-  let recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 8000000 });
-  recorder.ondataavailable = e => parts.push(e.data);
-  recorder.onstop = () => {
-    let a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(parts, { type }));
-    a.download = (video.name || "video") + (type.includes("mp4") ? ".mp4" : ".webm"); a.click();
-    saveButton.disabled = false; saveButton.textContent = "Save video";
-  };
-  saveButton.disabled = true; saveButton.textContent = "Recording, keep this page open...";
-  time = 0; playing = true; recorder.start();
-  let wait = setInterval(() => { if (time >= total) { clearInterval(wait); setTimeout(() => recorder.stop(), 200); } }, 50);
+function record(type, withSound, seconds) {
+  return new Promise(done => {
+    let tracks = [...canvas.captureStream(30).getTracks(), ...(withSound ? tape.stream.getTracks() : [])], parts = [];
+    let recorder = new MediaRecorder(new MediaStream(tracks), { mimeType: type, videoBitsPerSecond: 8000000 });
+    let wait = setInterval(() => { if (time >= seconds) { clearInterval(wait); setTimeout(() => recorder.stop(), 200); } }, 50);
+    recorder.ondataavailable = e => parts.push(e.data);
+    recorder.onstop = () => { clearInterval(wait); done(new Blob(parts, { type })); };
+    time = 0; playing = true; recorder.start();
+  });
+}
+function lengthOf(blob) {
+  return new Promise(done => {
+    let player = document.createElement("video"); player.preload = "metadata";
+    player.onloadedmetadata = () => done(player.duration); player.onerror = () => done(0);
+    player.src = URL.createObjectURL(blob);
+  });
+}
+async function saveVideo() {
+  await startSound();
+  saveButton.disabled = true;
+  // A busy computer can cut a recording short. Test 3 seconds first, check the result, and only then leave the music out.
+  let formats = [["video/mp4;codecs=avc1.42E01F,mp4a.40.2", true], ["video/mp4;codecs=avc1.42E01F,opus", true], ["video/mp4;codecs=avc1.42E01F", false], ["video/webm", true]];
+  let saved = null, silent = false;
+  for (let [type, withSound] of formats.filter(([type]) => MediaRecorder.isTypeSupported(type))) {
+    saveButton.textContent = "Getting ready...";
+    try {
+      if (await lengthOf(await record(type, withSound, 3)) < 2) continue;
+      saveButton.textContent = "Recording, keep this page open...";
+      let video = await record(type, withSound, total);
+      if (await lengthOf(video) < total - 2) continue;
+      saved = video; silent = !withSound; break;
+    } catch (e) { continue; }
+  }
+  saveButton.disabled = false; saveButton.textContent = "Save video";
+  if (!saved) return problem("the recording failed. Close other programs, open this page in Chrome or Edge, and try again.");
+  let a = document.createElement("a"); a.href = URL.createObjectURL(saved);
+  a.download = (video.name || "video") + (saved.type.includes("mp4") ? ".mp4" : ".webm"); a.click();
+  if (silent) problem("saved without music. Close other programs and save again to include it.");
 }
 playButton.onclick = () => { if (time >= total) time = 0; playing = !playing; };
 restartButton.onclick = () => { time = 0; playing = true; };
