@@ -11,13 +11,13 @@ AnyRoute CC, Claude Code and nothing else: no FFmpeg and no editing app.
 macOS (Terminal):
 
 ```bash
-mkdir -p ~/Downloads/my-video && curl -fsSL "https://raw.githubusercontent.com/junaidrajpoot/anyroute/main/examples/video-maker/index.html" -o ~/Downloads/my-video/index.html
+mkdir -p ~/Downloads/my-video && cd ~/Downloads/my-video && curl -fsSLO "https://raw.githubusercontent.com/junaidrajpoot/anyroute/main/examples/video-maker/index.html" -O "https://raw.githubusercontent.com/junaidrajpoot/anyroute/main/examples/video-maker/save.py"
 ```
 
 Windows (PowerShell):
 
 ```powershell
-mkdir "$HOME\Downloads\my-video" -Force; irm "https://raw.githubusercontent.com/junaidrajpoot/anyroute/main/examples/video-maker/index.html" -OutFile "$HOME\Downloads\my-video\index.html"
+mkdir "$HOME\Downloads\my-video" -Force; cd "$HOME\Downloads\my-video"; irm "https://raw.githubusercontent.com/junaidrajpoot/anyroute/main/examples/video-maker/index.html" -OutFile index.html; irm "https://raw.githubusercontent.com/junaidrajpoot/anyroute/main/examples/video-maker/save.py" -OutFile save.py
 ```
 
 ## 2. Open the folder in Claude Code
@@ -106,15 +106,51 @@ when they are long.
 
 ## 5. Save the MP4
 
+### Option A: let Claude do it
+
+Choose **Manual** mode (**Cmd+Shift+M**, on Windows **Ctrl+Shift+M**), paste this,
+and click **Allow** once:
+
 ```text
-Open index.html from this folder in your built-in browser. If you see a red message under the video, fix that mistake first.
-Click "Save video". Wait until the button says "Save video" again: that takes as long as the video itself, plus about 10 seconds. Do not touch the page while it records.
-Then move the new .mp4 file from my Downloads folder into this folder and tell me its name.
+Save the video in this folder as an MP4. Do exactly this and nothing else:
+
+1. Use the Bash tool (on Windows, the PowerShell tool if there is no Bash tool) to run this one command. Set its timeout to 600000, because it takes as long as the video:
+uv run save.py
+2. If it prints DONE, tell me the name of the MP4 file. You are finished.
+3. If it prints FAILED, change nothing. Show me the message and stop.
+
+Do not open a browser, do not start a preview or a server, do not use curl, and do not create any other file.
 ```
 
-You can also open `index.html` in Chrome or Edge yourself and click **Save
-video**. The file goes to your Downloads folder. Keep the page open and visible
-while it records. A 3-minute video takes about 3 minutes to save.
+Auto mode can block this step, and typing "approve" does not change that. If
+Claude wants to do anything other than run `uv run save.py`, click **Deny**, press
+**Stop** and use Option B.
+
+**It says FAILED?** The story has a typing mistake. The quickest fix is a fresh
+start: download the starter page again and paste prompt 1 in a new chat, which takes
+about a minute. A stronger model can also repair the line that Option B shows you.
+
+### Option B: do it yourself
+
+Run one command in the **my-video** folder. macOS (Terminal):
+
+```bash
+cd ~/Downloads/my-video && uv run save.py
+```
+
+Windows (PowerShell):
+
+```powershell
+cd "$HOME\Downloads\my-video"; uv run save.py
+```
+
+Or, without Terminal: open `index.html` in Chrome or Edge, click **Save video** and
+keep the page visible. The MP4 goes to your Downloads folder.
+
+The command records the page in a hidden Chrome or Edge window and puts the MP4 in
+the same folder. Saving takes as long as the video itself, so about 3 minutes for a
+3-minute video. `DONE` means the video is ready, and `FAILED` says what to fix. The
+`uv` command comes with AnyRoute CC.
 
 ## Tips
 
@@ -123,8 +159,8 @@ while it records. A 3-minute video takes about 3 minutes to save.
 - **Music:** the page makes it, so there are no music files to license. Claude
   picks a mood: happy, calm, exciting, sad or mystery. To change it, say "Use calm
   music". Click the page once to hear it.
-- **A red message under the video?** Paste it to Claude and say "fix this". The
-  other parts of the video keep working.
+- **A red message under the video?** One part has a typing mistake and is left out.
+  The other parts still play and save.
 - Something looks wrong? Tell Claude in plain words: "In scene 2, use a bus
   instead of a car."
 - **It got slow?** Start a new chat for each step, work on one video at a time, and
