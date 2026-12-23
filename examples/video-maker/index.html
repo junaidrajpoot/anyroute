@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<!--
+VIDEO STARTER: this page draws, plays and saves your video.
+You only describe the scenes. Near the end of this file there is one line that says YOUR VIDEO GOES HERE.
+Replace that one line with your video. Change nothing else. Example of a complete video:
+
+let video = {
+  name: "lost-dog",
+  scenes: [
+    {
+      title: "Max is lost",
+      seconds: 6,
+      place: "city",
+      time: "day",
+      weather: "rain",
+      caption: "He ran after a cat...",
+      things: [
+        { what: "🐶", at: "left", to: "right", size: "big", action: "bounce" },
+        { what: "🐈", at: "middle", to: "right", size: "medium" },
+        { what: "person", colour: "#e53935", at: "left", action: "wave", holds: "☂️", say: "Max!" }
+      ]
+    }
+  ]
+};
+
+title     short, at most 5 words
+place     city, street, park, forest, farm, mountains, desert, beach, sea, underwater, snow, space, moon, home, kitchen, office, school, shop, plain
+time      day, sunset, night
+weather   clear, clouds, rain, storm, snow
+caption   one short sentence at the bottom, at most 8 words
+things    2 to 5 things in each scene. The first one is the most important one.
+
+EACH THING
+what      "person", or any ONE emoji: 🚌 ☕ 🌱 🐶 💰 🏠 🍕 ⚽ 📈 ❤️ 🚀 ...
+at        where it starts: left, middle, right
+to        where it moves to: left, middle, right. Leave it out if it stays in place.
+level     ground (normal), sky (for the sun, birds, planes, ideas, hearts)
+size      small, medium, big, huge
+action    person: stand, walk, run, wave, jump, cheer, sad, dance, sit
+          emoji: still, bounce, spin, float, grow, shake, fall
+colour    clothes colour of a person, like "#e53935". Keep it the same in every scene.
+holds     an emoji in a person's hand     say   a few words in a speech bubble
+-->
+<html><head><meta charset="utf-8"><title>Video starter</title>
+<style>
+body { margin: 0; background: #14121c; color: #fff; font: 16px sans-serif; text-align: center; }
+canvas { display: block; height: 80vh; margin: 16px auto; border-radius: 16px; background: #000; }
+button { background: #6d5df6; color: #fff; border: 0; border-radius: 12px; padding: 10px 18px; margin: 4px; font-size: 16px; }
+#problem { color: #ff8a80; padding: 8px; white-space: pre-wrap; }
+</style></head><body>
+<canvas width="720" height="1280"></canvas>
+<button id="play">Pause</button> <button id="restart">Restart</button> <button id="save">Save video</button>
+<span id="label"></span>
+<div id="problem"></div>
+<script>
+let canvas = document.querySelector("canvas"), ctx = canvas.getContext("2d"), TAU = Math.PI * 2;
+function problem(text) { let box = document.getElementById("problem"); if (!box.textContent) box.textContent = "Problem in the video: " + text; }
+window.onerror = (message, file, row) => problem(message + " (line " + row + ")");
+
+function move(from, to, s, seconds) { let p = Math.max(0, Math.min(1, s / (seconds || 1))); return from + (to - from) * p * p * (3 - 2 * p); }
+function sway(s, amount, speed) { return Math.sin(s * (speed || 1) * 3) * amount; }
+
+function fill(colour, path) { ctx.fillStyle = colour; ctx.beginPath(); path(); ctx.fill(); }
+function circle(x, y, radius, colour) { fill(colour, () => ctx.arc(x, y, Math.max(0, radius), 0, TAU)); }
+function box(x, y, width, height, colour) { ctx.fillStyle = colour; ctx.fillRect(x, y, width, height); }
+function line(x1, y1, x2, y2, width, colour) { ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+function shape(points, colour) { fill(colour, () => points.forEach(([x, y]) => ctx.lineTo(x, y))); }
+function words(text, x, y, size, colour) { ctx.font = "bold " + size + "px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = colour || "#fff"; ctx.fillText(text, x, y, 680); }
+function emoji(symbol, x, y, size) { ctx.font = size * 0.85 + "px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#000"; ctx.fillText(symbol, x, y - size / 2); }
+function glow(x, y, radius, colour) { ctx.save(); ctx.globalAlpha *= 0.18; for (let i = 1; i <= 4; i++) circle(x, y, radius * i / 4, colour); ctx.restore(); }
+
+function background(top, bottom) { let g = ctx.createLinearGradient(0, 0, 0, 1280); g.addColorStop(0, top); g.addColorStop(1, bottom || top); box(0, 0, 720, 1280, g); }
+function ground(y, colour) { box(0, y, 720, 1280 - y, colour); }
+function hill(x, bottomY, width, height, colour) { fill(colour, () => ctx.ellipse(x, bottomY, Math.abs(width), Math.abs(height), 0, 0, TAU)); }
+function waves(y, s, colour) { fill(colour || "#1565c0", () => { ctx.moveTo(0, 1500); for (let x = 0; x <= 720; x += 10) ctx.lineTo(x, y + 20 * Math.sin(x / 70 + s * 1.5 + y)); ctx.lineTo(720, 1500); }); }
+function sun(x, y, size) { glow(x, y, size * 1.1, "#ffd23c"); circle(x, y, size / 2, "#ffd93b"); }
+function moon(x, y, size) { glow(x, y, size, "#cfd8dc"); circle(x, y, size / 2, "#eceff1"); circle(x - size * 0.15, y - size * 0.1, size * 0.09, "#cfd8dc"); circle(x + size * 0.15, y + size * 0.12, size * 0.12, "#cfd8dc"); }
+function stars(s) { ctx.save(); let a = ctx.globalAlpha; for (let i = 0; i < 70; i++) { ctx.globalAlpha = a * (0.6 + 0.4 * Math.sin(s * 3 + i)); circle((i * 197) % 720, (i * 131) % 1000, 2 + i % 3, "#fff"); } ctx.restore(); }
+function cloud(x, y, size, colour) { let c = colour || "#fff"; [[-1.2, 0.5], [-0.6, 0.75], [0, 0.95], [0.6, 0.75], [1.2, 0.5]].forEach(([dx, r]) => circle(x + dx * size / 2, y - r * size / 2, r * size / 2, c)); box(x - 0.6 * size, y - 0.25 * size, 1.2 * size, 0.25 * size, c); }
+function rain(s) { for (let i = 0; i < 100; i++) { let x = (i * 97) % 740, y = (i * 211 + s * 900) % 1340 - 50; line(x, y, x - 10, y + 40, 3, "#90caf9"); } }
+function snow(s) { for (let i = 0; i < 90; i++) circle((i * 97) % 720 + 20 * Math.sin(s + i), (i * 211 + s * 120) % 1300 - 10, 3 + i % 5, "#fff"); }
+function rainbow(x, y, size, amount) { let p = Math.max(0, Math.min(1, amount === undefined ? 1 : amount)), w = size * 0.07; ["#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5", "#8e24aa"].forEach((c, k) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.lineCap = "butt"; ctx.beginPath(); ctx.arc(x, y, Math.max(1, size - k * w), Math.PI, Math.PI * (1 + p)); ctx.stroke(); }); }
+
+function person(x, y, size, colour, s, action) {
+  let u = size / 10, t = (s || 0) * 6, c = colour || "#222", walk = action == "walk", up = action == "cheer" || action == "jump";
+  if (up) y -= Math.abs(Math.sin(t * 0.8)) * size * (action == "jump" ? 0.35 : 0.08);
+  let leg = walk ? Math.sin(t) * 1.6 * u : 1.1 * u, hip = y - 4 * u, neck = y - 7.6 * u, arm = walk ? Math.sin(t) * 1.8 * u : 1.8 * u, w = u * 0.75;
+  line(x, hip, x + leg, y, w, c); line(x, hip, x - leg, y, w, c); line(x, hip, x, neck, w * 1.3, c);
+  let hand = neck + 2.8 * u;
+  if (up) { line(x, neck + u * 0.4, x + 2 * u, neck - 2 * u, w, c); line(x, neck + u * 0.4, x - 2 * u, neck - 2 * u, w, c); }
+  else if (action == "wave") { line(x, neck + u * 0.4, x + 2 * u + Math.sin(t * 1.5) * u * 0.7, neck - 2 * u, w, c); line(x, neck + u * 0.4, x - 1.6 * u, hand, w, c); }
+  else { line(x, neck + u * 0.4, x + arm, hand, w, c); line(x, neck + u * 0.4, x - arm, hand, w, c); }
+  circle(x, y - 8.7 * u, 1.3 * u, c);
+}
+function tree(x, y, size) { box(x - size * 0.06, y - size * 0.4, size * 0.12, size * 0.4, "#795548"); circle(x - size * 0.18, y - size * 0.5, size * 0.2, "#388e3c"); circle(x + size * 0.18, y - size * 0.5, size * 0.2, "#388e3c"); circle(x, y - size * 0.73, size * 0.27, "#43a047"); }
+function house(x, y, size, colour) { let w = size * 0.9; box(x - w / 2, y - size * 0.6, w, size * 0.6, colour || "#ffcc80"); shape([[x - w * 0.62, y - size * 0.6], [x, y - size], [x + w * 0.62, y - size * 0.6]], "#c62828"); box(x - size * 0.08, y - size * 0.3, size * 0.16, size * 0.3, "#5d4037"); [-1, 1].forEach(d => box(x + d * size * 0.28 - size * 0.07, y - size * 0.45, size * 0.14, size * 0.14, "#b3e5fc")); }
+function building(x, y, width, height, colour) { box(x - width / 2, y - height, width, height, colour || "#546e7a"); let n = Math.max(1, Math.floor(width / 45)); for (let i = 0; i < n; i++) for (let k = 0; k < Math.floor(height / 60); k++) box(x - width / 2 + (i + 0.5) * width / n - 10, y - height + 20 + k * 60, 20, 28, (i + k) % 3 ? "#fff59d" : "#90a4ae"); }
+function flower(x, y, size, colour) { line(x, y, x, y - size * 0.7, size * 0.06, "#43a047"); for (let i = 0; i < 6; i++) circle(x + Math.cos(i * TAU / 6) * size * 0.16, y - size * 0.75 + Math.sin(i * TAU / 6) * size * 0.16, size * 0.11, colour || "#ec407a"); circle(x, y - size * 0.75, size * 0.1, "#fdd835"); }
+function car(x, y, size, colour, s) { let h = size; box(x - h, y - h * 0.65, h * 2, h * 0.45, colour || "#e53935"); shape([[x - h * 0.6, y - h * 0.62], [x - h * 0.35, y - h], [x + h * 0.35, y - h], [x + h * 0.6, y - h * 0.62]], colour || "#e53935"); shape([[x - h * 0.42, y - h * 0.65], [x - h * 0.27, y - h * 0.9], [x + h * 0.27, y - h * 0.9], [x + h * 0.42, y - h * 0.65]], "#b3e5fc"); [-0.55, 0.55].forEach(d => { let r = h * 0.22, a = (s || 0) * 8, cx = x + d * h; circle(cx, y - r, r, "#212121"); line(cx - Math.cos(a) * r * 0.6, y - r - Math.sin(a) * r * 0.6, cx + Math.cos(a) * r * 0.6, y - r + Math.sin(a) * r * 0.6, h * 0.05, "#bdbdbd"); }); }
+function rocket(x, y, size, s) { let w = size * 0.16, f = size * (0.25 + 0.06 * Math.sin((s || 0) * 30)); shape([[x - w * 0.7, y - size * 0.02], [x, y + f], [x + w * 0.7, y - size * 0.02]], "#ff9800"); shape([[x - w, y - size * 0.3], [x - w * 2, y], [x + w * 2, y], [x + w, y - size * 0.3]], "#e53935"); box(x - w, y - size * 0.7, w * 2, size * 0.7, "#eceff1"); shape([[x - w, y - size * 0.7], [x, y - size], [x + w, y - size * 0.7]], "#e53935"); circle(x, y - size * 0.5, w * 0.55, "#4fc3f7"); }
+let DAY = { day: ["#4fc3f7", "#e1f5fe"], sunset: ["#7b3fa0", "#ff9d5c"], night: ["#0d1440", "#3949ab"] };
+let INSIDE = { home: ["#ffe0b2", "#a1887f"], kitchen: ["#c8e6c9", "#8d6e63"], office: ["#cfd8dc", "#78909c"], school: ["#fff9c4", "#a1887f"], shop: ["#f8bbd0", "#8d6e63"] };
+let SIZE = { small: 130, medium: 210, big: 320, huge: 440 }, SPOT = { left: 150, middle: 360, center: 360, right: 570 };
+let FLOAT = ["sea", "underwater", "space"];
+function pick(table, key, normal) { return key in table ? table[key] : table[normal]; }
+
+function drawPlace(place, time, weather, s) {
+  let dark = time == "night", grey = weather == "rain" || weather == "storm" || weather == "clouds" || weather == "snow";
+  let colours = pick(DAY, time, "day"); if (grey && !dark) colours = ["#607d8b", "#cfd8dc"];
+  if (INSIDE[place]) {
+    let [wall, floor] = INSIDE[place];
+    background(wall, "#fffaf0"); box(0, 960, 720, 320, floor); box(0, 950, 720, 14, "#fff");
+    box(420, 420, 230, 250, "#fff"); let g = ctx.createLinearGradient(0, 430, 0, 660); g.addColorStop(0, colours[0]); g.addColorStop(1, colours[1]); box(432, 432, 206, 226, g); box(530, 430, 10, 230, "#fff");
+    if (place == "school") { box(50, 440, 320, 200, "#2e7d32"); words("A B C  1 + 2", 210, 540, 44, "#fff"); }
+    else if (place == "shop") { [500, 620].forEach(y => { box(50, y, 320, 12, "#8d6e63"); ["🧸", "👟", "🎁", "👜"].forEach((e, i) => emoji(e, 95 + i * 78, y, 70)); }); }
+    else if (place == "kitchen") { box(40, 480, 330, 130, "#a5d6a7"); line(205, 480, 205, 610, 5, "#81c784"); box(0, 830, 720, 20, "#efebe9"); box(0, 850, 720, 110, "#a5d6a7"); }
+    else if (place == "office") { emoji("📊", 200, 660, 200); }
+    else { emoji("🖼️", 190, 640, 190); emoji("🪴", 660, 960, 150); }
+    return;
+  }
+  if (place == "space" || place == "moon") { background("#0b0b26", "#2b1b63"); stars(s); emoji("🪐", 600, 560, 130); if (place == "moon") { hill(360, 1300, 700, 330, "#b0bec5"); circle(200, 1130, 40, "#90a4ae"); circle(560, 1190, 55, "#90a4ae"); } return; }
+  if (place == "underwater") { background("#29b6f6", "#01407a"); for (let i = 0; i < 18; i++) circle((i * 137) % 720 + sway(s + i, 10, 0.5), 1280 - (i * 211 + s * 120) % 1300, 5 + i % 8, "rgba(255,255,255,0.35)"); hill(360, 1300, 700, 130, "#ffe082"); emoji("🌿", 90, 1220, 150); emoji("🪸", 640, 1220, 140); return; }
+  if (place == "plain") { background(dark ? "#1a237e" : "#7e57c2", dark ? "#5c6bc0" : "#ffab91"); for (let i = 0; i < 9; i++) circle((i * 173) % 720, 380 + (i * 229) % 760 + sway(s + i, 24, 0.4), 50 + i * 9, "rgba(255,255,255,0.08)"); hill(360, 1330, 640, 290, "rgba(255,255,255,0.25)"); return; }
+  background(colours[0], colours[1]);
+  if (dark) { stars(s); moon(585, 420, 110); } else if (!grey) sun(585, 420, 120);
+  if (weather != "clear" || !dark) { let c = grey ? "#eceff1" : "#fff"; cloud(150 + s * 6, 470, 130, c); cloud(410 + s * 4, 400, 90, c); if (grey) { cloud(330 - s * 4, 500, 150, c); cloud(600 - s * 5, 430, 130, c); } }
+  let green = dark ? "#1b5e20" : "#66bb6a", green2 = dark ? "#2e7d32" : "#81c784";
+  if (place == "sea") { waves(930, s, "#1e88e5"); return; }
+  if (place == "beach") { waves(780, s, "#29b6f6"); hill(360, 1330, 760, 440, dark ? "#8d7b4f" : "#ffe082"); emoji("🌴", 95, 1010, 330); return; }
+  if (place == "desert") { hill(120, 1050, 480, 200, "#ffcc80"); hill(620, 1050, 420, 160, "#ffb74d"); ground(960, "#ffd54f"); emoji("🌵", 90, 1000, 190); emoji("🌵", 660, 980, 130); return; }
+  if (place == "mountains") { shape([[-80, 980], [170, 560], [420, 980]], "#78909c"); shape([[110, 660], [170, 560], [230, 660]], "#fff"); shape([[270, 980], [540, 500], [820, 980]], "#607d8b"); shape([[478, 610], [540, 500], [604, 610]], "#fff"); hill(360, 1330, 760, 390, green); return; }
+  if (place == "snow") { hill(120, 1050, 460, 210, "#e3f2fd"); hill(620, 1050, 420, 180, "#eceff1"); emoji("🌲", 90, 990, 250); emoji("🌲", 650, 980, 200); ground(960, "#fafafa"); return; }
+  if (place == "city" || place == "street") {
+    let tall = place == "city" ? 1 : 0.6, tone = dark ? ["#263238", "#37474f"] : ["#78909c", "#90a4ae"];
+    [[60, 130, 380], [195, 120, 500], [330, 130, 340], [465, 125, 540], [605, 130, 420], [710, 90, 300]].forEach(([x, w, h], i) => building(x, 970, w, h * tall, tone[i % 2]));
+    if (place == "street") { house(120, 970, 230, "#ffcc80"); house(600, 970, 250, "#b39ddb"); }
+    ground(970, "#bdbdbd"); ground(1090, "#455a64"); for (let i = 0; i < 6; i++) box(i * 140 - 20, 1170, 80, 10, "#fff"); return;
+  }
+  hill(120, 1060, 480, 260, green2); hill(620, 1060, 460, 230, green);
+  if (place == "forest") [[40, 330], [170, 270], [300, 240], [440, 250], [570, 290], [690, 340]].forEach(([x, h]) => tree(x, 990, h));
+  else if (place == "farm") { house(130, 985, 230, "#ef9a9a"); tree(650, 985, 230); }
+  else { tree(80, 985, 280); tree(655, 985, 240); }
+  ground(970, green);
+  if (place == "farm") for (let i = 0; i < 5; i++) for (let k = 0; k < 9; k++) emoji("🌱", 40 + k * 82, 1130 + i * 45, 42);
+  else [[60, "#ec407a"], [250, "#ffa726"], [470, "#ab47bc"], [665, "#ec407a"]].forEach(([x, c], i) => flower(x, 1235 - (i % 2) * 25, 70, c));
+}
+function drawWeather(weather, s) {
+  if (weather == "rain" || weather == "storm") rain(s);
+  if (weather == "storm" && (s % 3) > 2.8) box(0, 0, 720, 1280, "rgba(255,255,255,0.6)");
+  if (weather == "snow") snow(s);
+}
+function bubble(text, x, y) {
+  ctx.font = "bold 36px sans-serif"; let w = Math.min(420, ctx.measureText(text).width + 50); x = Math.max(w / 2 + 15, Math.min(705 - w / 2, x));
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 76, w, 68, 26); ctx.fill(); shape([[x - 14, y - 10], [x + 14, y - 10], [x, y + 14]], "#fff");
+  ctx.fillStyle = "#222"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(text, x, y - 41, w - 30);
+}
+function hero(x, y, size, colour, s, action, holds, facing) {
+  let u = size / 10, run = action == "run", t = s * (run ? 11 : 6), skin = "#ffcc99", legs = "#37474f", w = u * 1.05;
+  let walk = action == "walk" || run, up = action == "cheer" || action == "jump" || action == "dance", swing = walk ? Math.sin(t) : 0;
+  if (action == "jump") y -= Math.abs(Math.sin(t * 0.6)) * size * 0.4; else if (up || walk) y -= Math.abs(Math.sin(t)) * u * 0.4;
+  if (action == "dance") x += Math.sin(t) * u;
+  let sit = action == "sit", hip = sit ? y - 2 * u : y - 3.6 * u, neck = hip - 3.3 * u, head = neck - 1.5 * u, d = facing;
+  if (sit) { line(x, hip, x + 2.2 * u * d, hip + u * 0.2, w, legs); line(x + 2.2 * u * d, hip + u * 0.2, x + 2.2 * u * d, y, w, legs); }
+  else { line(x - 0.4 * u, hip, x - 0.7 * u + swing * 1.7 * u, y - w / 2, w, legs); line(x + 0.4 * u, hip, x + 0.7 * u - swing * 1.7 * u, y - w / 2, w, legs); }
+  ctx.fillStyle = colour; ctx.beginPath(); ctx.roundRect(x - 1.15 * u, neck - 0.2 * u, 2.3 * u, hip - neck + 0.7 * u, 0.9 * u); ctx.fill();
+  let arm = (side, hx, hy) => { line(x + side * u, neck + 0.5 * u, hx, hy, u * 0.8, colour); circle(hx, hy, u * 0.5, skin); return [hx, hy]; }, hand;
+  if (up) { arm(-d, x - d * 2.2 * u, neck - 1.9 * u); hand = arm(d, x + d * 2.2 * u, neck - 1.9 * u); }
+  else { arm(-d, x - d * 1.8 * u - swing * u, neck + 2.6 * u); hand = action == "wave" ? arm(d, x + d * 2.3 * u + Math.sin(t * 1.4) * u * 0.6, neck - 1.6 * u) : holds ? arm(d, x + d * 2.4 * u, neck + 1.2 * u) : arm(d, x + d * 1.8 * u + swing * u, neck + 2.6 * u); }
+  if (holds) emoji(holds, hand[0], hand[1] + u * 0.6, u * 3);
+  circle(x, head, 1.55 * u, skin); fill("#4e342e", () => ctx.arc(x, head - 0.15 * u, 1.6 * u, Math.PI, TAU));
+  [-0.5, 0.5].forEach(e => circle(x + e * u + d * 0.25 * u, head + 0.25 * u, u * 0.17, "#222"));
+  ctx.strokeStyle = "#222"; ctx.lineWidth = u * 0.15; ctx.beginPath(); action == "sad" ? ctx.arc(x + d * 0.25 * u, head + 1.15 * u, u * 0.4, Math.PI * 1.15, Math.PI * 1.85) : ctx.arc(x + d * 0.25 * u, head + 0.6 * u, u * 0.45, 0.2, Math.PI - 0.2); ctx.stroke();
+  return head - 2 * u;
+}
+function drawThing(thing, order, count, place, s, length) {
+  let sky = thing.level == "sky", floats = FLOAT.includes(place), human = String(thing.what).toLowerCase() == "person";
+  let size = pick(SIZE, thing.size, human ? "big" : "medium"), from = pick(SPOT, thing.at, "middle"), to = thing.to in SPOT ? SPOT[thing.to] : from, moves = to != from;
+  let twins = count.twin, x = move(from, to, s, length * 0.85) + twins * 95 * (from > 400 ? -1 : 1);
+  let base = sky ? 620 + twins * 90 : place == "sea" ? 1010 : floats ? 880 + order * 60 : 1090 + order * 28, facing = to < from || (!moves && from > 400) ? -1 : 1, top;
+  if (floats && !sky) base += sway(s + order, 16, 0.6);
+  x = Math.max(size * 0.35, Math.min(720 - size * 0.35, x));
+  if (human) { let action = thing.action || "stand"; if (moves && (action == "stand" || action == "still")) action = "walk"; if (!floats && !sky) shadow(x, base, size * 0.3); top = hero(x, base, size, thing.colour || thing.color || "#e53935", s, action, thing.holds, facing); }
+  else {
+    let action = thing.action || (sky ? "float" : "still"), turn = 0, grow = 1, y = base;
+    if (action == "bounce" || action == "jump" || action == "run") y -= Math.abs(Math.sin(s * 5)) * size * 0.25;
+    if (action == "float") y += sway(s + order, 18, 0.6);
+    if (action == "spin") turn = s * 2;
+    if (action == "shake") turn = Math.sin(s * 14) * 0.12;
+    if (action == "grow") grow = move(0.25, 1.15, s, length * 0.8);
+    if (action == "fall") y = move(sky ? 420 : 500, 1090, s, length * 0.6);
+    if (!floats && !sky) shadow(x, base, size * 0.35 * grow);
+    ctx.save(); ctx.translate(x, y - size * grow / 2); ctx.rotate(turn); if (moves && to > from != /[🚀✈🛫🛩]/u.test(thing.what)) ctx.scale(-1, 1); emoji(thing.what, 0, size * grow / 2, size * grow); ctx.restore(); top = y - size * grow;
+  }
+  if (thing.say) return () => bubble(thing.say, x, Math.max(430, top - 6));
+}
+function shadow(x, y, width) { ctx.fillStyle = "rgba(0,0,0,0.18)"; ctx.beginPath(); ctx.ellipse(x, y, Math.max(1, width), Math.max(1, width * 0.18), 0, 0, TAU); ctx.fill(); }
+function drawScene(scene, s) {
+  let place = String(scene.place || "park").toLowerCase(), used = {}, later = [];
+  drawPlace(place, scene.time, scene.weather || "clear", s);
+  let things = (scene.things || []).filter(t => t && t.what && (/person/i.test(t.what) || !/[a-z]/i.test(t.what))).slice(0, 6).map(thing => { let key = (thing.level == "sky") + "/" + (thing.at in SPOT ? thing.at : "middle") + "/" + (thing.to || ""); used[key] = (used[key] || 0) + 1; return { thing, twin: used[key] - 1 }; });
+  things.map((item, i) => [item, i]).reverse().forEach(([item, i]) => { let say = drawThing(item.thing, things.length - 1 - i, item, place, s, scene.seconds || 6); if (say) later.push(say); });
+  if (!INSIDE[place] && !FLOAT.includes(place) && place != "moon") drawWeather(scene.weather, s);
+  later.forEach(say => say());
+  if (scene.caption) { ctx.font = "bold 36px sans-serif"; let w = Math.min(680, ctx.measureText(scene.caption).width + 60); ctx.fillStyle = "rgba(10,10,30,0.72)"; ctx.beginPath(); ctx.roundRect(360 - w / 2, 1183, w, 66, 30); ctx.fill(); words(scene.caption, 360, 1217, 36, "#fff"); }
+}
+</script>
+<script>
+let video = null; // YOUR VIDEO GOES HERE
+</script>
+<script>
+let time = 0, playing = true, last = 0, scenes = [], total = 30;
+let [playButton, restartButton, saveButton, label] = ["play", "restart", "save", "label"].map(id => document.getElementById(id));
+try { if (!video) throw new Error("no scenes yet. Paste the prompt in Claude Code to make them."); scenes = video.scenes; total = scenes.reduce((sum, scene) => sum + (scene.seconds || 6), 0); } catch (e) { problem(e.message); }
+function drawTitle(text, s) {
+  let lines = [""], a = Math.min(1, s * 1.5), size = 60;
+  String(text || "").split(" ").forEach(w => { let n = lines.length - 1; if ((lines[n] + " " + w).trim().length > 17) lines.push(w); else lines[n] = (lines[n] + " " + w).trim(); });
+  ctx.globalAlpha *= a; ctx.shadowColor = "rgba(0,0,0,0.7)"; ctx.shadowBlur = 14;
+  lines.forEach((text, n) => words(text, 360, 165 + n * 72 + 30 * (1 - a), size, "#fff"));
+}
+function layer(alpha, paint) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.save(); ctx.globalAlpha = alpha;
+  try { paint(); } catch (e) { problem(e.message); }
+  ctx.restore();
+}
+function draw(t) {
+  let start = 0;
+  scenes.forEach((scene, i) => {
+    let s = t - start, length = scene.seconds || 6; start += length;
+    if (s < 0 || (i < scenes.length - 1 && s >= length + 0.5)) return;
+    let a = i ? Math.min(1, s * 2) : 1;
+    layer(a, () => drawScene(scene, s)); layer(a, () => drawTitle(scene.title, s));
+  });
+}
+function tick(now) {
+  if (playing) { time = Math.min(total, time + Math.min(0.05, (now - last) / 1000)); if (time >= total) playing = false; }
+  last = now; draw(time); label.textContent = time.toFixed(1) + " / " + total.toFixed(1);
+  playButton.textContent = playing ? "Pause" : "Play"; requestAnimationFrame(tick);
+}
+function saveVideo() {
+  let type = ["video/mp4;codecs=avc1.42E01F", "video/mp4;codecs=avc1.4D401F", "video/webm"].find(t => MediaRecorder.isTypeSupported(t)), parts = [];
+  let recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 8000000 });
+  recorder.ondataavailable = e => parts.push(e.data);
+  recorder.onstop = () => {
+    let a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(parts, { type }));
+    a.download = (video.name || "video") + (type.includes("mp4") ? ".mp4" : ".webm"); a.click();
+    saveButton.disabled = false; saveButton.textContent = "Save video";
+  };
+  saveButton.disabled = true; saveButton.textContent = "Recording, keep this page open...";
+  time = 0; playing = true; recorder.start();
+  let wait = setInterval(() => { if (time >= total) { clearInterval(wait); setTimeout(() => recorder.stop(), 200); } }, 50);
+}
+playButton.onclick = () => { if (time >= total) time = 0; playing = !playing; };
+restartButton.onclick = () => { time = 0; playing = true; };
+saveButton.onclick = saveVideo;
+requestAnimationFrame(tick);
+</script></body></html>

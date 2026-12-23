@@ -175,6 +175,9 @@ Claude Code to check.
 slot by role (planning, coding, vision), ends each chain with Cloudflare, and sets
 up long autonomous runs.
 
+**Try it:** [make a cartoon video from one idea](examples/video-maker/README.md)
+with a free model, saved as an MP4.
+
 **Claude Desktop still shows 200K?** Connect it from Admin, then start a *new*
 session; older sessions keep their old window. The label is what Claude plans
 for, so a model with a smaller real limit can still refuse a very long job.
