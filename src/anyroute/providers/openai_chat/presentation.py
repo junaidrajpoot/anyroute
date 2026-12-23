@@ -1,6 +1,6 @@
 """Client-protocol presenters for the shared Chat Completions transport."""
 
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, override
 
@@ -20,6 +20,7 @@ from anyroute.core.chat_completions.tool_calls import (
 from anyroute.core.failures import ExecutionFailure, FailureKind
 from anyroute.core.json_types import (
     JsonObject,
+    JsonValue,
     json_object,
     json_objects,
     json_text,
@@ -27,6 +28,7 @@ from anyroute.core.json_types import (
 )
 from anyroute.core.openai_tool_names import OpenAIToolNameCodec
 from anyroute.core.stream_output import StreamOutput, completed_output
+from anyroute.core.tool_input_repair import repair_tool_input
 from anyroute.providers.canonical_failures import (
     context_window_exceeded_provider_failure,
     is_context_window_finish_reason,
@@ -81,6 +83,7 @@ class ChatStreamPresenter:
         record_extra_content: Callable[[str, dict[str, Any]], None],
         extra_reasoning_events: _ExtraReasoningEvents,
         tool_argument_aliases: dict[str, dict[str, str]],
+        tool_schemas: Mapping[str, Mapping[str, JsonValue]] | None = None,
     ) -> None:
         self._output = output
         self._profile = profile
@@ -101,6 +104,7 @@ class ChatStreamPresenter:
         self._raw_stop_seen = False
         self._usage_info: object = None
         self._tool_argument_aliases = tool_argument_aliases
+        self._tool_schemas = tool_schemas or {}
         self._started = False
         self._upstream_finished = False
         self._completion: ChatCompletionSummary | None = None
@@ -184,6 +188,14 @@ class ChatStreamPresenter:
                         "Invalid completed Chat tool call",
                         False,
                     )
+                repaired = repair_tool_input(arguments, self._tool_schemas.get(name))
+                if repaired != arguments:
+                    logger.info(
+                        "Tool input repaired: provider={} tool={}",
+                        self._provider_name,
+                        name,
+                    )
+                    arguments = repaired
                 raw_extra = call.body.get("extra_content")
                 extra = raw_extra if isinstance(raw_extra, dict) else None
                 if extra:

@@ -38,6 +38,7 @@ from anyroute.core.history_replay import ReplayOrigin
 from anyroute.core.json_types import (
     JsonObject,
     JsonTree,
+    JsonValue,
     json_object,
 )
 from anyroute.core.openai_responses import (
@@ -543,6 +544,11 @@ class OpenAIChatTransport:
             endpoint_context=endpoint_context,
             extra_headers=dict(extra_headers or {}),
             reasoning_correction=correction,
+            tool_schemas={
+                tool.name: tool.input_schema
+                for tool in request.tools or ()
+                if tool.input_schema
+            },
         )
 
     def stream_gemini(
@@ -629,6 +635,7 @@ class OpenAIChatTransport:
         reasoning_correction: ReasoningCorrection | None = None,
         call_replay: tuple[CallReplay, ...] = (),
         native_chat: bool = False,
+        tool_schemas: Mapping[str, Mapping[str, JsonValue]] | None = None,
     ) -> AsyncIterator[StreamOutput]:
         """Run one Chat request through the shared attempt loop."""
         tag = self._provider_name
@@ -671,6 +678,7 @@ class OpenAIChatTransport:
                 record_extra_content=record_extra_content,
                 extra_reasoning_events=extra_reasoning_events,
                 tool_argument_aliases=aliases,
+                tool_schemas=tool_schemas,
             )
 
         resolved = resolve_history_overrides(body)

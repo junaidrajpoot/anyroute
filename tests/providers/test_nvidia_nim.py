@@ -24,7 +24,12 @@ from anyroute.core.history_replay import (
     ReplayRecord,
     encode_replay,
 )
-from anyroute.core.json_types import JsonObject, JsonValue, load_json_value
+from anyroute.core.json_types import (
+    JsonObject,
+    JsonValue,
+    json_text,
+    load_json_value,
+)
 from anyroute.core.openai_responses.models import OpenAIResponsesRequest
 from anyroute.core.reasoning import ReasoningPolicy
 from anyroute.providers.base import ProviderConfig
@@ -1130,6 +1135,36 @@ async def test_nim_normalization_preserves_reasoning_chunks(
 
     assert "".join(reasoning_text(chunk) for chunk in normalized) == _MINIMAX_MARKUP
     assert all(chunk.choices[0].delta.tool_calls is None for chunk in normalized)
+
+
+@pytest.mark.asyncio
+async def test_list_sent_as_cut_off_text_reaches_claude_as_a_list() -> None:
+    """Claude Code rejects the text and the model repeats it until stopped."""
+    schema: JsonObject = {
+        "type": "object",
+        "properties": {"questions": {"type": "array", "items": {"type": "object"}}},
+        "additionalProperties": False,
+    }
+    arguments = json.dumps({"questions": '[{"question": "Go?", "options": ["a", "b"]'})
+    async with _harness(
+        "chat",
+        lambda _: (200, tool_events("chat", arguments)),
+        chat_provider_factory=_alias_provider,
+    ) as (send, _bodies, _):
+        events = [
+            frame
+            async for event in send(
+                "messages",
+                [{"role": "user", "content": "Ask me."}],
+                model="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+                tools=[tool("read", "Ask", schema)],
+            )
+            for frame in event.frames
+        ]
+    sent = load_json_value(
+        "".join(json_text(part) for part in _input_json_deltas(events))
+    )
+    assert sent == {"questions": [{"question": "Go?", "options": ["a", "b"]}]}
 
 
 @pytest.mark.asyncio
