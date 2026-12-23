@@ -188,7 +188,9 @@ class ChatStreamPresenter:
                         "Invalid completed Chat tool call",
                         False,
                     )
-                repaired = repair_tool_input(arguments, self._tool_schemas.get(name))
+                repaired = repair_tool_input(
+                    arguments, self._tool_schemas.get(name), tool=name
+                )
                 if repaired != arguments:
                     logger.info(
                         "Tool input repaired: provider={} tool={}",

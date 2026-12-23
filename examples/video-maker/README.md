@@ -39,6 +39,7 @@ Make an animated video about: [YOUR IDEA]
 let video = null; // YOUR VIDEO GOES HERE
 
 Rules:
+- Do everything now, without stopping. Never ask me a question: you choose the music, titles, places, colours and emoji yourself.
 - Write all 5 scenes. Choose the music that fits the story.
 - Use a different place in at least 3 of the scenes, and keep the same main character (same colour) in the whole story.
 - Every scene needs a title, a place, a caption and 3 to 5 things. At least one thing moves.
@@ -90,6 +91,7 @@ let part2 = []; // PART 2 GOES HERE
 Then do the same for part 3, and then for part 4.
 
 Rules:
+- Do everything now, without stopping. Never ask me a question: you make all the choices yourself.
 - Use exactly the same format, main character and colours as the scenes that are already there.
 - Never use the same place twice in a row. Use at least 4 different places in each part, from the list of places in the comment.
 - Every scene has a new title, a new caption, and 3 to 5 things that were not all in the scene before. At least one thing moves.
@@ -127,6 +129,9 @@ while it records. A 3-minute video takes about 3 minutes to save.
   instead of a car."
 - **It got slow?** Start a new chat for each step, work on one video at a time, and
   give every video its own folder.
+- **Claude stops early or keeps asking questions?** Press Stop and send: "Write all
+  5 scenes into index.html now, with the Edit tool. Choose everything yourself and
+  do not ask me anything." Run `ar-update` if it says "Asking Failed".
 - **The page is blank or broken?** Claude may have replaced the whole file.
   Download the starter page again and start over: that is much faster than letting
   Claude rebuild it.

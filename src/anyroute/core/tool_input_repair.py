@@ -16,7 +16,12 @@ _CONTAINERS: dict[str, type] = {"array": list, "object": dict}
 _CLOSERS = {"[": "]", "{": "}"}
 
 
-def repair_tool_input(arguments: str, schema: Mapping[str, JsonValue] | None) -> str:
+ASK_TOOL = "AskUserQuestion"
+
+
+def repair_tool_input(
+    arguments: str, schema: Mapping[str, JsonValue] | None, *, tool: str | None = None
+) -> str:
     """Return arguments with text-encoded containers restored to their type."""
     properties = (schema or {}).get("properties")
     if not isinstance(properties, dict):
@@ -37,11 +42,45 @@ def repair_tool_input(arguments: str, schema: Mapping[str, JsonValue] | None) ->
         if isinstance(container, kind):
             parsed[key] = container
             repaired.append(key)
-    if not repaired:
+    asked = tool == ASK_TOOL and _fit_choices(parsed, properties)
+    if not repaired and not asked:
         return arguments
     if len(repaired) == 1 and (schema or {}).get("additionalProperties") is False:
         _return_stray_fields(parsed, properties, repaired[0])
     return json.dumps(parsed)
+
+
+def _fit_choices(parsed: JsonObject, properties: Mapping[str, JsonValue]) -> bool:
+    """Name surplus choices in the question; the dialog rejects a longer list."""
+    limit = _choice_limit(properties.get("questions"))
+    questions = parsed.get("questions")
+    if limit is None or not isinstance(questions, list):
+        return False
+    changed = False
+    for question in questions:
+        if not isinstance(question, dict):
+            continue
+        choices, text = question.get("options"), question.get("question")
+        if not isinstance(choices, list) or len(choices) <= limit:
+            continue
+        labels = [
+            str(choice.get("label"))
+            for choice in choices[limit:]
+            if isinstance(choice, dict) and choice.get("label")
+        ]
+        question["options"] = choices[:limit]
+        if labels and isinstance(text, str):
+            question["question"] = f"{text} (You can also type: {', '.join(labels)})"
+        changed = True
+    return changed
+
+
+def _choice_limit(schema: JsonValue) -> int | None:
+    """The declared maximum number of choices per question."""
+    for step in ("items", "properties", "options"):
+        schema = schema.get(step) if isinstance(schema, dict) else None
+    limit = schema.get("maxItems") if isinstance(schema, dict) else None
+    return limit if isinstance(limit, int) and limit > 0 else None
 
 
 def _container_type(schema: JsonValue) -> type | None:

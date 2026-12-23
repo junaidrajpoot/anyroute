@@ -45,6 +45,7 @@ from anyroute.core.anthropic import (
     anthropic_status_for_error_type,
     get_token_count,
 )
+from anyroute.core.anthropic.question_loop import without_stuck_question_tool
 from anyroute.core.diagnostics import safe_exception_message
 from anyroute.core.failures import ExecutionFailure, find_execution_failure
 from anyroute.core.reasoning import ReasoningControl, ReasoningPolicy
@@ -125,6 +126,9 @@ class MessagesHandler:
             if not request_data.model.strip():
                 raise InvalidRequestError("Messages model must not be empty.")
             routed = self._model_router.resolve_messages_request(request_data)
+            routed = replace(
+                routed, request=without_stuck_question_tool(routed.request)
+            )
             routed = self._apply_message_routing_policies(routed)
             record_request_route(
                 routed.resolved.primary.provider_id,
