@@ -5,7 +5,7 @@ You only describe the scenes. Right below this comment there is one line that sa
 Replace that one line with your video, using the Edit tool. Never use the Write tool on this file: it would erase the engine.
 Below it are lines for PART 2 to PART 6, which make the video longer. Each part is a list of 5 more scenes:
   let part2 = [ { title: ... }, { title: ... }, { title: ... }, { title: ... }, { title: ... } ];
-Example of a video that has only one scene (write 5):
+Example of a video (always write all 5 scenes):
 
 let video = {
   name: "lost-dog",
@@ -23,18 +23,30 @@ let video = {
         { what: "🐈", at: "middle", to: "right", size: "medium" },
         { what: "person", colour: "#e53935", at: "left", action: "wave", holds: "☂️", say: "Max!" }
       ]
-    }
+    },
+    { title: "Did you know?", seconds: 6, kind: "text", text: "A dog can find its way home from far away", icon: "🏠", theme: "blue" },
+    { ...scene 3... },
+    { ...scene 4... },
+    { ...scene 5... }
   ]
 };
 
 music     happy, calm, exciting, sad, mystery, none (one mood for the whole video, the page plays it)
+KINDS OF SCENES. Mix them, and choose what fits the idea. The example above is a cartoon scene. The others look like this. Write your own words for the user's idea, never the words of these examples:
+    { title: "...", seconds: 6, kind: "text", text: "One short, strong sentence", icon: "one emoji", theme: "blue" }
+    { title: "...", seconds: 6, kind: "list", points: ["first point", "second point", "third point"], theme: "green" }
+    { title: "...", seconds: 6, kind: "chart", bars: [ { label: "name", value: 12 }, { label: "name", value: 30 } ], unit: "%", theme: "purple" }
+    { title: "...", seconds: 6, kind: "quote", text: "a sentence worth remembering", by: "who said it", theme: "dark" }
+theme     blue, green, orange, purple, red, pink, dark
+points    2 to 5 short lines       bars   2 to 5, only with numbers the user gave or that are widely known
+
 title     short, at most 5 words
-place     city, street, park, forest, farm, mountains, desert, beach, sea, underwater, snow, space, moon, home, kitchen, office, school, shop, plain
+place     only in cartoon scenes: city, street, park, forest, farm, mountains, desert, beach, sea, underwater, snow, space, moon, home, kitchen, office, school, shop, plain
 time      day, sunset, night
 weather   clear, clouds, rain, storm, snow
 seconds   how long the scene is, 5 to 10
 caption   one short sentence at the bottom, at most 8 words
-things    2 to 5 things in each scene. The first one is the most important one.
+things    only in cartoon scenes: 2 to 5 things. The first one is the most important one.
 
 EACH THING
 what      "person", or any ONE emoji: 🚌 ☕ 🌱 🐶 💰 🏠 🍕 ⚽ 📈 ❤️ 🚀 ...
@@ -233,23 +245,107 @@ function drawThing(thing, order, count, place, s, length) {
     if (action == "grow") grow = move(0.25, 1.15, s, length * 0.8);
     if (action == "fall") y = move(sky ? 420 : 500, 1090, s, length * 0.6);
     if (!floats && !sky) shadow(x, base, size * 0.35 * grow);
-    ctx.save(); ctx.translate(x, y - size * grow / 2); ctx.rotate(turn); if (moves && to > from != /[🚀✈🛫🛩]/u.test(thing.what)) ctx.scale(-1, 1); emoji(thing.what, 0, size * grow / 2, size * grow); ctx.restore(); top = y - size * grow;
+    ctx.save(); ctx.translate(x, y - size * grow / 2); ctx.rotate(turn); if (moves && (RIGHT.test(thing.what) ? to < from : LEFT.test(thing.what) && to > from)) ctx.scale(-1, 1); emoji(thing.what, 0, size * grow / 2, size * grow); ctx.restore(); top = y - size * grow;
   }
   if (thing.say) return () => bubble(thing.say, x, Math.max(430, top - 6));
 }
+// Only things with a front are turned around when they move. A mirrored growth chart would show a fall.
+let RIGHT = /[🚀✈🛫🛩]/u, LEFT = /[🚌🚎🚗🚕🚙🏎🚓🚑🚒🚐🚚🚛🚜🛵🏍🚲🛴🚂🚆🚁⛵🚤🐕🐩🐈🐎🐄🐂🐖🐑🐐🐪🐘🦏🦒🐢🐇🐿🦔🐁🐓🦆🦢🐦🕊🐟🐠🐡🐬🐳🐋🦈🐌🐝🐞🐜🐉🐲🦕🦖🏃🚶🚴🏇🏊🤸]/u;
 function shadow(x, y, width) { ctx.fillStyle = "rgba(0,0,0,0.18)"; ctx.beginPath(); ctx.ellipse(x, y, Math.max(1, width), Math.max(1, width * 0.18), 0, 0, TAU); ctx.fill(); }
+let THEMES = { blue: ["#1e3c72", "#2a9df4", "#ffe082"], green: ["#0b6e4f", "#4fc38a", "#fff59d"], orange: ["#d9480f", "#ffb03a", "#fff3c4"], purple: ["#4a148c", "#a45de0", "#ffd54f"], red: ["#8e0e2f", "#f0544f", "#ffe082"], pink: ["#ad1457", "#ff8fb1", "#fff3c4"], dark: ["#10121f", "#3a3f63", "#ffd166"] };
+let media = {};
+function kindOf(scene) {
+  let kind = String(scene.kind || "").toLowerCase();
+  if (["cartoon", "text", "list", "chart", "quote", "photo", "clip"].includes(kind)) return kind;
+  if (scene.file) return /\.(mp4|webm|mov|m4v)$/i.test(scene.file) ? "clip" : "photo";
+  return scene.points ? "list" : scene.bars ? "chart" : scene.by ? "quote" : scene.text && !scene.things ? "text" : "cartoon";
+}
+function wrapText(text, size, width) {
+  ctx.font = "bold " + size + "px sans-serif"; let lines = [""];
+  String(text || "").split(/\s+/).forEach(word => { let n = lines.length - 1, longer = (lines[n] + " " + word).trim(); if (lines[n] && ctx.measureText(longer).width > width) lines.push(word); else lines[n] = longer; });
+  return lines;
+}
+function paragraph(text, x, y, size, width, colour, height) {
+  let lines = wrapText(text, size, width); while (lines.length * size * 1.25 > height && size > 26) { size -= 4; lines = wrapText(text, size, width); }
+  lines.forEach((line, i) => words(line, x, y + (i - (lines.length - 1) / 2) * size * 1.25, size, colour));
+}
+function appear(s, from, paint) { let a = move(0, 1, s - from, 0.5); if (a <= 0) return; ctx.save(); ctx.globalAlpha *= a; ctx.translate(0, 40 * (1 - a)); paint(); ctx.restore(); }
+function panel(x, y, width, height, colour, round) { ctx.fillStyle = colour; ctx.beginPath(); ctx.roundRect(x, y, width, height, round); ctx.fill(); }
+function backdrop(theme, s) { background(theme[0], theme[1]); for (let i = 0; i < 9; i++) circle((i * 173) % 720 + sway(s + i, 30, 0.3), (i * 251) % 1280 + sway(s + i * 2, 40, 0.25), 60 + (i % 4) * 45, "rgba(255,255,255,0.07)"); }
+function drawMedia(scene, s, length) {
+  let item = media[scene.file], view = item && item.view, w = view ? view.naturalWidth || view.videoWidth : 0, h = view ? view.naturalHeight || view.videoHeight : 0;
+  background("#10121f", "#2b2f4a");
+  if (!w) { paragraph(item && item.missing ? "File not found: " + scene.file : "Loading " + scene.file, 360, 700, 40, 600, "#fff", 300); return; }
+  if (item.clip && playing) { if (view.paused || Math.abs(view.currentTime - s % view.duration) > 0.6) { view.currentTime = s % view.duration; view.play().catch(() => {}); } } else if (item.clip) view.pause();
+  let cover = Math.max(720 / w, 1280 / h), fit = Math.min(720 / w, 1280 / h), zoom = item.clip ? 1 : 1 + 0.08 * s / length, middle = 640;
+  if (cover / fit > 1.6) { // A wide picture: show all of it over a dark, enlarged copy.
+    ctx.drawImage(view, 360 - w * cover / 2, 640 - h * cover / 2, w * cover, h * cover); box(0, 0, 720, 1280, "rgba(10,12,30,0.72)"); cover = fit * 1.12; middle = 690;
+  }
+  ctx.drawImage(view, 360 - w * cover * zoom / 2, middle - h * cover * zoom / 2, w * cover * zoom, h * cover * zoom);
+  let g = ctx.createLinearGradient(0, 0, 0, 380); g.addColorStop(0, "rgba(0,0,0,0.6)"); g.addColorStop(1, "rgba(0,0,0,0)"); box(0, 0, 720, 380, g);
+}
+function drawCard(scene, kind, s) {
+  let length = scene.seconds || 6, theme = THEMES[scene.theme] || THEMES[["blue", "purple", "green", "orange"][(scene.number || 0) % 4]];
+  if (kind == "photo" || kind == "clip") drawMedia(scene, s, length); else backdrop(theme, s);
+  if (kind == "text") {
+    if (scene.icon) emoji(scene.icon, 360, 600 + sway(s, 12, 0.6), 220 * move(0.4, 1, s, 0.6));
+    appear(s, 0.4, () => paragraph(scene.text, 360, scene.icon ? 830 : 700, 68, 620, theme[2], 460));
+  }
+  if (kind == "quote") {
+    words("\u201c", 360, 440, 260, "rgba(255,255,255,0.35)");
+    appear(s, 0.3, () => paragraph(scene.text, 360, 680, 62, 600, "#fff", 480)); if (scene.by) appear(s, 1.2, () => words("\u2014 " + scene.by, 360, 990, 42, theme[2]));
+  }
+  if (kind == "list") {
+    let points = (scene.points || []).slice(0, 5), high = Math.min(160, 720 / Math.max(1, points.length));
+    points.forEach((point, i) => appear(s, 0.4 + i * Math.min(0.9, (length - 2) / points.length), () => {
+      let y = 720 + (i - (points.length - 1) / 2) * (high + 18); panel(40, y - high / 2, 640, high, "rgba(255,255,255,0.95)", 28); circle(105, y, 38, theme[0]); words(i + 1, 105, y + 2, 42, "#fff");
+      paragraph(typeof point == "string" ? point : point.text || point.label || "", 410, y, 40, 500, "#1d2033", high - 14);
+    }));
+  }
+  if (kind == "chart") {
+    let bars = (scene.bars || []).slice(0, 5), top = Math.max(1e-9, ...bars.map(bar => Math.abs(Number(bar.value) || 0))), wide = Math.min(130, 560 / Math.max(1, bars.length) - 20);
+    line(60, 1040, 660, 1040, 5, "rgba(255,255,255,0.7)");
+    bars.forEach((bar, i) => {
+      let value = Number(bar.value) || 0, x = 360 + (i - (bars.length - 1) / 2) * (600 / bars.length), grow = move(0, 1, s - 0.4 - i * 0.3, 1.1), tall = 540 * Math.abs(value) / top * grow, digits = Number.isInteger(value) ? 0 : 1;
+      panel(x - wide / 2, 1040 - tall, wide, tall, i % 2 ? "#ffffff" : theme[2], [16, 16, 0, 0]);
+      if (grow > 0) { let size = Math.min(48, wide * 0.44); words((value * grow).toFixed(digits) + (scene.unit || ""), x, 1005 - tall, size, "#fff"); }
+      paragraph(bar.label, x, 1090, 34, 600 / bars.length - 12, "#fff", 80);
+    });
+  }
+}
+function drawCaption(scene) {
+  if (!scene.caption) return;
+  ctx.font = "bold 36px sans-serif"; let w = Math.min(680, ctx.measureText(scene.caption).width + 60); panel(360 - w / 2, 1183, w, 66, "rgba(10,10,30,0.72)", 30); words(scene.caption, 360, 1217, 36, "#fff");
+}
+// Photos and clips lie next to this page. save.py can record them; a page opened by double-click can only show them.
+function loadMedia(list) {
+  return Promise.all(list.filter(scene => scene.file).map(async scene => {
+    if (media[scene.file]) return media[scene.file].ready;
+    let clip = kindOf(scene) == "clip", view = document.createElement(clip ? "video" : "img"), item = media[scene.file] = { view, clip };
+    item.ready = new Promise(async done => {
+      view.onload = view.onloadeddata = () => done(); view.onerror = () => { item.missing = true; problem("left out " + scene.file + ": it is not in this folder, or it is not a JPG, PNG, WEBP or MP4 file."); done(); };
+      if (clip) { view.muted = true; view.playsInline = true; view.preload = "auto"; }
+      let source = encodeURIComponent(scene.file);
+      if (location.protocol.startsWith("http")) try { let reply = await fetch(source); if (!reply.ok) throw 0; source = URL.createObjectURL(await reply.blob()); } catch (e) { return view.onerror(); }
+      view.src = source;
+    });
+    return item.ready;
+  }));
+}
 function drawScene(scene, s) {
+  let kind = kindOf(scene);
+  if (kind != "cartoon") { drawCard(scene, kind, s); drawCaption(scene); return; }
   let place = placeOf(scene), used = {}, later = [], visit = scene.visit || 0;
   // When the story comes back to a place, show it in another light and from the other side.
   let time = visit && (!scene.time || scene.time == "day") ? ["day", "sunset", "day", "night"][visit % 4] : scene.time, zoom = 1.02 + 0.05 * move(0, 1, s, scene.seconds || 6);
   ctx.save(); ctx.translate(360, 1000); ctx.scale(visit % 2 && place != "school" && place != "shop" ? -zoom : zoom, zoom); ctx.translate(-360, -1000);
   drawPlace(place, time, scene.weather || "clear", s);
   ctx.restore();
-  let things = (scene.things || []).filter(t => t && t.what && (/person/i.test(t.what) || !/[a-z]/i.test(t.what))).slice(0, 6).map(thing => { let key = (thing.level == "sky") + "/" + (thing.at in SPOT ? thing.at : "middle") + "/" + (thing.to || ""); used[key] = (used[key] || 0) + 1; return { thing, twin: used[key] - 1 }; });
+  let things = (scene.things || []).filter(t => t && t.what && (/person/i.test(t.what) || !/[a-z]|^[\d\s.,%+-]+$/i.test(t.what))).slice(0, 6).map(thing => { let key = (thing.level == "sky") + "/" + (thing.at in SPOT ? thing.at : "middle") + "/" + (thing.to || ""); used[key] = (used[key] || 0) + 1; return { thing, twin: used[key] - 1 }; });
   things.map((item, i) => [item, i]).reverse().forEach(([item, i]) => { let say = drawThing(item.thing, things.length - 1 - i, item, place, s, scene.seconds || 6); if (say) later.push(say); });
   if (!INSIDE[place] && !FLOAT.includes(place) && place != "moon") drawWeather(scene.weather, s);
   later.forEach(say => say());
-  if (scene.caption) { ctx.font = "bold 36px sans-serif"; let w = Math.min(680, ctx.measureText(scene.caption).width + 60); ctx.fillStyle = "rgba(10,10,30,0.72)"; ctx.beginPath(); ctx.roundRect(360 - w / 2, 1183, w, 66, 30); ctx.fill(); words(scene.caption, 360, 1217, 36, "#fff"); }
+  drawCaption(scene);
 }
 
 // Music is made here, note by note, so there are no files and no copyright to worry about.
@@ -316,7 +412,13 @@ function playMusic(name, t, total, playing) {
 <script>
 let time = 0, playing = true, last = 0, scenes = [], total = 30;
 let [playButton, restartButton, saveButton, label] = ["play", "restart", "save", "label"].map(id => document.getElementById(id));
-try { if (!video) throw new Error("no scenes yet. Paste the prompt in Claude Code to make them."); scenes = video.scenes.concat(...[() => part2, () => part3, () => part4, () => part5, () => part6].map(part => { try { return part(); } catch (e) { return []; } })); let visits = {}; scenes.forEach(scene => { let place = placeOf(scene); scene.visit = visits[place] || 0; visits[place] = scene.visit + 1; }); total = scenes.reduce((sum, scene) => sum + (scene.seconds || 6), 0); } catch (e) { problem(e.message); }
+try { if (!video) throw new Error("no scenes yet. Paste the prompt in Claude Code to make them."); scenes = video.scenes.concat(...[() => part2, () => part3, () => part4, () => part5, () => part6].map(part => { try { return part(); } catch (e) { return []; } })); let visits = {}; scenes.forEach((scene, i) => { scene.number = i; let place = placeOf(scene); scene.visit = visits[place] || 0; visits[place] = scene.visit + 1; }); total = scenes.reduce((sum, scene) => sum + (scene.seconds || 6), 0); } catch (e) { problem(e.message); }
+// A small model sometimes films its own instructions. Never show those.
+scenes = scenes.filter(scene => { let leaked = /index\.html|first \d+ lines|(Read|Edit|Write) tool|YOUR IDEA/i.test(JSON.stringify(scene)); if (leaked) problem("left out a scene that repeated the instructions: " + (scene.title || "")); return !leaked; });
+let mediaReady = loadMedia(scenes).then(() => {
+  scenes = scenes.filter(scene => !scene.file || !media[scene.file].missing); // A video never shows an empty frame.
+  total = scenes.reduce((sum, scene) => sum + (scene.seconds || 6), 0);
+});
 function drawTitle(text, s) {
   let lines = [""], a = Math.min(1, s * 1.5), size = 60;
   String(text || "").split(" ").forEach(w => { let n = lines.length - 1; if ((lines[n] + " " + w).trim().length > 17) lines.push(w); else lines[n] = (lines[n] + " " + w).trim(); });
@@ -361,6 +463,8 @@ function lengthOf(blob) {
   });
 }
 async function saveVideo() {
+  if (location.protocol == "file:" && scenes.some(scene => scene.file)) return problem("to save a video with photos or clips, run this in the video folder: uv run save.py");
+  await mediaReady;
   await startSound();
   saveButton.disabled = true;
   // A busy computer can cut a recording short. Test 3 seconds first, check the result, and only then leave the music out.

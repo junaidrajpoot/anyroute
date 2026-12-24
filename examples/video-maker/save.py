@@ -8,6 +8,7 @@ MP4 next to it. Nothing is uploaded; the page is only served on this computer.
 """
 
 import http.server
+import mimetypes
 import os
 import re
 import shutil
@@ -17,12 +18,14 @@ import tempfile
 import threading
 from pathlib import Path
 from typing import override
+from urllib.parse import unquote
 
 PAGE_SCRIPT = b"""<script>
 HTMLAnchorElement.prototype.click = async function () {
   await fetch('/save/' + encodeURIComponent(this.download), { method: 'POST', body: await (await fetch(this.href)).blob() });
 };
 setTimeout(async () => {
+  await mediaReady;
   let text = document.getElementById('problem').textContent;
   await fetch(scenes.length ? '/start/' + Math.ceil(total) : '/problem', { method: 'POST', body: text });
   if (scenes.length) saveButton.click();
@@ -72,15 +75,30 @@ def main() -> None:
         def log_message(self, format: str, *args: object) -> None:
             pass
 
-        def reply(self, body: bytes = b"") -> None:
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
+        def reply(
+            self,
+            body: bytes = b"",
+            kind: str = "text/html; charset=utf-8",
+            status: int = 200,
+        ) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
 
         def do_GET(self) -> None:
-            self.reply(page.read_bytes() + PAGE_SCRIPT if self.path == "/" else b"")
+            if self.path == "/":
+                self.reply(page.read_bytes() + PAGE_SCRIPT)
+                return
+            # Only photos and clips lying directly in this folder.
+            name = unquote(self.path.removeprefix("/"))
+            media = next((f for f in folder.iterdir() if f.name == name), None)
+            kind = mimetypes.guess_type(name)[0] or ""
+            if media and media.is_file() and kind.startswith(("image/", "video/")):
+                self.reply(media.read_bytes(), kind)
+            else:
+                self.reply(status=404)
 
         def do_POST(self) -> None:
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
@@ -92,7 +110,8 @@ def main() -> None:
                 print(f"Recording {value} seconds, please wait...", flush=True)
             elif action == "save":
                 kind = ".webm" if value.endswith(".webm") else ".mp4"
-                stem = "".join(c for c in Path(value).stem if c.isalnum() or c in "-_")
+                name = Path(unquote(value)).stem.replace(" ", "-")
+                stem = "".join(c for c in name if c.isalnum() or c in "-_")
                 target = folder / f"{stem or 'video'}{kind}"
                 target.write_bytes(body)
                 outcome["saved"] = f"{target} ({len(body) / 1e6:.1f} MB)"
