@@ -206,7 +206,8 @@ macOS/Linux:
 curl -fsSL "https://raw.githubusercontent.com/junaidrajpoot/anyroute/main/scripts/install.sh" | sh
 ```
 
-Windows PowerShell:
+Windows: press the **Windows key**, type **PowerShell**, press **Enter**, and paste this.
+It does not work in Command Prompt (CMD).
 
 ```powershell
 & ([scriptblock]::Create((irm "https://raw.githubusercontent.com/junaidrajpoot/anyroute/main/scripts/install.ps1")))

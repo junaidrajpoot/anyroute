@@ -16,6 +16,7 @@ The first run downloads the voice files once, about 142 MB.
 """
 
 import hashlib
+import io
 import math
 import os
 import platform
@@ -87,13 +88,22 @@ VOICES = {
     ("british", "woman"): "bf_emma",
     ("british", "man"): "bm_george",
 }
-SPEAKER = r"(?:narrator|narration|voice[ -]?over|voice|vo|speaker)"
+SPEAKER = r"(?:narrator|narration|voice[ -]?over|voice|v\.?o\.?|speaker|host|spoken(?: text)?|dialogue)"
+ASIDE = r"\s*(?:\([^)]*\)|\[[^\]]*\])?\s*"
 SPOKEN = re.compile(
-    rf"^[*_\s]*{SPEAKER}\s*(?:\([^)]*\))?[*_\s]*:[*_\s]*(.*)", re.IGNORECASE
+    rf"^\[?{SPEAKER}(?: (?:text|script|audio))?\]?{ASIDE}[:\u2013\u2014]\s*(.*)",
+    re.IGNORECASE,
+)
+SPOKEN_TITLE = re.compile(rf"^#*\s*\[?{SPEAKER}\]?{ASIDE}:?$", re.IGNORECASE)
+NOTE = (
+    r"(?:image|visuals?|video|photo|picture|footage|shot|camera|b-?roll|animation"
+    r"|(?:background )?music|sound(?: effects?)?|sfx|audio|transition|duration|time"
+    r"|setting|location|title|text(?: on[ -]screen| overlay)?|on[ -]screen(?: text)?"
+    r"|overlay|caption|scene|action|notes?)"
 )
 UNSPOKEN = re.compile(
-    r"^(?:#|\[.*\]$|\(.*\)$|[-*_=]{3,}$|(?:scene|part)\s+\d+\b[^.!?]*$"
-    r"|(?:image|visuals?|photo|picture|music|sound|on[ -]screen(?: text)?|caption)\s*\d*\s*:)",
+    rf"^(?:#|\[.*\]$|\(.*\)$|[-*_=]{{3,}}$|(?:scene|part)\s+\d+\b[^.!?]*$"
+    rf"|{NOTE}\s*\d*{ASIDE}:|[\[(]?\d+:\d\d\s*(?:-|\u2013|\u2014|to)\s*\d+:\d\d[\])]?:?$)",
     re.IGNORECASE,
 )
 
@@ -157,28 +167,59 @@ def find_script(folder: Path) -> Path:
     return named[0] if len(named) == 1 else script
 
 
+def table_lines(lines: list[str]) -> list[str]:
+    """Turn the voice column of a table into "Voiceover:" lines."""
+    result: list[str] = []
+    column: int | None = None
+    for line in lines:
+        if not line.startswith("|"):
+            column = None
+            result.append(line)
+            continue
+        cells = [cell.strip(" *_`") for cell in line.strip("|").split("|")]
+        titles = [n for n, cell in enumerate(cells) if SPOKEN_TITLE.match(cell)]
+        if titles:
+            column = titles[0]
+        elif column is None:
+            result.append(line)
+        elif column < len(cells) and re.search(r"\w", cells[column]):
+            result.append(f"Voiceover: {cells[column]}")
+    return result
+
+
 def spoken_blocks(text: str) -> list[str]:
     """What the voice says, one block for each scene or paragraph.
 
-    A script with "Narrator:" lines is spoken only there. Otherwise headings and
-    notes such as [Image: a shop] are left out.
+    A script with "Narrator:" or "Voiceover:" lines is spoken only there. Otherwise
+    headings and notes such as [Image: a shop] are left out.
     """
-    lines = [line.strip() for line in text.splitlines()]
-    labelled = any(SPOKEN.match(line) for line in lines)
+    lines: list[tuple[bool, str]] = []
+    for raw in table_lines([line.strip() for line in text.splitlines()]):
+        line = re.sub(r"\*\*|__|`", "", raw).strip()
+        plain = re.sub(r"^(?:[-*•+>]|\d{1,2}[.)])\s+", "", line).strip()
+        # *Voiceover:* and _Visual_: are labels too.
+        plain = re.sub(r"^[*_]([^*_]+)[*_]", r"\1", plain)
+        lines.append((plain != line, plain))
+    labelled = any(SPOKEN.match(line) or SPOKEN_TITLE.match(line) for _, line in lines)
     blocks: list[list[str]] = [[]]
     speaking = not labelled
-    for line in lines:
+    waiting = False  # The words of a label may start on a later line.
+    for bullet, line in lines:
         said = SPOKEN.match(line)
-        if said:
+        if said or SPOKEN_TITLE.match(line):
             blocks.append([])
-            speaking, line = True, str(said[1])
-        elif not line or UNSPOKEN.match(line.strip("*_ ")):
+            line = str(said[1]).strip() if said else ""
+            speaking, waiting = True, not line
+        elif UNSPOKEN.match(line) or (labelled and bullet and not waiting):
+            blocks.append([])
+            speaking, waiting = not labelled, False
+            continue
+        elif not line and not waiting:
             blocks.append([])
             speaking = not labelled
             continue
-        if speaking:
-            line = re.sub(r"\*\*|__|`", "", line)
-            line = re.sub(r"^(?:[-*•]|\d{1,2}[.)])\s+", "", line).strip()
+        if speaking and line:
+            waiting = False
             before = blocks[-1][-1] if blocks[-1] else ""
             # A short line without a full stop is a sentence, not half of one.
             if (
@@ -189,7 +230,8 @@ def spoken_blocks(text: str) -> list[str]:
             ):
                 blocks[-1][-1] = f"{before}."
             blocks[-1].append(line)
-    joined = [re.sub(r"\s+", " ", " ".join(block)).strip() for block in blocks]
+    joined = [re.sub(r"\[[^\]]*\]", " ", " ".join(block)) for block in blocks]
+    joined = [re.sub(r"\s+", " ", block).strip() for block in joined]
     # Quotation marks around a whole block are not part of the words.
     joined = [re.sub(r'^["“]([^"“”]*)["”]$', r"\1", block) for block in joined]
     return [block for block in joined if re.search(r"\w", block)]
@@ -370,30 +412,28 @@ def photo_frames(
 def clip_frames(
     path: Path, size: tuple[int, int], count: int, turn: int
 ) -> Iterator[Image.Image]:
-    """The clip fills the picture; a short one starts again. Its sound is not used."""
+    """The clip in its own shape; a short one starts again. Its sound is not used."""
     width, height = size
-    crop = f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},fps={FPS}"
-    command = [
-        FFMPEG,
-        "-loglevel",
-        "error",
-        "-stream_loop",
-        "-1",
-        "-i",
-        str(path),
-        "-an",
-    ]
-    command += [
-        "-vf",
-        crop,
-        "-frames:v",
-        str(count),
-        "-f",
-        "rawvideo",
-        "-pix_fmt",
-        "rgb24",
-        "-",
-    ]
+    look = [FFMPEG, "-loglevel", "error", "-i", str(path), "-frames:v", "1"]
+    look += ["-f", "image2pipe", "-c:v", "png", "-"]
+    first = subprocess.run(look, capture_output=True).stdout
+    if not first:
+        sys.exit(f"FAILED: {path.name} cannot be read as a video.")
+    with Image.open(io.BytesIO(first)) as frame:
+        shape = (width / height) / (frame.width / frame.height)
+    fill = f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
+    if max(shape, 1 / shape) > 1.5:  # As with photos: show all of it, not a slice.
+        small = f"{width // 8 // 2 * 2}:{height // 8 // 2 * 2}"
+        fill = (
+            f"split[a][b];[a]scale={small}:force_original_aspect_ratio=increase,"
+            f"crop={small},gblur=sigma=6,scale={width}:{height},"
+            "colorlevels=romax=0.55:gomax=0.55:bomax=0.55[back];"
+            f"[b]scale={width}:{height}:force_original_aspect_ratio=decrease[front];"
+            "[back][front]overlay=(W-w)/2:(H-h)/2"
+        )
+    command = [FFMPEG, "-loglevel", "error", "-stream_loop", "-1", "-i", str(path)]
+    command += ["-an", "-vf", f"{fill},fps={FPS}", "-frames:v", str(count)]
+    command += ["-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
     reader = subprocess.Popen(command, stdout=subprocess.PIPE)
     assert reader.stdout is not None
     last: Image.Image | None = None
