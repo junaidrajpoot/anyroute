@@ -175,8 +175,9 @@ Claude Code to check.
 slot by role (planning, coding, vision), ends each chain with Cloudflare, and sets
 up long autonomous runs.
 
-**Try it:** [make a short video from one idea](examples/video-maker/README.md)
-with a free model: up to 3 minutes, with music, saved as an MP4.
+**Try it:** [make a short video from one idea](examples/video-maker/README.md), or
+turn [your own script and images into a video with a voice](examples/narrated-video/README.md).
+Both work with a free model.
 
 **Claude Desktop still shows 200K?** Connect it from Admin, then start a *new*
 session; older sessions keep their old window. The label is what Claude plans

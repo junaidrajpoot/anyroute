@@ -152,6 +152,10 @@ ignore-missing-imports = [
     "pystray.**",
     "PIL",
     "PIL.**",
+    # Installed by uv when the example runs, not by the project.
+    "imageio_ffmpeg",
+    "kokoro_onnx",
+    "numpy",
 ]
 
 [tool.pyrefly.errors]
