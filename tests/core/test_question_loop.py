@@ -97,3 +97,47 @@ def test_surplus_choices_are_named_in_the_question() -> None:
 def test_choices_that_fit_and_other_tools_are_untouched() -> None:
     assert repair_tool_input(ask(4), SCHEMA, tool="AskUserQuestion") == ask(4)
     assert repair_tool_input(ask(6), SCHEMA, tool="Other") == ask(6)
+
+
+def test_withdrawn_question_leaves_the_history() -> None:
+    steps = (("Edit", False), ASK, ASK, ASK)
+    request = MessagesRequest.model_validate(
+        {
+            "model": "m",
+            "messages": turns(*steps),
+            "tools": [{"name": "AskUserQuestion"}, {"name": "Edit"}],
+        }
+    )
+    sent = without_stuck_question_tool(request).model_dump_json()
+    assert "AskUserQuestion" not in sent
+    assert '"t0"' in sent
+    assert not any(f'"t{number}"' in sent for number in (1, 2, 3))
+    assert "write your questions as normal text" in sent
+    assert len(request.messages) == 9
+
+
+def test_earlier_answered_question_stays_in_the_history() -> None:
+    steps = (("AskUserQuestion", False), ASK, ASK, ASK)
+    request = MessagesRequest.model_validate(
+        {
+            "model": "m",
+            "messages": turns(*steps),
+            "tools": [{"name": "AskUserQuestion"}, {"name": "Edit"}],
+        }
+    )
+    fixed = without_stuck_question_tool(request)
+    assert [message.role for message in fixed.messages] == ["user", "assistant", "user"]
+    assert '"t0"' in fixed.model_dump_json()
+
+
+def test_repeated_questions_and_choices_become_unique() -> None:
+    same = {"question": "Voice?", "options": [{"label": "a"}, {"label": "a"}]}
+    call = json.dumps({"questions": [same, {"question": "Shape?"}, same]})
+    fixed = load_json_value(repair_tool_input(call, SCHEMA, tool="AskUserQuestion"))
+    assert fixed == {
+        "questions": [
+            {"question": "Voice?", "options": [{"label": "a"}, {"label": "a (2)"}]},
+            {"question": "Shape?"},
+        ]
+    }
+    assert repair_tool_input(call, SCHEMA, tool="Other") == call

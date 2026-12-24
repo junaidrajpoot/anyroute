@@ -5,9 +5,9 @@
 """Turn your script and your images into a narrated video.
 
 uv run narrate.py start     tells Claude which questions to ask you
-uv run narrate.py plan      numbers the sentences of script.txt and lists the images
+uv run narrate.py plan      numbers the sentences of your script and lists the images
 uv run narrate.py make      makes the video; images follow each other by file name
-uv run narrate.py make voice=am_michael shape=wide music=no 1=shop.jpg 3=oven.mp4
+uv run narrate.py make british man wide no music 1=shop.jpg 3=oven.mp4
                             the same with your choices: 3=oven.mp4 shows that clip
                             from sentence 3 on
 
@@ -61,20 +61,41 @@ COMMAND = f'uv run "{Path(__file__).resolve()}"'
 PAUSE = 0.35  # seconds of silence after each sentence
 FADE = 0.4  # seconds of crossfade between images
 
-QUESTIONS = """NEXT STEP: send the user this message with all 4 questions at once, then stop and wait.
+QUESTIONS = """Your whole reply now is the message between the lines. Copy it, then stop. The user
+has not answered yet: do not answer for the user, and use no tool.
 ---
-1. What should the voice say? Paste your script here, word for word. (Or save it as script.txt next to your images and answer "file".)
-2. Are your photos and clips in this folder? I found: {media}. Names in the right order work best, such as 1-shop.jpg, 2-bread.jpg, 3-oven.mp4.
-3. Which voice: American woman, American man, British woman or British man?
-4. Which shape: tall (Shorts, Reels, TikTok), wide (YouTube) or square? And quiet background music: yes or no?
+{questions}
+
+Please answer everything in one message.
 ---
-FOR CLAUDE ONLY, never show this part to the user:
-The next message of the user is the answer. Never ask again; choose what is missing.
-{save}
-Then CALL THE BASH TOOL with this command. Do not write it as text: really run it.
-  {command} plan "folder={folder}\""""
-SAVE = """If the user pasted a script: first save it with the Write tool as "{script}".
-Copy every word exactly. Do not correct, shorten, translate or add anything."""
+When the user has answered, {then}run this with the Bash tool, with a timeout of
+600000 and the choices of the user in place of the capital letters:
+  {command} make VOICE SHAPE MUSIC
+Example: {command} make british man wide no music"""
+ASK_SCRIPT = """What should the voice say? Paste your script here, word for word."""
+FOUND_SCRIPT = """I found your script in {name}: {count} sentences, from "{first}" to "{last}" Use it, or paste another one?"""
+ASK_REST = (
+    "I found these photos and clips: {media}. They appear in this order. If any are missing, add them to the folder now.",
+    "Which voice: American woman, American man, British woman or British man?",
+    "Which shape: tall (Shorts, Reels, TikTok), wide (YouTube) or square? With quiet background music, or no music?",
+)
+SAVE = """save the script that the user pasted, word for word, with the Write tool as
+"{script}" (never write a script yourself). Then """
+VOICES = {
+    ("american", "woman"): "af_heart",
+    ("american", "man"): "am_michael",
+    ("british", "woman"): "bf_emma",
+    ("british", "man"): "bm_george",
+}
+SPEAKER = r"(?:narrator|narration|voice[ -]?over|voice|vo|speaker)"
+SPOKEN = re.compile(
+    rf"^[*_\s]*{SPEAKER}\s*(?:\([^)]*\))?[*_\s]*:[*_\s]*(.*)", re.IGNORECASE
+)
+UNSPOKEN = re.compile(
+    r"^(?:#|\[.*\]$|\(.*\)$|[-*_=]{3,}$|(?:scene|part)\s+\d+\b[^.!?]*$"
+    r"|(?:image|visuals?|photo|picture|music|sound|on[ -]screen(?: text)?|caption)\s*\d*\s*:)",
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -121,44 +142,98 @@ def find_media(folder: Path) -> list[Path]:
     return sorted((f for f in found if not f.name.startswith("narrated")), key=natural)
 
 
-def read_sentences(script: Path) -> list[str]:
-    text = script.read_text(encoding="utf-8-sig")
+def find_script(folder: Path) -> Path:
+    """script.txt, or the only text file in the folder whatever its name is."""
+    script = folder / "script.txt"
+    if script.is_file():
+        return script
+    texts = [
+        f
+        for f in folder.iterdir()
+        if f.suffix.lower() in (".txt", ".md")
+        and f.stem.lower() not in ("readme", "claude")
+    ]
+    named = [f for f in texts if "script" in f.stem.lower()] or texts
+    return named[0] if len(named) == 1 else script
+
+
+def spoken_blocks(text: str) -> list[str]:
+    """What the voice says, one block for each scene or paragraph.
+
+    A script with "Narrator:" lines is spoken only there. Otherwise headings and
+    notes such as [Image: a shop] are left out.
+    """
+    lines = [line.strip() for line in text.splitlines()]
+    labelled = any(SPOKEN.match(line) for line in lines)
+    blocks: list[list[str]] = [[]]
+    speaking = not labelled
+    for line in lines:
+        said = SPOKEN.match(line)
+        if said:
+            blocks.append([])
+            speaking, line = True, str(said[1])
+        elif not line or UNSPOKEN.match(line.strip("*_ ")):
+            blocks.append([])
+            speaking = not labelled
+            continue
+        if speaking:
+            line = re.sub(r"\*\*|__|`", "", line)
+            line = re.sub(r"^(?:[-*•]|\d{1,2}[.)])\s+", "", line).strip()
+            before = blocks[-1][-1] if blocks[-1] else ""
+            # A short line without a full stop is a sentence, not half of one.
+            if (
+                before
+                and len(before) < 60
+                and before[-1].isalnum()
+                and line[:1].isupper()
+            ):
+                blocks[-1][-1] = f"{before}."
+            blocks[-1].append(line)
+    joined = [re.sub(r"\s+", " ", " ".join(block)).strip() for block in blocks]
+    # Quotation marks around a whole block are not part of the words.
+    joined = [re.sub(r'^["“]([^"“”]*)["”]$', r"\1", block) for block in joined]
+    return [block for block in joined if re.search(r"\w", block)]
+
+
+def read_script(script: Path) -> tuple[list[str], list[int]]:
+    """The sentences, and the number of the first sentence of each block."""
     sentences: list[str] = []
-    for line in text.splitlines():
-        line = re.sub(r"\s+", " ", line).strip()
-        if line:
-            # A new sentence starts after . ! ? unless it ended a short title.
-            pieces = re.split(
-                r"(?<!\bMr\.)(?<!\bMs\.)(?<!\bDr\.)(?<!\bMrs\.)(?<!\bSt\.)"
-                r"(?<=[.!?…])[\"')\]”\u2019]*\s+(?=[\"'(\[“\u2018]?[A-Z0-9À-Þ])",
-                line,
-            )
-            sentences += [piece for piece in pieces if re.search(r"\w", piece)]
-    return sentences
+    firsts: list[int] = []
+    for block in spoken_blocks(script.read_text(encoding="utf-8-sig")):
+        firsts.append(len(sentences) + 1)
+        # A new sentence starts after . ! ? unless it ended a short title.
+        pieces = re.split(
+            r"(?<!\bMr\.)(?<!\bMs\.)(?<!\bDr\.)(?<!\bMrs\.)(?<!\bSt\.)"
+            r"(?<=[.!?…])[\"')\]”\u2019]*\s+(?=[\"'(\[“\u2018]?[A-Z0-9À-Þ])",
+            block,
+        )
+        sentences += [piece for piece in pieces if re.search(r"\w", piece)]
+    return sentences, firsts
 
 
-def show_plan(folder: Path, sentences: list[str], media: list[Path]) -> None:
+def show_plan(sentences: list[str], firsts: list[int], media: list[Path]) -> None:
     print("SENTENCES")
     for number, sentence in enumerate(sentences, start=1):
         print(f"  {number}. {sentence}")
     print("IMAGES AND CLIPS:", ", ".join(f.name for f in media))
     spread = " ".join(
         f"{number}={path.name}"
-        for number, path in spread_media(media, len(sentences)).items()
+        for number, path in spread_media(media, len(sentences), firsts).items()
     )
     print(
         f"""
-NEXT STEP: decide which image fits which sentence. NUMBER=FILE shows that file from
-that sentence on. Use every file once, the first one at sentence 1. If you are not
-sure, use the order below. Then CALL THE BASH TOOL with a timeout of 600000:
-  {COMMAND} make "folder={folder}" voice=VOICE shape=SHAPE music=yes {spread}
-VOICE: American woman = af_heart, American man = am_michael, British woman = bf_emma,
-British man = bm_george. SHAPE: tall, wide or square. music=no for no music."""
+To choose the images yourself, change NUMBER=FILE: it shows that file from that
+sentence on. Add the voice, the shape and "no music" if you like:
+  {COMMAND} make american woman tall {spread}"""
     )
 
 
-def spread_media(media: list[Path], sentences: int) -> dict[int, Path]:
-    """Give every file about the same number of sentences, in order."""
+def spread_media(
+    media: list[Path], sentences: int, firsts: list[int]
+) -> dict[int, Path]:
+    """One file per scene when the numbers match, or else an even share in order."""
+    if len(firsts) == len(media):
+        return dict(zip(firsts, media, strict=True))
     shown = media[:sentences]
     return {1 + i * sentences // len(shown): path for i, path in enumerate(shown)}
 
@@ -230,9 +305,8 @@ def make_captions(
     return captions
 
 
-def make_music(seconds: float) -> np.ndarray:
+def make_music(total: int) -> np.ndarray:
     """Soft chords made here, so there is no music file to license."""
-    total = int(seconds * RATE)
     track = np.zeros(total + RATE * 6, np.float32)
     chords = ((45, 57, 61, 64), (42, 54, 57, 61), (38, 54, 57, 62), (40, 56, 59, 64))
     length = 4 * RATE
@@ -443,13 +517,25 @@ def render(
 
 
 def make(
-    folder: Path, sentences: list[str], media: list[Path], words: list[str]
+    folder: Path,
+    sentences: list[str],
+    firsts: list[int],
+    media: list[Path],
+    words: list[str],
 ) -> None:
     choices = dict(word.split("=", 1) for word in words if "=" in word)
-    voice = choices.get("voice", "af_heart")
-    shape = choices.get("shape", "tall").lower()
-    if shape not in SHAPES:
-        sys.exit("STOP. The shape must be tall, wide or square.")
+    said = re.findall(
+        r"[a-z]+", " ".join(w for w in words if not w[0].isdigit()).lower()
+    )
+    accent = "british" if {"british", "uk", "english"} & set(said) else "american"
+    speaker = "man" if {"man", "male"} & set(said) else "woman"
+    voice = choices.get("voice", "")
+    if "_" not in voice:
+        voice = VOICES[accent, speaker]
+    shape = next((name for name in SHAPES if name in said), "tall")
+    silent = re.search(
+        r"no music|without music|music (?:no|none|off)\b", " ".join(said)
+    )
     names = {f.name.lower(): f for f in media}
     order = {int(k): v for k, v in choices.items() if k.isdigit()}
     if unknown := [v for v in order.values() if v.lower() not in names]:
@@ -457,7 +543,7 @@ def make(
             f"STOP. Not in this folder: {', '.join(unknown)}. Here are: {', '.join(names)}"
         )
     picked = {n: names[v.lower()] for n, v in order.items() if 1 <= n <= len(sentences)}
-    picked = dict(sorted(picked.items())) or spread_media(media, len(sentences))
+    picked = dict(sorted(picked.items())) or spread_media(media, len(sentences), firsts)
     if unused := [f.name for f in media if f not in picked.values()]:
         print("Note: not used in the video:", ", ".join(unused))
 
@@ -470,8 +556,8 @@ def make(
         Shot(path, moments[i], moments[i + 1]) for i, path in enumerate(picked.values())
     ]
     mix = narration
-    if choices.get("music", "yes").lower() not in ("no", "none", "off"):
-        mix = narration + make_music(seconds) * 0.09
+    if not silent:
+        mix = narration + make_music(len(narration)) * 0.09
     sound = CACHE / "narration.wav"
     with wave.open(str(sound), "wb") as file:
         file.setnchannels(1)
@@ -486,36 +572,55 @@ def make(
     )
 
 
+def find_folder(step: str) -> Path:
+    """The folder of the user, also when Claude runs this inside the skill folder."""
+    here, skill = Path.cwd().resolve(), Path(__file__).resolve().parent
+    note = CACHE / "last-folder.txt"
+    if here != skill or find_media(here):
+        CACHE.mkdir(parents=True, exist_ok=True)
+        note.write_text(str(here), encoding="utf-8")
+        return here
+    if step != "start" and note.is_file():
+        last = Path(note.read_text(encoding="utf-8"))
+        if last.is_dir():
+            return last
+    sys.exit(
+        "NEXT STEP, for Claude only: this ran in the folder of the skill, not in the "
+        f"folder of the user. Do not use cd. Run exactly this: {COMMAND} start"
+    )
+
+
 def main() -> None:
-    chosen = next((w for w in sys.argv[1:] if w.startswith("folder=")), "")
-    folder = Path(chosen.removeprefix("folder=")) if chosen else Path.cwd()
-    if folder.resolve() == Path(__file__).resolve().parent and not find_media(folder):
-        sys.exit(
-            "WRONG FOLDER, for Claude only: this is the folder of the skill. Go back "
-            f"to the folder of the user with cd, and run there: {COMMAND} start"
-        )
-    script = folder / "script.txt"
-    words = [w for w in sys.argv[1:] if w != chosen] or ["make"]
+    words = sys.argv[1:] or ["make"]
+    folder = find_folder(words[0])
+    script = find_script(folder)
+    sentences, firsts = read_script(script) if script.is_file() else ([], [])
     media = find_media(folder)
     if words[0] == "start":
+        first = ASK_SCRIPT
+        if sentences:
+            first = FOUND_SCRIPT.format(
+                name=script.name,
+                count=len(sentences),
+                first=sentences[0],
+                last=sentences[-1],
+            )
         names = ", ".join(f.name for f in media) or "nothing yet"
+        asked = [first, *(question.format(media=names) for question in ASK_REST)]
         print(
             QUESTIONS.format(
-                media=names,
-                save=SAVE.format(script=script),
+                questions="\n".join(f"{n}. {q}" for n, q in enumerate(asked, start=1)),
+                then="" if sentences else SAVE.format(script=folder / "script.txt"),
                 command=COMMAND,
-                folder=folder,
             )
         )
         return
-    if not script.is_file() or not (sentences := read_sentences(script)):
+    if not sentences:
         print(
-            f"""NEXT STEP: the script is not saved yet.
-If the user has already written the script in this chat, do this now:
-{SAVE.format(script=script)}
-Then run this command again:
-  {COMMAND} plan "folder={folder}"
-Only if the user has not given a script at all: ask for it and wait."""
+            f"""NEXT STEP: there is no script in the folder yet.
+Did the user paste a script in this chat? Then save it now, word for word, with the
+Write tool as "{folder / "script.txt"}" and run the same command again.
+Did the user not paste one? Then ask for it and stop. Never write one yourself."""
         )
         return
     if not media:
@@ -523,9 +628,9 @@ Only if the user has not given a script at all: ask for it and wait."""
             "STOP. There are no photos (JPG, PNG, WEBP) or clips (MP4) in this folder. Ask the user to add them."
         )
     if words[0] == "plan":
-        show_plan(folder, sentences, media)
+        show_plan(sentences, firsts, media)
     elif words[0] == "make":
-        make(folder, sentences, media, words[1:])
+        make(folder, sentences, firsts, media, words[1:])
     else:
         sys.exit("STOP. Use: start, plan or make.")
 

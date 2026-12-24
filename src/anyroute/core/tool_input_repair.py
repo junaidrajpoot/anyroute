@@ -42,7 +42,10 @@ def repair_tool_input(
         if isinstance(container, kind):
             parsed[key] = container
             repaired.append(key)
-    asked = tool == ASK_TOOL and _fit_choices(parsed, properties)
+    asked = False
+    if tool == ASK_TOOL:
+        fitted = _fit_choices(parsed, properties)
+        asked = _drop_repeats(parsed) or fitted
     if not repaired and not asked:
         return arguments
     if len(repaired) == 1 and (schema or {}).get("additionalProperties") is False:
@@ -72,6 +75,43 @@ def _fit_choices(parsed: JsonObject, properties: Mapping[str, JsonValue]) -> boo
         if labels and isinstance(text, str):
             question["question"] = f"{text} (You can also type: {', '.join(labels)})"
         changed = True
+    return changed
+
+
+def _drop_repeats(parsed: JsonObject) -> bool:
+    """Ask a repeated question once and number repeated choices.
+
+    The dialog rejects two questions, or two choices of one question, with the same
+    text.
+    """
+    questions = parsed.get("questions")
+    if not isinstance(questions, list):
+        return False
+    changed = False
+    kept: list[JsonValue] = []
+    texts: set[str] = set()
+    for question in questions:
+        text = question.get("question") if isinstance(question, dict) else None
+        if isinstance(text, str) and text in texts:
+            changed = True
+            continue
+        if isinstance(text, str):
+            texts.add(text)
+        kept.append(question)
+        choices = question.get("options") if isinstance(question, dict) else None
+        labels: set[str] = set()
+        for choice in choices if isinstance(choices, list) else []:
+            label = choice.get("label") if isinstance(choice, dict) else None
+            if not isinstance(choice, dict) or not isinstance(label, str):
+                continue
+            unique, number = label, 2
+            while unique in labels:
+                unique, number = f"{label} ({number})", number + 1
+            labels.add(unique)
+            if unique != label:
+                choice["label"] = unique
+                changed = True
+    parsed["questions"] = kept
     return changed
 
 
