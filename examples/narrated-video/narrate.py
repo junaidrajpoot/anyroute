@@ -132,7 +132,7 @@ def use_native_python() -> None:
         ["/usr/sbin/sysctl", "-n", "hw.optional.arm64"], capture_output=True, text=True
     )
     if chip.stdout.strip() == "1" and "NARRATE_NATIVE" not in os.environ:
-        command = ["uv", "run", "--python", NATIVE, __file__, *sys.argv[1:]]
+        command = ["uv", "run", "--python", NATIVE, *sys.argv]
         environment = os.environ | {"NARRATE_NATIVE": "1"}
         sys.exit(subprocess.run(command, env=environment).returncode)
 
@@ -149,7 +149,10 @@ def natural(path: Path) -> list[tuple[int, int, str]]:
 def find_media(folder: Path) -> list[Path]:
     kinds = PHOTOS + CLIPS
     found = [f for f in folder.iterdir() if f.suffix.lower() in kinds]
-    return sorted((f for f in found if not f.name.startswith("narrated")), key=natural)
+    return sorted(
+        (f for f in found if not f.name.startswith(("narrated", "animated"))),
+        key=natural,
+    )
 
 
 def find_script(folder: Path) -> Path:
@@ -237,19 +240,23 @@ def spoken_blocks(text: str) -> list[str]:
     return [block for block in joined if re.search(r"\w", block)]
 
 
+def split_sentences(block: str) -> list[str]:
+    """A new sentence starts after . ! ? unless it ended a short title."""
+    pieces = re.split(
+        r"(?<!\bMr\.)(?<!\bMs\.)(?<!\bDr\.)(?<!\bMrs\.)(?<!\bSt\.)"
+        r"(?<=[.!?…])[\"')\]”\u2019]*\s+(?=[\"'(\[“\u2018]?[A-Z0-9À-Þ])",
+        block,
+    )
+    return [piece for piece in pieces if re.search(r"\w", piece)]
+
+
 def read_script(script: Path) -> tuple[list[str], list[int]]:
     """The sentences, and the number of the first sentence of each block."""
     sentences: list[str] = []
     firsts: list[int] = []
     for block in spoken_blocks(script.read_text(encoding="utf-8-sig")):
         firsts.append(len(sentences) + 1)
-        # A new sentence starts after . ! ? unless it ended a short title.
-        pieces = re.split(
-            r"(?<!\bMr\.)(?<!\bMs\.)(?<!\bDr\.)(?<!\bMrs\.)(?<!\bSt\.)"
-            r"(?<=[.!?…])[\"')\]”\u2019]*\s+(?=[\"'(\[“\u2018]?[A-Z0-9À-Þ])",
-            block,
-        )
-        sentences += [piece for piece in pieces if re.search(r"\w", piece)]
+        sentences += split_sentences(block)
     return sentences, firsts
 
 
@@ -450,7 +457,7 @@ def clip_frames(
         reader.wait()
 
 
-def draw_caption(text: str, size: tuple[int, int]) -> Image.Image:
+def draw_caption(text: str, size: tuple[int, int], place: float | None) -> Image.Image:
     width, height = size
     layer = Image.new("RGBA", size)
     pen = ImageDraw.Draw(layer)
@@ -460,7 +467,7 @@ def draw_caption(text: str, size: tuple[int, int]) -> Image.Image:
         points -= 4
         font = load_font(points)
     pen.text(
-        (width / 2, height * (0.76 if height > width else 0.86)),
+        (width / 2, height * (place or (0.76 if height > width else 0.86))),
         text,
         font=font,
         anchor="mm",
@@ -478,6 +485,7 @@ def render(
     seconds: float,
     sound: Path,
     target: Path,
+    caption_place: float | None = None,
 ) -> None:
     total = round(seconds * FPS)
     command = [
@@ -544,7 +552,10 @@ def render(
         assert picture is not None
         text = next((t for a, b, t in layers if a <= number < b), "")
         if text != shown:
-            shown, layer = text, draw_caption(text, size) if text else None
+            shown, layer = (
+                text,
+                draw_caption(text, size, caption_place) if text else None,
+            )
         if layer is not None:
             picture = picture.copy()
             picture.paste(layer, (0, 0), layer)

@@ -146,7 +146,7 @@ preset = "strict"
 min-severity = "warn"
 enabled-ignores = []
 python-version = "3.14"
-search-path = ["src", "."]
+search-path = ["src", ".", "examples/narrated-video", "examples/video-maker"]
 ignore-missing-imports = [
     "pystray",
     "pystray.**",

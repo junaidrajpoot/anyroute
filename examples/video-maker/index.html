@@ -93,7 +93,7 @@ button { background: #6d5df6; color: #fff; border: 0; border-radius: 12px; paddi
 <div id="sound">Click anywhere on the page to hear the music.</div>
 <div id="problem"></div>
 <script>
-let canvas = document.querySelector("canvas"), ctx = canvas.getContext("2d"), TAU = Math.PI * 2;
+let canvas = document.querySelector("canvas"), ctx = canvas.getContext("2d"), TAU = Math.PI * 2, WIDE = 720, SKY = 0, copy = 0;
 function problem(text) { let box = document.getElementById("problem"); if (!box.textContent) box.textContent = "Problem in the video: " + text; }
 window.onerror = (message, file, row) => problem(message + " (line " + row + ")");
 early.forEach(problem);
@@ -178,8 +178,8 @@ function drawPlace(place, time, weather, s) {
   if (place == "underwater") { background("#29b6f6", "#01407a"); for (let i = 0; i < 18; i++) circle((i * 137) % 720 + sway(s + i, 10, 0.5), 1280 - (i * 211 + s * 120) % 1300, 5 + i % 8, "rgba(255,255,255,0.35)"); hill(360, 1300, 700, 130, "#ffe082"); emoji("🌿", 90, 1220, 150); emoji("🪸", 640, 1220, 140); return; }
   if (place == "plain") { background(dark ? "#1a237e" : "#7e57c2", dark ? "#5c6bc0" : "#ffab91"); for (let i = 0; i < 9; i++) circle((i * 173) % 720, 380 + (i * 229) % 760 + sway(s + i, 24, 0.4), 50 + i * 9, "rgba(255,255,255,0.08)"); hill(360, 1330, 640, 290, "rgba(255,255,255,0.25)"); return; }
   background(colours[0], colours[1]);
-  if (dark) { stars(s); moon(585, 420, 110); } else if (!grey) sun(585, 420, 120);
-  if (weather != "clear" || !dark) { let c = grey ? "#eceff1" : "#fff"; cloud(150 + s * 6, 470, 130, c); cloud(410 + s * 4, 400, 90, c); if (grey) { cloud(330 - s * 4, 500, 150, c); cloud(600 - s * 5, 430, 130, c); } }
+  if (dark) { stars(s); if (!copy) moon(585, 420 + SKY, 110); } else if (!grey && !copy) sun(585, 420 + SKY, 120);
+  if (weather != "clear" || !dark) { let c = grey ? "#eceff1" : "#fff"; cloud(150 + s * 6, 470 + SKY, 130, c); cloud(410 + s * 4, 400 + SKY, 90, c); if (grey) { cloud(330 - s * 4, 500 + SKY, 150, c); cloud(600 - s * 5, 430 + SKY, 130, c); } }
   let green = dark ? "#1b5e20" : "#66bb6a", green2 = dark ? "#2e7d32" : "#81c784";
   if (place == "sea") { waves(930, s, "#1e88e5"); return; }
   if (place == "beach") { waves(780, s, "#29b6f6"); hill(360, 1330, 760, 440, dark ? "#8d7b4f" : "#ffe082"); emoji("🌴", 95, 1010, 330); return; }
@@ -206,7 +206,7 @@ function drawWeather(weather, s) {
   if (weather == "snow") snow(s);
 }
 function bubble(text, x, y) {
-  ctx.font = "bold 36px sans-serif"; let w = Math.min(420, ctx.measureText(text).width + 50); x = Math.max(w / 2 + 15, Math.min(705 - w / 2, x));
+  ctx.font = "bold 36px sans-serif"; let w = Math.min(420, ctx.measureText(text).width + 50); x = Math.max(w / 2 + 15, Math.min(WIDE - 15 - w / 2, x));
   ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.roundRect(x - w / 2, y - 76, w, 68, 26); ctx.fill(); shape([[x - 14, y - 10], [x + 14, y - 10], [x, y + 14]], "#fff");
   ctx.fillStyle = "#222"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(text, x, y - 41, w - 30);
 }
@@ -231,10 +231,10 @@ function hero(x, y, size, colour, s, action, holds, facing) {
 function drawThing(thing, order, count, place, s, length) {
   let sky = thing.level == "sky", floats = FLOAT.includes(place), human = String(thing.what).toLowerCase() == "person";
   let size = pick(SIZE, thing.size, human ? "big" : "medium"), from = pick(SPOT, thing.at, "middle"), to = thing.to in SPOT ? SPOT[thing.to] : from, moves = to != from;
-  let twins = count.twin, x = move(from, to, s, length * 0.85) + twins * 95 * (from > 400 ? -1 : 1);
-  let base = sky ? 620 + twins * 90 : place == "sea" ? 1010 : floats ? 880 + order * 60 : 1090 + order * 28, facing = to < from || (!moves && from > 400) ? -1 : 1, top;
+  let twins = count.twin, x = move(from, to, s, length * 0.85) + twins * 95 * (from > WIDE * 0.55 ? -1 : 1);
+  let base = sky ? 620 + twins * 90 : place == "sea" ? 1010 : floats ? 880 + order * 60 : 1090 + order * 28, facing = to < from || (!moves && from > WIDE * 0.55) ? -1 : 1, top;
   if (floats && !sky) base += sway(s + order, 16, 0.6);
-  x = Math.max(size * 0.35, Math.min(720 - size * 0.35, x));
+  x = Math.max(size * 0.35, Math.min(WIDE - size * 0.35, x));
   if (human) { let action = thing.action || "stand"; if (moves && (action == "stand" || action == "still")) action = "walk"; if (!floats && !sky) shadow(x, base, size * 0.3); top = hero(x, base, size, thing.colour || thing.color || "#e53935", s, action, thing.holds, facing); }
   else {
     let action = thing.action || (sky ? "float" : "still"), turn = 0, grow = 1, y = base;
@@ -338,7 +338,7 @@ function drawScene(scene, s) {
   let place = placeOf(scene), used = {}, later = [], visit = scene.visit || 0;
   // When the story comes back to a place, show it in another light and from the other side.
   let time = visit && (!scene.time || scene.time == "day") ? ["day", "sunset", "day", "night"][visit % 4] : scene.time, zoom = 1.02 + 0.05 * move(0, 1, s, scene.seconds || 6);
-  ctx.save(); ctx.translate(360, 1000); ctx.scale(visit % 2 && place != "school" && place != "shop" ? -zoom : zoom, zoom); ctx.translate(-360, -1000);
+  ctx.save(); ctx.translate(WIDE / 2, 1000); ctx.scale(visit % 2 && place != "school" && place != "shop" ? -zoom : zoom, zoom); ctx.translate(-WIDE / 2, -1000);
   drawPlace(place, time, scene.weather || "clear", s);
   ctx.restore();
   let things = (scene.things || []).filter(t => t && t.what && (/person/i.test(t.what) || !/[a-z]|^[\d\s.,%+-]+$/i.test(t.what))).slice(0, 6).map(thing => { let key = (thing.level == "sky") + "/" + (thing.at in SPOT ? thing.at : "middle") + "/" + (thing.to || ""); used[key] = (used[key] || 0) + 1; return { thing, twin: used[key] - 1 }; });
