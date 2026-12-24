@@ -9,6 +9,8 @@ uv run animate.py story topic, british man, cartoons, tall, short, music
                             tells Claude how to write story.json
 uv run animate.py check     checks story.json and shows you its words
 uv run animate.py make      makes the video
+uv run animate.py make own pictures, british man
+                            makes it again with other choices
 
 Chrome or Edge draws the cartoons in a hidden window, picture by picture. The voice
 is Kokoro. Both run on this computer; nothing is uploaded.
@@ -60,6 +62,8 @@ PLACES = (
     "city, street, park, forest, farm, mountains, desert, beach, sea, underwater, "
     "snow, space, moon, home, kitchen, office, school, shop"
 )
+DRAWN = r"cartoon|draw|animat"
+OWN = r"\b(?:own|my|photos?|pictures?|images?|clips?)\b"
 WORKERS = 3
 PEOPLE = {"person", "man", "woman", "boy", "girl", "child", "people", "human", "farmer"}
 PEOPLE |= {"teacher", "worker", "baker", "chef", "doctor", "friend", "king", "queen"}
@@ -98,6 +102,8 @@ ALSO = {
 }
 MIN_SCRIPT = 20  # Fewer words are a topic, not a script.
 TRUSTED = "found-file"
+NO_PICTURES = "none-at-start"
+UNUSABLE = (".heic", ".heif", ".avif", ".gif", ".tiff", ".bmp", ".svg")
 
 QUESTIONS = """NEXT STEP: send the user this message with all 5 questions, word for word. Then stop.
 ---
@@ -121,7 +127,21 @@ VOICE     american woman, american man, british woman, british man or no voice
 PICTURES  cartoons, own or both
 SHAPE     tall, wide or square
 LENGTH    short or long
-MUSIC     music or no music"""
+MUSIC     music or no music
+Pass on what the user said, not your own choice. Leave out what the user left out."""
+NEED_PICTURES = """NEXT STEP: tell the user this, then stop and wait:
+---
+I found no photos or clips in this folder: {folder}{other}
+Please copy your pictures (JPG, PNG, WEBP) or clips (MP4) into it and say "ready". Or say
+"cartoons", and I will draw them.
+---
+FOR CLAUDE ONLY: when the user says ready, run the same command again. For cartoons, run
+it again with the word cartoons in place of own or both."""
+AGAIN = """FOR CLAUDE ONLY: tell the user the name of the video and which pictures it shows. If the
+user then wants other pictures, another voice, shape or music, do not search the folder.
+Run this at once with only what changes, for example:
+  {command} make own pictures
+  {command} make cartoons, british woman, wide, no music"""
 ASK_TOPIC = (
     "What is the video about? Give me a topic and the facts that must be in it, "
     "or paste your own finished script."
@@ -260,7 +280,10 @@ def read_choices(folder: Path) -> str:
 
 
 def shape_of(choices: str) -> str:
-    return next((name for name in VIEWS if name in choices), "tall")
+    named = next((name for name in VIEWS if name in choices), "")
+    if not named and "youtube" in choices and "short" not in choices:
+        return "wide"
+    return named or "tall"
 
 
 def length_of(choices: str) -> str:
@@ -274,13 +297,41 @@ def pictures_of(choices: str, media: list[Path]) -> str:
         return "cartoons"
     if "both" in choices or "mix" in choices:
         return "both"
-    drawn = re.search(r"cartoon|draw|animat", choices)
-    own = re.search(r"\b(?:own|my|photos?|images?|clips?)\b", choices)
+    drawn, own = re.search(DRAWN, choices), re.search(OWN, choices)
     if drawn and own:
         return "both"
     if own:
         return "own"
     return "cartoons" if drawn else "both"
+
+
+def settle(new: str, old: str, media: list[Path]) -> str:
+    """The choices in fixed words. What is said now counts more than what was said."""
+
+    def latest(pattern: str) -> str:
+        return new if re.search(pattern, new) else old
+
+    kind = [
+        word for word in ("topic", "script", TRUSTED) if word in f"{old} {new}".split()
+    ]
+    if "script" in new.split() and "topic" in kind:
+        kind.remove("topic")
+    voice = voice_of(
+        latest(r"voice|narrat|text only|american|british|\b(?:wo)?man\b|male")
+    )
+    spoken = next(
+        (" ".join(k) for k, v in narrate.VOICES.items() if v == voice), "no voice"
+    )
+    pictures = pictures_of(latest(rf"both|mix|{DRAWN}|{OWN}"), media)
+    if NO_PICTURES in old and media and "both" not in new:
+        pictures = "own"  # Copied in after the question: the user wants to see them.
+    sound = latest(r"music|" + "|".join(MOODS))
+    mood = next((name for name in MOODS if name in sound), "music")
+    if re.search(r"\b(?:no|without) music|music (?:no|off)\b", sound):
+        mood = "no music"
+    shape = shape_of(latest("|".join(VIEWS) + "|short|reel|tiktok|youtube"))
+    length = length_of(latest(r"short|long|min|sec|\d"))
+    return ", ".join([*kind, spoken, pictures, shape, length, mood])
 
 
 def voice_of(choices: str) -> str | None:
@@ -313,7 +364,9 @@ def script_scenes(folder: Path, choices: str) -> list[str]:
     return scenes
 
 
-def spread_pictures(count: int, media: list[Path], pictures: str) -> dict[int, str]:
+def spread_pictures(
+    folder: Path, count: int, media: list[Path], pictures: str
+) -> dict[int, str]:
     """Which scenes show a file of the user, counted from 0."""
     if pictures == "cartoons":
         return {}
@@ -321,10 +374,13 @@ def spread_pictures(count: int, media: list[Path], pictures: str) -> dict[int, s
         shown = [media[n * len(media) // count] for n in range(count)]
         if len(media) > count:
             shown = media[:count]
-        return {n: path.name for n, path in enumerate(shown)}
-    # Every second scene, so that cartoons and pictures take turns.
-    places = range(1, count, 2)
-    return {n: path.name for n, path in zip(places, media, strict=False)}
+    else:  # Every second scene, so that cartoons and pictures take turns.
+        shown = media[: count // 2]
+    places = range(count) if pictures == "own" else range(1, count, 2)
+    # From the folder: a picture may lie in a folder inside it.
+    return {
+        n: str(path.relative_to(folder)) for n, path in zip(places, shown, strict=False)
+    }
 
 
 def scene_count(folder: Path, choices: str) -> int:
@@ -447,7 +503,7 @@ def load_story(folder: Path, choices: str) -> tuple[str, str, list[dict[str, Jso
             f"Write {needed - len(scenes)} more scenes, before the last one."
         )
     media = narrate.find_media(folder)
-    shown = spread_pictures(len(scenes), media, pictures_of(choices, media))
+    shown = spread_pictures(folder, len(scenes), media, pictures_of(choices, media))
     seen: dict[str, int] = {}
     for number, scene in enumerate(scenes):
         if own:
@@ -497,32 +553,36 @@ def start(folder: Path) -> None:
     if own:
         topic = FOUND_SCRIPT.format(name=script.name, first=own[0], last=own[-1])
     # Words that were here before Claude wrote anything need no second look.
-    write_note(folder, TRUSTED if own else "")
+    write_note(folder, f"{TRUSTED if own else ''} {'' if media else NO_PICTURES}")
     names = ", ".join(f.name for f in media)
     print(
         QUESTIONS.format(
             topic=topic,
             media=f"I found {names}."
             if names
-            else "For your own, copy them into this folder first.",
+            else "For your own, copy them into this folder before you answer.",
             command=COMMAND,
         )
     )
 
 
-def story(folder: Path, choices: str) -> None:
-    trusted = TRUSTED if TRUSTED in read_choices(folder) else ""
-    write_note(folder, f"{choices} {trusted}")
-    media, own = narrate.find_media(folder), script_scenes(folder, choices)
+def story(folder: Path, said: str) -> None:
+    media, note = narrate.find_media(folder), read_choices(folder)
+    asked = re.search(r"\bown\b|\bboth\b|photos and clips", said)
+    if asked and not media and not re.search(DRAWN, said):
+        strange = [f.name for f in folder.iterdir() if f.suffix.lower() in UNUSABLE]
+        other = f" (I cannot use {', '.join(strange)})" if strange else ""
+        print(NEED_PICTURES.format(folder=folder, other=other))
+        return
+    kept = " ".join(word for word in (TRUSTED, NO_PICTURES) if word in note)
+    choices = settle(said, kept, media)
+    write_note(folder, choices)
+    own = script_scenes(folder, choices)
     if re.search(r"\bscript\b", choices) and not own:
         print(SAVE.format(script=folder / "script.txt"))
         return
-    if re.search(r"\b(?:own|my|both)\b", choices) and not media:
-        print(
-            "Note: there are no photos or clips in the folder. The video uses cartoons."
-        )
     count = scene_count(folder, choices)
-    shown = spread_pictures(count, media, pictures_of(choices, media))
+    shown = spread_pictures(folder, count, media, pictures_of(choices, media))
     target = folder / "story.json"
     if own and len(shown) == count:
         scenes: list[Json] = [{"say": say} for say in own]
@@ -533,7 +593,7 @@ def story(folder: Path, choices: str) -> None:
         f'Scene {n + 1} shows the file "{name}" of the user: leave out place and things.'
         for n, name in shown.items()
     ]
-    said = "\n".join(f"  Scene {n}: {say}" for n, say in enumerate(own, start=1))
+    words = "\n".join(f"  Scene {n}: {say}" for n, say in enumerate(own, start=1))
     print(
         STORY.format(
             what="drawings" if own else "story",
@@ -544,7 +604,7 @@ def story(folder: Path, choices: str) -> None:
             ),
             places=PLACES,
             plan="\n".join(plan),
-            rules=OWN_WORDS.format(scenes=said) if own else f"{NEW_WORDS}\n{TRUTH}",
+            rules=OWN_WORDS.format(scenes=words) if own else f"{NEW_WORDS}\n{TRUTH}",
             command=COMMAND,
         )
     )
@@ -753,7 +813,7 @@ def make(folder: Path, choices: str) -> None:
             file.setsampwidth(2)
             file.setframerate(narrate.RATE)
             file.writeframes((np.clip(sound, -1, 1) * 32767).astype("<i2").tobytes())
-        shots = [
+        every = [
             narrate.Shot(
                 folder / str(scene["picture"])
                 if "picture" in scene
@@ -763,6 +823,13 @@ def make(folder: Path, choices: str) -> None:
             )
             for n, scene in enumerate(scenes)
         ]
+        # A picture that stays for two scenes is one long shot.
+        shots = every[:1]
+        for shot in every[1:]:
+            if shot.path == shots[-1].path:
+                shots[-1].end = shot.end
+            else:
+                shots.append(shot)
         name = re.sub(r"[^\w]+", "-", title.lower()).strip("-")[:40] or "video"
         target = folder / f"animated-{name}-{shape}.mp4"
         captions = narrate.make_captions(sentences, starts, seconds)
@@ -770,6 +837,12 @@ def make(folder: Path, choices: str) -> None:
     print(
         f"DONE: {target} ({seconds:.0f} seconds, {target.stat().st_size / 1e6:.1f} MB)"
     )
+    files = dict.fromkeys(str(s["picture"]) for s in scenes if "picture" in s)
+    drawn = sum("picture" not in scene for scene in scenes)
+    print(
+        f"Pictures: {drawn} drawn scenes; from the user: {', '.join(files) or 'none'}"
+    )
+    print(AGAIN.format(command=COMMAND))
 
 
 def main() -> None:
@@ -787,7 +860,14 @@ def main() -> None:
         if step == "check":
             check(folder, choices)
         elif step == "make":
-            make(folder, f"{' '.join(words).lower()} {choices}")
+            said = " ".join(words).lower().replace(",", " ")
+            media = narrate.find_media(folder)
+            if not media and re.search(r"\bown\b|\bboth\b", said):
+                print(NEED_PICTURES.format(folder=folder, other=""))
+                return
+            choices = settle(said, choices, media)
+            write_note(folder, choices)
+            make(folder, choices)
         else:
             sys.exit("STOP. Use: start, story, check or make.")
     except StoryError as error:

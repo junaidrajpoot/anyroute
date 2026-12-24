@@ -147,12 +147,19 @@ def natural(path: Path) -> list[tuple[int, int, str]]:
 
 
 def find_media(folder: Path) -> list[Path]:
-    kinds = PHOTOS + CLIPS
-    found = [f for f in folder.iterdir() if f.suffix.lower() in kinds]
-    return sorted(
-        (f for f in found if not f.name.startswith(("narrated", "animated"))),
-        key=natural,
-    )
+    """The photos and clips in the folder, or else in the folders inside it."""
+    for places in ([folder], sorted(f for f in folder.iterdir() if f.is_dir())):
+        found = [
+            f
+            for place in places
+            if not place.name.startswith(".") or place == folder
+            for f in place.iterdir()
+            if f.suffix.lower() in PHOTOS + CLIPS
+            and not f.name.startswith(("narrated", "animated", "."))
+        ]
+        if found:
+            return sorted(found, key=natural)
+    return []
 
 
 def find_script(folder: Path) -> Path:

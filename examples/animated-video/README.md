@@ -42,9 +42,9 @@ Mac needs an Apple chip and macOS 14 or later.
    say what to change.
 4. Click **Allow** when Claude asks.
 
-For your own photos and clips, copy them into the folder before you start. Name them
-in the right order: `1-shop.jpg`, `2-team.jpg`, `3-oven.mp4`. If you choose *both*,
-cartoons and your pictures take turns.
+For your own photos and clips, copy them into the folder before you answer the
+questions, and choose *own* or *both*. Name them in the right order: `1-shop.jpg`,
+`2-team.jpg`, `3-oven.mp4`. With *both*, cartoons and your pictures take turns.
 
 If the folder has a text file with your script, the skill finds it and says it word for
 word. Notes such as `Visual:` and `[Image: ...]` are not spoken.
@@ -64,6 +64,9 @@ word. Notes such as `Visual:` and `[Image: ...]` are not spoken.
 
 - **You want to change the video?** Say, for example, "In scene 3, use a bus instead of
   a car", and let Claude make it again.
+- **Your pictures are missing?** Say "make it again with my own pictures", or run this in
+  the video folder: `uv run ~/.claude/skills/animated-video/animate.py make own pictures`.
+  iPhone photos are often HEIC files, which don't work: export them as JPG first.
 - **Claude stopped halfway?** Send: "Run the last command again and do what it prints."
 - **The story is ready, but there is no video?** In the video folder, run:
   `uv run ~/.claude/skills/animated-video/animate.py make`

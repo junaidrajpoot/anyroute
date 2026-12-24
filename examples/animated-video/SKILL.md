@@ -16,3 +16,4 @@ Rules:
 - Do not write your own code. animate.py makes the pictures, the voice and the video.
 - Create no files except story.json and script.txt.
 - Never change a script that the user wrote.
+- If the user wants the finished video with other pictures, or another voice, shape or music, run `uv run "${CLAUDE_SKILL_DIR}/animate.py" make` followed by what changes, for example `make own pictures`. The program finds the pictures by itself: never search the folder and never open the images.
