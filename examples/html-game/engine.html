@@ -39,9 +39,12 @@ let sounds = {
   lose: () => [400, 330, 262, 196].forEach((f, i) => setTimeout(() => beep(f, f, 0.24, "triangle"), i * 150)), tap: () => beep(500, 700, 0.05)
 };
 
-function box(x, y, w, h, colour, round) { ctx.fillStyle = colour; if (!round) return ctx.fillRect(x, y, w, h); ctx.beginPath(); ctx.roundRect(x, y, w, h, round); ctx.fill(); }
-function circle(x, y, r, colour) { ctx.fillStyle = colour; ctx.beginPath(); ctx.arc(x, y, Math.max(0, r), 0, TAU); ctx.fill(); }
-function words(text, x, y, size, colour, align, width) { ctx.font = "bold " + size + "px system-ui, sans-serif"; ctx.textAlign = align || "center"; ctx.textBaseline = "middle"; ctx.fillStyle = colour || "#fff"; ctx.fillText(text, x, y, width || W - 40); }
+function box(x, y, w, h, colour, round) {
+  if (neon && colour[0] == "#") return neonBox(x, y, w, h, colour, round); if (neon && w * h > 1500 && /^rgba\(255, ?255, ?255/.test(colour)) colour = "rgba(170,150,255," + parseFloat(colour.split(",")[3]) * 0.2 + ")";
+  ctx.fillStyle = colour; if (!round) return ctx.fillRect(x, y, w, h); ctx.beginPath(); ctx.roundRect(x, y, w, h, round); ctx.fill();
+}
+function circle(x, y, r, colour) { if (neon && colour[0] == "#") { ctx.fillStyle = tint(colour).haze; ctx.beginPath(); ctx.arc(x, y, Math.max(0, Math.min(r * 2, r + 10)), 0, TAU); ctx.fill(); } ctx.fillStyle = colour; ctx.beginPath(); ctx.arc(x, y, Math.max(0, r), 0, TAU); ctx.fill(); }
+function words(text, x, y, size, colour, align, width) { ctx.font = "bold " + size + "px system-ui, sans-serif"; ctx.textAlign = align || "center"; ctx.textBaseline = "middle"; ctx.fillStyle = neon && colour && colour[0] == "#" && tint(colour).dark ? "#fff" : colour || "#fff"; if (neon && size >= 50) { ctx.shadowColor = place[2]; ctx.shadowBlur = 26; } ctx.fillText(text, x, y, width || W - 40); ctx.shadowBlur = 0; }
 function lines(text, x, y, size, width, colour) {
   let rows = [""]; ctx.font = "bold " + size + "px system-ui, sans-serif";
   String(text || "").split(/\s+/).forEach(word => { let n = rows.length - 1, longer = (rows[n] + " " + word).trim(); if (rows[n] && ctx.measureText(longer).width > width) rows.push(word); else rows[n] = longer; });
@@ -49,15 +52,75 @@ function lines(text, x, y, size, width, colour) {
 }
 // Most animals and vehicles look to the left. Turn them when they go right.
 let LOOKS_LEFT = /[🚌🚎🚗🚕🚙🏎🚓🚑🚒🚐🚚🚛🚜🛵🏍🚲🛴🚂🚆🚁⛵🚤🐕🐩🐈🐎🐄🐂🐖🐑🐐🐪🐘🦏🦒🐢🐇🐿🦔🐁🐓🦆🦢🐦🕊🐟🐠🐡🐬🐳🐋🦈🐌🐝🐞🐜🐉🐲🦕🦖🏃🚶🚴🏇🏊🤸🐆🐅🦌🦘🛸]/u;
+// ===== Neon style: the same games as glowing glass tubes in the dark =====
+let neon = game.style == "neon", tints = {}, halos = {};
+function tint(colour) { // The glowing line, its haze and the dark filling that belong to a normal colour.
+  if (tints[colour]) return tints[colour];
+  let n = colour[0] != "#" ? colour.match(/[\d.]+/g).map(Number) : colour.length == 4 ? [1, 2, 3].map(i => parseInt(colour[i] + colour[i], 16)) : [1, 3, 5].map(i => parseInt(colour.slice(i, i + 2), 16));
+  let [r, g, b] = n.map(v => v / 255), top = Math.max(r, g, b), low = Math.min(r, g, b), l = (top + low) / 2, d = top - low, s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  let h = !d ? 0 : top == r ? ((g - b) / d + 6) % 6 : top == g ? (b - r) / d + 2 : (r - g) / d + 4, grey = d < 0.13; h *= 60;
+  let bright = grey ? (l > 0.45 ? "225, 60%, 90%" : "250, 100%, 76%") : `${h}, 100%, ${clamp(l * 100, 60, 74)}%`;
+  return tints[colour] = { line: `hsl(${bright})`, haze: `hsla(${bright}, 0.3)`, soft: `hsla(${bright}, 0.6)`, fill: `hsl(${grey ? 250 : h}, 60%, ${l < 0.3 ? 9 : l > 0.75 && !grey ? 22 : 15}%)`, dark: l < 0.2 };
+}
+function tube(colour, width) { let t = tint(colour); ctx.lineJoin = ctx.lineCap = "round"; [[4.6, t.haze], [2.4, t.haze], [1, t.line], [0.35, "#fff"]].forEach(([k, c]) => { ctx.lineWidth = width * k; ctx.strokeStyle = c; ctx.stroke(); }); }
+// Soft light around a picture: the picture itself, made tiny and big again.
+function halo(symbol) {
+  if (halos[symbol]) return halos[symbol];
+  let real = ctx, sheet = n => { let c = document.createElement("canvas"); c.width = c.height = n; return c; }, from = sheet(160); ctx = from.getContext("2d"); look(symbol, 80, 80, 92); ctx = real;
+  [80, 40, 20, 40, 80].forEach(n => { let to = sheet(n), c = to.getContext("2d"); c.imageSmoothingQuality = "high"; c.drawImage(from, 0, 0, n, n); from = to; }); return halos[symbol] = from;
+}
+// top, bottom, line, second colour, scenery
+let NEON = {
+  forest: ["#04120f", "#125243", "#4dffa6", "#ffc04a", "peaks"], space: ["#05030f", "#2a1460", "#9d7bff", "#3fe3ff", "peaks"], sea: ["#030d1f", "#075a80", "#3fe3ff", "#ff6fb5", "peaks"], city: ["#140b26", "#6a2068", "#a06bff", "#ffc04a", "towers"],
+  desert: ["#1a0a24", "#8a2f4f", "#ff9a4a", "#ff4d94", "peaks"], snow: ["#071026", "#2a5595", "#9fe8ff", "#d0b0ff", "peaks"], candy: ["#1d0724", "#86267a", "#ff6fd0", "#7dffea", "peaks"], night: ["#080a24", "#33307a", "#6f8dff", "#ffc04a", "towers"],
+  volcano: ["#160408", "#7d1e18", "#ff5a3c", "#ffc04a", "peaks"], farm: ["#0b1024", "#4a3a78", "#8dff6a", "#ffc04a", "peaks"], home: ["#170d22", "#5f2a58", "#ffb36b", "#6fd9ff", "towers"], sky: ["#070d2b", "#3b3f9c", "#7fb4ff", "#ff8fd8", "towers"]
+};
+function scenery(low, high, light, start) {
+  let c = document.createElement("canvas"), g = c.getContext("2d"), value = start, r = () => (value = value * 16807 % 2147483647) / 2147483647, [top, bottom, line, second, kind] = place; c.width = 1400; c.height = 420; r(); r();
+  if (kind == "peaks") {
+    let points = [], x = 0; while (x < 1300) { points.push([x, 420 - low * 0.35 - r() * 40]); x += 80 + r() * 70; points.push([x, 420 - low - r() * (high - low)]); x += 80 + r() * 70; } points.push([1400, points[0][1]]);
+    g.beginPath(); g.moveTo(0, 420); points.forEach(p => g.lineTo(...p)); g.lineTo(1400, 420); g.closePath(); let fill = g.createLinearGradient(0, 420 - high, 0, 420); fill.addColorStop(0, top); fill.addColorStop(1, bottom); g.fillStyle = top; g.fill(); g.globalAlpha = 0.35; g.fillStyle = fill; g.fill();
+    g.beginPath(); points.forEach(p => g.lineTo(...p)); g.lineJoin = "round"; g.strokeStyle = line; [[9, 0.1], [4, 0.2], [1.6, 0.8]].forEach(([w, a]) => { g.lineWidth = w; g.globalAlpha = a * light; g.stroke(); });
+    points.forEach(([px, py], i) => { if (i % 2) for (let k = 1; k < 5; k++) { g.globalAlpha = 0.22 * light; g.lineWidth = 1; g.beginPath(); g.moveTo(px, py); g.lineTo(px + (k - 2.5) * 60, 420); g.stroke(); } });
+  } else for (let x = 0; x < 1400;) {
+    let w = Math.min(70 + r() * 90, 1400 - x), h = low + r() * (high - low), y = 420 - h; g.globalAlpha = 1; g.fillStyle = top; g.fillRect(x, y, w + 1, h); g.globalAlpha = 0.5 * light; g.fillStyle = line; g.fillRect(x, y, w, 2); if (r() > 0.5) g.fillRect(x + w * 0.3, y - 22, 3, 22);
+    let glass = pickOf([second, "#ff4d94", "#6fd9ff"], r()); if (w > 50) for (let wy = y + 16; wy < 400; wy += 21) for (let wx = x + 12; wx < x + w - 16; wx += 17) if (r() > 0.7) { g.globalAlpha = light * (0.3 + r() * 0.6); g.fillStyle = glass; g.fillRect(wx, wy, 7, 10); } x += w;
+  }
+  return c;
+}
+function pickOf(list, share) { return list[Math.floor(share * list.length)]; }
+let layers = null;
+function neonBackdrop(shift, ground) {
+  let [top, bottom, line, second] = place, base = ground || H, g = ctx.createLinearGradient(0, 0, 0, base); g.addColorStop(0, top); g.addColorStop(0.5, top); g.addColorStop(1, ground ? bottom : tint(bottom).fill); box(0, 0, W, H, g); shift = shift || 0;
+  stars.forEach(([x, y, r], i) => { ctx.globalAlpha = 0.25 + 0.25 * Math.sin(clock * 2 + i); ctx.fillStyle = "#fff"; ctx.fillRect(x, y * (ground ? 0.6 : 1), r + 1, r + 1); });
+  if (!ground) { let light = ctx.createRadialGradient(W / 2, H * 1.05, 0, W / 2, H * 1.05, Math.max(W, H) * 0.8); light.addColorStop(0, bottom); light.addColorStop(1, "rgba(0,0,0,0)"); ctx.globalAlpha = 0.75; ctx.fillStyle = light; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 0.2; ctx.strokeStyle = line; ctx.lineWidth = 2; ctx.beginPath(); for (let x = 40; x < W; x += 100) { ctx.moveTo(x, 0); ctx.lineTo(x, H); } for (let y = (shift * 0.5 % 100 + 100) % 100; y < H; y += 100) { ctx.moveTo(0, y); ctx.lineTo(W, y); } ctx.stroke(); ctx.globalAlpha = 1; return; }
+  layers = layers || [scenery(230, 390, 0.45, 127), scenery(90, 230, 0.95, 911)]; ctx.globalAlpha = 1;
+  let x = W * 0.74, y = ground - 300, sun = ctx.createLinearGradient(0, y - 110, 0, y + 110); sun.addColorStop(0, second); sun.addColorStop(1, "#ff4d94"); for (let k = 3; k > 0; k--) { ctx.globalAlpha = 0.07; circle(x, y, 110 + k * 26, "rgba(255,120,170,1)"); } ctx.globalAlpha = 0.85; ctx.save(); ctx.beginPath(); for (let k = -110; k < 110; k += 20) ctx.rect(x - 120, y + k, 240, k < 0 ? 20 : 20 - (k + 20) / 11); ctx.clip(); circle(x, y, 110, sun); ctx.restore(); ctx.globalAlpha = 1;
+  layers.forEach((c, i) => { let off = -(shift * (i ? 0.3 : 0.12) % 1400); for (let x = off - 1400; x < W; x += 1400) if (x > -1400) ctx.drawImage(c, x, ground - 419); });
+  let road = ctx.createLinearGradient(0, ground, 0, H); road.addColorStop(0, tint(line).fill); road.addColorStop(1, top); box(0, ground, W, H - ground, road);
+  ctx.save(); ctx.beginPath(); ctx.rect(0, ground, W, H); ctx.clip(); ctx.strokeStyle = line; ctx.lineWidth = 2; ctx.globalAlpha = 0.22; ctx.beginPath(); for (let k = 1; k < 7; k++) { ctx.moveTo(0, ground + k * k * 7); ctx.lineTo(W, ground + k * k * 7); } for (let x = -300 - shift % 120; x < W + 300; x += 120) { ctx.moveTo(x, ground); ctx.lineTo(x + (x - W / 2) * 0.6, ground + 320); } ctx.stroke(); ctx.restore(); ctx.globalAlpha = 1;
+  ctx.beginPath(); ctx.moveTo(-20, ground); ctx.lineTo(W + 20, ground); tube(line, 5);
+}
+// A wet street: what is above the ground again, upside down.
+function mirror(ground) { if (!neon) return; let deep = Math.min(150, H - ground); ctx.save(); ctx.globalAlpha = 0.26; ctx.translate(0, ground + 4); ctx.scale(1, -0.7); ctx.drawImage(canvas, 0, ground - deep / 0.7, W, deep / 0.7, 0, -deep / 0.7, W, deep / 0.7); ctx.restore(); }
+function neonBox(x, y, w, h, colour, round) {
+  let t = tint(colour); if (Math.min(w, h) < 20) { box(x - 5, y - 5, w + 10, h + 10, t.haze, (round || 0) + 5); return box(x, y, w, h, t.line, round); }
+  ctx.beginPath(); ctx.roundRect(x + 3, y + 3, w - 6, h - 6, round || 4); ctx.fillStyle = t.fill; ctx.fill(); tube(colour, 4);
+}
+
 // ===== Drawn characters =====
 // Each one is drawn in a box from -0.5 to 0.5 and looks to the right. "walk" moves the legs.
 let walk = 0, beat = 0;
 function edge(width) { ctx.lineWidth = width || 0.028; ctx.strokeStyle = "rgba(25,20,45,0.75)"; ctx.lineJoin = ctx.lineCap = "round"; ctx.stroke(); }
-function oval(x, y, rx, ry, colour, turn, plain) { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, turn || 0, 0, TAU); ctx.fillStyle = colour; ctx.fill(); if (!plain) edge(); }
-function shape(points, colour, plain) { ctx.beginPath(); points.forEach(([x, y]) => ctx.lineTo(x, y)); ctx.closePath(); ctx.fillStyle = colour; ctx.fill(); if (!plain) edge(); }
-function slab(x, y, w, h, colour, round, plain) { ctx.beginPath(); ctx.roundRect(x, y, w, h, round || 0.04); ctx.fillStyle = colour; ctx.fill(); if (!plain) edge(); }
-function stroke(points, colour, width) { ctx.beginPath(); points.forEach(([x, y]) => ctx.lineTo(x, y)); ctx.lineCap = ctx.lineJoin = "round"; ctx.lineWidth = width; ctx.strokeStyle = colour; ctx.stroke(); }
-function limb(points, colour, width) { stroke(points, "rgba(25,20,45,0.8)", width + 0.045); stroke(points, colour, width); }
+function paint(colour, plain, small) {
+  if (!neon) { ctx.fillStyle = colour; ctx.fill(); if (!plain) edge(); return; }
+  let t = tint(colour); ctx.fillStyle = t.dark && plain ? "#0b0718" : small && colour == "#fff" ? "#fff" : plain ? t.soft : t.fill; ctx.fill(); if (!plain) tube(colour, 0.024);
+}
+function oval(x, y, rx, ry, colour, turn, plain) { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, turn || 0, 0, TAU); paint(colour, plain, rx < 0.1); }
+function shape(points, colour, plain) { ctx.beginPath(); points.forEach(([x, y]) => ctx.lineTo(x, y)); ctx.closePath(); paint(colour, plain); }
+function slab(x, y, w, h, colour, round, plain) { ctx.beginPath(); ctx.roundRect(x, y, w, h, round || 0.04); paint(colour, plain); }
+function stroke(points, colour, width) { ctx.beginPath(); points.forEach(([x, y]) => ctx.lineTo(x, y)); if (neon) return tube(colour, Math.min(0.03, width * 0.8)); ctx.lineCap = ctx.lineJoin = "round"; ctx.lineWidth = width; ctx.strokeStyle = colour; ctx.stroke(); }
+function limb(points, colour, width) { if (neon) { let t = tint(colour); ctx.beginPath(); points.forEach(([x, y]) => ctx.lineTo(x, y)); ctx.lineCap = ctx.lineJoin = "round"; [[0.06, t.haze], [0.01, t.line], [-0.03, t.fill]].forEach(([k, c]) => { ctx.lineWidth = Math.max(0.02, width + k); ctx.strokeStyle = c; ctx.stroke(); }); return; } stroke(points, "rgba(25,20,45,0.8)", width + 0.045); stroke(points, colour, width); }
 function eyes(x, y, gap, size, angry) { [-1, 1].forEach(k => { oval(x + k * gap, y, size, size * 1.15, "#fff"); oval(x + k * gap + size * 0.3, y + size * 0.1, size * 0.55, size * 0.62, "#1b1830", 0, true); oval(x + k * gap + size * 0.45, y - size * 0.15, size * 0.18, size * 0.18, "#fff", 0, true); if (angry) stroke([[x + k * gap - size * 1.1, y - size * (k < 0 ? 1.7 : 0.9)], [x + k * gap + size * 1.1, y - size * (k < 0 ? 0.9 : 1.7)]], "#1b1830", 0.035); }); }
 
 function critter({ coat, belly = "#fff3e0", ears = "cat", inner = "#ffb3c1", tail, mane, stripes, nose = "#3a2a2a", beak, wings, horns, patch, angry, spots }) {
@@ -80,19 +143,19 @@ function human({ skin = "#ffcf9f", hair = "#4a2c1a", shirt = "#e53935", trousers
   oval(0, -0.18, 0.27, 0.26, skin);
   if (hat == "ninja") { slab(-0.28, -0.45, 0.56, 0.52, colour, 0.24); slab(-0.2, -0.27, 0.46, 0.15, skin, 0.07, true); shape([[-0.26, -0.3], [-0.46, -0.36], [-0.42, -0.22]], "#e53935"); }
   else if (hat == "space") { oval(0, -0.18, 0.33, 0.32, "#eef2f7"); oval(0.05, -0.17, 0.24, 0.21, "#26375f"); oval(0.05, -0.16, 0.2, 0.17, skin, 0, true); }
-  else if (hat == "helmet") { ctx.beginPath(); ctx.arc(0, -0.2, 0.29, Math.PI, TAU); ctx.lineTo(0.29, -0.06); ctx.lineTo(-0.29, -0.06); ctx.closePath(); ctx.fillStyle = colour; ctx.fill(); edge(); slab(-0.08, -0.25, 0.37, 0.14, skin, 0.03); shape([[-0.06, -0.47], [-0.32, -0.53], [-0.12, -0.4]], "#e53935"); }
-  else if (!bone) { ctx.beginPath(); ctx.arc(0, -0.2, 0.275, Math.PI * 0.95, TAU * 0.98); ctx.quadraticCurveTo(0.12, -0.27, -0.02, -0.28); ctx.quadraticCurveTo(-0.2, -0.26, -0.27, -0.12); ctx.closePath(); ctx.fillStyle = hair; ctx.fill(); edge(); }
-  if (hat == "wizard") { shape([[-0.3, -0.32], [0.3, -0.32], [-0.02, -0.72]], colour); slab(-0.36, -0.36, 0.72, 0.07, colour, 0.03); } if (hat == "crown") shape([[-0.2, -0.36], [-0.22, -0.56], [-0.1, -0.46], [0, -0.6], [0.1, -0.46], [0.22, -0.56], [0.2, -0.36]], "#ffd23f"); if (hat == "pirate") { shape([[-0.36, -0.32], [-0.2, -0.52], [0.2, -0.52], [0.36, -0.32], [0, -0.37]], "#22223b"); oval(0, -0.43, 0.045, 0.045, "#fff", 0, true); } if (hat == "cap") { ctx.beginPath(); ctx.arc(0, -0.27, 0.27, Math.PI, TAU); ctx.closePath(); ctx.fillStyle = colour; ctx.fill(); edge(); slab(0.05, -0.31, 0.34, 0.06, colour, 0.03); } if (hat == "chef") { slab(-0.2, -0.46, 0.4, 0.13, "#fff", 0.04); [-0.15, 0, 0.15].forEach(x => oval(x, -0.52, 0.12, 0.1, "#fff")); } if (hat == "doctor") { oval(0, -0.38, 0.07, 0.07, "#dfe6ee"); stroke([[-0.08, 0.05], [0, 0.18], [0.08, 0.05]], "#37474f", 0.03); } if (hat == "straw") { oval(0, -0.33, 0.42, 0.07, "#f2c14e"); slab(-0.2, -0.52, 0.4, 0.18, "#f2c14e", 0.08); }
+  else if (hat == "helmet") { ctx.beginPath(); ctx.arc(0, -0.2, 0.29, Math.PI, TAU); ctx.lineTo(0.29, -0.06); ctx.lineTo(-0.29, -0.06); ctx.closePath(); paint(colour); slab(-0.08, -0.25, 0.37, 0.14, skin, 0.03); shape([[-0.06, -0.47], [-0.32, -0.53], [-0.12, -0.4]], "#e53935"); }
+  else if (!bone) { ctx.beginPath(); ctx.arc(0, -0.2, 0.275, Math.PI * 0.95, TAU * 0.98); ctx.quadraticCurveTo(0.12, -0.27, -0.02, -0.28); ctx.quadraticCurveTo(-0.2, -0.26, -0.27, -0.12); ctx.closePath(); paint(hair); }
+  if (hat == "wizard") { shape([[-0.3, -0.32], [0.3, -0.32], [-0.02, -0.72]], colour); slab(-0.36, -0.36, 0.72, 0.07, colour, 0.03); } if (hat == "crown") shape([[-0.2, -0.36], [-0.22, -0.56], [-0.1, -0.46], [0, -0.6], [0.1, -0.46], [0.22, -0.56], [0.2, -0.36]], "#ffd23f"); if (hat == "pirate") { shape([[-0.36, -0.32], [-0.2, -0.52], [0.2, -0.52], [0.36, -0.32], [0, -0.37]], "#22223b"); oval(0, -0.43, 0.045, 0.045, "#fff", 0, true); } if (hat == "cap") { ctx.beginPath(); ctx.arc(0, -0.27, 0.27, Math.PI, TAU); ctx.closePath(); paint(colour); slab(0.05, -0.31, 0.34, 0.06, colour, 0.03); } if (hat == "chef") { slab(-0.2, -0.46, 0.4, 0.13, "#fff", 0.04); [-0.15, 0, 0.15].forEach(x => oval(x, -0.52, 0.12, 0.1, "#fff")); } if (hat == "doctor") { oval(0, -0.38, 0.07, 0.07, "#dfe6ee"); stroke([[-0.08, 0.05], [0, 0.18], [0.08, 0.05]], "#37474f", 0.03); } if (hat == "straw") { oval(0, -0.33, 0.42, 0.07, "#f2c14e"); slab(-0.2, -0.52, 0.4, 0.18, "#f2c14e", 0.08); }
   if (bone) { [-0.1, 0.11].forEach(x => oval(x + 0.03, -0.19, 0.075, 0.085, "#1b1830", 0, true)); stroke([[-0.06, -0.02], [0.16, -0.02]], "#1b1830", 0.02); [-0.02, 0.05, 0.12].forEach(x => stroke([[x, -0.05], [x, 0.01]], "#1b1830", 0.016)); } else { eyes(0.06, -0.18, 0.1, 0.055, angry); if (hat != "ninja") stroke(angry ? [[0, -0.02], [0.07, -0.05], [0.14, -0.02]] : [[0, -0.05], [0.07, -0.015], [0.14, -0.05]], "#7a2e2e", 0.022); }
 }
 function blob({ colour, kind = "slime", angry = true }) {
   let w = Math.sin(beat * 6) * 0.03;
-  if (kind == "ghost") { ctx.beginPath(); ctx.arc(0, -0.08, 0.34, Math.PI, TAU); for (let i = 0; i <= 6; i++) ctx.lineTo(0.34 - i * 0.68 / 6, (i % 2 ? 0.3 : 0.42) + w * (i % 2 ? 1 : -1)); ctx.closePath(); ctx.fillStyle = colour; ctx.fill(); edge(); }
+  if (kind == "ghost") { ctx.beginPath(); ctx.arc(0, -0.08, 0.34, Math.PI, TAU); for (let i = 0; i <= 6; i++) ctx.lineTo(0.34 - i * 0.68 / 6, (i % 2 ? 0.3 : 0.42) + w * (i % 2 ? 1 : -1)); ctx.closePath(); paint(colour); }
   else if (kind == "spider") { [-1, 1].forEach(k => [0, 1, 2, 3].forEach(i => stroke([[k * 0.15, 0.05 + i * 0.05], [k * 0.36, -0.14 + i * 0.13 + w * (i % 2 ? 1 : -1)], [k * 0.47, 0.06 + i * 0.12]], "#1b1830", 0.045))); oval(0, 0.05, 0.27, 0.26, colour); }
   else if (kind == "bat") { [-1, 1].forEach(k => shape([[k * 0.1, 0], [k * 0.3, -0.26 + w * 4], [k * 0.5, -0.1 + w * 4], [k * 0.4, 0.04 + w * 2], [k * 0.3, 0.16], [k * 0.18, 0.08]], colour)); [-1, 1].forEach(k => shape([[k * 0.2, -0.1], [k * 0.18, -0.36], [k * 0.03, -0.2]], colour)); oval(0, 0.03, 0.22, 0.22, colour); }
   else if (kind == "octopus") { [-0.27, -0.13, 0.01, 0.15, 0.28].forEach((x, i) => limb([[x * 0.7, 0.1], [x, 0.28 + w], [x + 0.07 * (i % 2 ? 1 : -1), 0.42 - w]], colour, 0.09)); oval(0, -0.1, 0.33, 0.32, colour); }
   else if (kind == "virus") { for (let i = 0; i < 9; i++) { let a = i / 9 * TAU + beat * 0.5; limb([[Math.cos(a) * 0.25, Math.sin(a) * 0.25], [Math.cos(a) * 0.4, Math.sin(a) * 0.4]], colour, 0.05); oval(Math.cos(a) * 0.42, Math.sin(a) * 0.42, 0.055, 0.055, colour); } oval(0, 0, 0.31, 0.31, colour); }
-  else { ctx.beginPath(); ctx.moveTo(-0.4 - w, 0.42); ctx.bezierCurveTo(-0.48, 0.02, -0.25, -0.32 - w, 0, -0.32 - w); ctx.bezierCurveTo(0.25, -0.32 - w, 0.48, 0.02, 0.4 + w, 0.42); ctx.closePath(); ctx.fillStyle = colour; ctx.fill(); edge(); oval(-0.17, -0.1, 0.06, 0.09, "rgba(255,255,255,0.5)", 0.5, true); if (kind == "monster") { [-1, 1].forEach(k => shape([[k * 0.12, -0.25], [k * 0.27, -0.49], [k * 0.29, -0.15]], "#fff3c4")); [-0.1, 0, 0.1, 0.2].forEach(x => shape([[x - 0.04, 0.17], [x + 0.04, 0.17], [x, 0.25]], "#fff", true)); } if (kind == "alien") [-1, 1].forEach(k => { stroke([[k * 0.1, -0.28], [k * 0.2, -0.45]], "#1b1830", 0.03); oval(k * 0.21, -0.46, 0.05, 0.05, "#ffe082"); }); }
+  else { ctx.beginPath(); ctx.moveTo(-0.4 - w, 0.42); ctx.bezierCurveTo(-0.48, 0.02, -0.25, -0.32 - w, 0, -0.32 - w); ctx.bezierCurveTo(0.25, -0.32 - w, 0.48, 0.02, 0.4 + w, 0.42); ctx.closePath(); paint(colour); oval(-0.17, -0.1, 0.06, 0.09, "rgba(255,255,255,0.5)", 0.5, true); if (kind == "monster") { [-1, 1].forEach(k => shape([[k * 0.12, -0.25], [k * 0.27, -0.49], [k * 0.29, -0.15]], "#fff3c4")); [-0.1, 0, 0.1, 0.2].forEach(x => shape([[x - 0.04, 0.17], [x + 0.04, 0.17], [x, 0.25]], "#fff", true)); } if (kind == "alien") [-1, 1].forEach(k => { stroke([[k * 0.1, -0.28], [k * 0.2, -0.45]], "#1b1830", 0.03); oval(k * 0.21, -0.46, 0.05, 0.05, "#ffe082"); }); }
   eyes(0.05, kind == "ghost" || kind == "octopus" ? -0.1 : 0.0, 0.13, 0.08, angry); if (kind != "monster") stroke(angry ? [[-0.05, 0.17], [0.06, 0.12], [0.17, 0.17]] : [[-0.05, 0.12], [0.06, 0.18], [0.17, 0.12]], "#1b1830", 0.026);
 }
 function swimmer({ colour, belly = "#fff", shark, whale, stripe }) {
@@ -100,7 +163,7 @@ function swimmer({ colour, belly = "#fff", shark, whale, stripe }) {
   oval(0.22, -0.06, 0.055, 0.06, "#fff"); oval(0.24, -0.055, 0.03, 0.035, "#1b1830", 0, true); if (shark) { stroke([[0.16, -0.16], [0.3, -0.11]], "#1b1830", 0.03); [0.16, 0.23, 0.3].forEach(x => shape([[x - 0.035, 0.06], [x + 0.035, 0.06], [x, 0.13]], "#fff")); } else stroke([[0.28, 0.07], [0.33, 0.09], [0.38, 0.06]], "#1b1830", 0.022); if (whale) { stroke([[0.02, -0.32], [-0.03, -0.45]], "#80d8ff", 0.03); stroke([[0.02, -0.32], [0.08, -0.45]], "#80d8ff", 0.03); }
 }
 function vehicle({ colour, kind }) {
-  if (kind == "rocket") { let f = 0.1 + Math.sin(beat * 40) * 0.03; shape([[-0.1, 0.3], [0, 0.38 + f], [0.1, 0.3]], "#ff9f1c"); shape([[-0.15, 0.1], [-0.3, 0.36], [-0.12, 0.3]], colour); shape([[0.15, 0.1], [0.3, 0.36], [0.12, 0.3]], colour); ctx.beginPath(); ctx.moveTo(0, -0.49); ctx.bezierCurveTo(0.26, -0.24, 0.2, 0.14, 0.13, 0.32); ctx.lineTo(-0.13, 0.32); ctx.bezierCurveTo(-0.2, 0.14, -0.26, -0.24, 0, -0.49); ctx.fillStyle = "#f4f6fb"; ctx.fill(); edge(); shape([[-0.13, -0.32], [0, -0.49], [0.13, -0.32]], colour); oval(0, -0.1, 0.09, 0.09, "#4fc3f7"); return; }
+  if (kind == "rocket") { let f = 0.1 + Math.sin(beat * 40) * 0.03; shape([[-0.1, 0.3], [0, 0.38 + f], [0.1, 0.3]], "#ff9f1c"); shape([[-0.15, 0.1], [-0.3, 0.36], [-0.12, 0.3]], colour); shape([[0.15, 0.1], [0.3, 0.36], [0.12, 0.3]], colour); ctx.beginPath(); ctx.moveTo(0, -0.49); ctx.bezierCurveTo(0.26, -0.24, 0.2, 0.14, 0.13, 0.32); ctx.lineTo(-0.13, 0.32); ctx.bezierCurveTo(-0.2, 0.14, -0.26, -0.24, 0, -0.49); paint("#f4f6fb"); shape([[-0.13, -0.32], [0, -0.49], [0.13, -0.32]], colour); oval(0, -0.1, 0.09, 0.09, "#4fc3f7"); return; }
   if (kind == "ufo") { oval(0, -0.1, 0.22, 0.24, "#b3ecff"); oval(0, -0.08, 0.1, 0.12, "#7ed957"); oval(0, 0.08, 0.46, 0.16, colour); [-0.28, -0.1, 0.1, 0.28].forEach((x, i) => oval(x, 0.1, 0.04, 0.04, Math.floor(beat * 5 + i) % 2 ? "#ffe082" : "#ff8a80")); return; }
   if (kind == "plane") { shape([[-0.38, -0.02], [-0.48, -0.26], [-0.28, -0.06]], colour); oval(0, 0, 0.42, 0.15, colour); oval(0.14, -0.1, 0.13, 0.1, "#b3ecff"); shape([[-0.08, 0.03], [0.14, 0.03], [-0.06, 0.28], [-0.2, 0.28]], colour); stroke([[0.44, -0.16 * Math.cos(beat * 40)], [0.44, 0.16 * Math.cos(beat * 40)]], "#1b1830", 0.035); return; }
   if (kind == "ship") { shape([[-0.42, 0.1], [0.46, 0.1], [0.3, 0.36], [-0.3, 0.36]], colour); stroke([[0, 0.1], [0, -0.42]], "#6d4c41", 0.04); shape([[0.03, -0.4], [0.34, 0.02], [0.03, 0.02]], "#fff"); shape([[-0.03, -0.3], [-0.26, 0.02], [-0.03, 0.02]], "#ffe9c7"); return; }
@@ -117,7 +180,7 @@ let SPRITES = {
   slime: () => blob({ colour: "#7ed957" }), ghost: () => blob({ colour: "#f4f4ff", kind: "ghost" }), monster: () => blob({ colour: "#9b5de5", kind: "monster" }), alien: () => blob({ colour: "#57d38c", kind: "alien" }), bat: () => blob({ colour: "#5b4b8a", kind: "bat" }), spider: () => blob({ colour: "#3d3558", kind: "spider" }), octopus: () => blob({ colour: "#ff6f91", kind: "octopus" }), virus: () => blob({ colour: "#8bc34a", kind: "virus" }), devil: () => blob({ colour: "#e53935", kind: "monster" }),
   fish: () => swimmer({ colour: "#ff9f1c", belly: "#ffe1a8", stripe: "rgba(255,255,255,0.8)" }), bluefish: () => swimmer({ colour: "#3d8bff", belly: "#cfe5ff" }), shark: () => swimmer({ colour: "#7a8da6", belly: "#eef3f8", shark: true }), whale: () => swimmer({ colour: "#4a78c9", belly: "#dcebff", whale: true }), dolphin: () => swimmer({ colour: "#5aa7d6", belly: "#e8f6ff" }),
   car: () => vehicle({ colour: "#e53935" }), bluecar: () => vehicle({ colour: "#1e88e5" }), yellowcar: () => vehicle({ colour: "#fbc02d" }), greencar: () => vehicle({ colour: "#43a047" }), rocket: () => vehicle({ colour: "#e53935", kind: "rocket" }), ufo: () => vehicle({ colour: "#a9b4c8", kind: "ufo" }), plane: () => vehicle({ colour: "#ef5350", kind: "plane" }), ship: () => vehicle({ colour: "#8d5a3b", kind: "ship" }),
-  coin: () => { let w = 0.12 + 0.24 * Math.abs(Math.cos(beat * 3)); oval(0, 0, w, 0.36, "#ffc93c"); oval(0, 0, w * 0.68, 0.25, "#ffe082", 0, true); }, gem: () => { shape([[-0.38, -0.1], [-0.2, -0.33], [0.2, -0.33], [0.38, -0.1], [0, 0.4]], "#4dd0e1"); shape([[-0.14, -0.1], [0, -0.33], [0.14, -0.1], [0, 0.4]], "#b2f3fb"); stroke([[-0.38, -0.1], [0.38, -0.1]], "rgba(25,20,45,0.5)", 0.02); }, star: () => { ctx.rotate(Math.sin(beat * 3) * 0.15); star(5, 0.2, "#ffd23f"); }, heart: () => { let k = 1 + Math.sin(beat * 6) * 0.05; ctx.scale(k, k); ctx.beginPath(); ctx.moveTo(0, 0.36); ctx.bezierCurveTo(-0.6, -0.02, -0.34, -0.44, 0, -0.18); ctx.bezierCurveTo(0.34, -0.44, 0.6, -0.02, 0, 0.36); ctx.fillStyle = "#ff4d6d"; ctx.fill(); edge(); oval(-0.17, -0.12, 0.06, 0.04, "rgba(255,255,255,0.7)", -0.6, true); },
+  coin: () => { let w = 0.12 + 0.24 * Math.abs(Math.cos(beat * 3)); oval(0, 0, w, 0.36, "#ffc93c"); oval(0, 0, w * 0.68, 0.25, "#ffe082", 0, true); }, gem: () => { shape([[-0.38, -0.1], [-0.2, -0.33], [0.2, -0.33], [0.38, -0.1], [0, 0.4]], "#4dd0e1"); shape([[-0.14, -0.1], [0, -0.33], [0.14, -0.1], [0, 0.4]], "#b2f3fb"); stroke([[-0.38, -0.1], [0.38, -0.1]], "rgba(25,20,45,0.5)", 0.02); }, star: () => { ctx.rotate(Math.sin(beat * 3) * 0.15); star(5, 0.2, "#ffd23f"); }, heart: () => { let k = 1 + Math.sin(beat * 6) * 0.05; ctx.scale(k, k); ctx.beginPath(); ctx.moveTo(0, 0.36); ctx.bezierCurveTo(-0.6, -0.02, -0.34, -0.44, 0, -0.18); ctx.bezierCurveTo(0.34, -0.44, 0.6, -0.02, 0, 0.36); paint("#ff4d6d"); oval(-0.17, -0.12, 0.06, 0.04, "rgba(255,255,255,0.7)", -0.6, true); },
   key: () => { limb([[-0.02, 0], [0.38, 0]], "#ffc93c", 0.08); limb([[0.26, 0], [0.26, 0.14]], "#ffc93c", 0.06); limb([[0.37, 0], [0.37, 0.12]], "#ffc93c", 0.06); oval(-0.2, 0, 0.19, 0.19, "#ffc93c"); oval(-0.2, 0, 0.085, 0.085, "#8a6414", 0, true); }, bomb: () => { oval(0, 0.08, 0.32, 0.32, "#33344a"); oval(-0.12, -0.04, 0.07, 0.05, "rgba(255,255,255,0.55)", -0.6, true); stroke([[0.16, -0.18], [0.26, -0.34]], "#c8a27a", 0.05); star5(0.28, -0.37); }, shield: () => { shape([[0, -0.42], [0.34, -0.3], [0.32, 0.06], [0, 0.42], [-0.32, 0.06], [-0.34, -0.3]], "#42a5f5"); shape([[0, -0.3], [0.23, -0.21], [0.21, 0.03], [0, 0.28]], "#bbdefb", true); },
   rock: () => { shape([[-0.42, 0.38], [-0.36, 0.0], [-0.14, -0.26], [0.18, -0.22], [0.4, 0.06], [0.43, 0.38]], "#8d95a5"); shape([[-0.14, -0.26], [0.18, -0.22], [0.02, 0.02], [-0.2, 0.0]], "#b9c0cd", true); }, spikes: () => [-0.28, 0, 0.28].forEach(x => shape([[x - 0.16, 0.42], [x, -0.18], [x + 0.16, 0.42]], "#c3cad8")), meteor: () => { shape([[-0.05, -0.2], [0.48, -0.46], [0.2, 0.08]], "#ff9f1c"); oval(-0.08, 0.1, 0.3, 0.29, "#8d6e63"); oval(-0.17, 0.04, 0.07, 0.06, "#6d5148", 0, true); oval(0.02, 0.2, 0.06, 0.05, "#6d5148", 0, true); }
 };
@@ -128,6 +191,10 @@ let photos = {}, waiting = [];
 for (let name in game.pictures || {}) { let view = photos[name] = new Image(); waiting.push(new Promise(done => { view.onload = view.onerror = done; })); view.src = game.pictures[name]; }
 // One look for everything: a picture of the user, a drawn character or an emoji.
 function emoji(symbol, x, y, size, turn, right) {
+  if (neon && symbol) { let view = photos[symbol]; if (!view || view.naturalWidth) { ctx.save(); ctx.translate(x, y); if (turn) ctx.rotate(turn); if (right === false) ctx.scale(-1, 1); ctx.globalCompositeOperation = "lighter"; ctx.drawImage(halo(symbol), -size * 0.87, -size * 0.87, size * 1.74, size * 1.74); ctx.restore(); } }
+  look(symbol, x, y, size, turn, right);
+}
+function look(symbol, x, y, size, turn, right) {
   ctx.save(); ctx.translate(x, y); if (turn) ctx.rotate(turn); let view = photos[symbol];
   if (view && view.naturalWidth) { let k = size * 1.12 / Math.max(view.naturalWidth, view.naturalHeight); if (right === false) ctx.scale(-1, 1); ctx.drawImage(view, -view.naturalWidth * k / 2, -view.naturalHeight * k / 2, view.naturalWidth * k, view.naturalHeight * k); }
   else if (SPRITES[symbol]) { beat = clock + x * 0.003; if (right === false) ctx.scale(-1, 1); ctx.scale(size * 1.12, size * 1.12); SPRITES[symbol](); }
@@ -141,9 +208,10 @@ let PLACES = {
   desert: ["#ffcf87", "#fff0cf", "#e0a95c", "🌵🪨🌵"], snow: ["#a9d3f5", "#f3faff", "#ffffff", "🌲⛄🌲"], candy: ["#ff9ecb", "#ffe3f1", "#f472b6", "🍭🍬🧁"], night: ["#0f1b45", "#3b4b8f", "#26352b", "🌲🌙🌲"],
   volcano: ["#3a0d0d", "#a3341d", "#4a2b24", "🌋🪨🔥"], farm: ["#8fd3f7", "#f0f9d8", "#7bbf4a", "🌾🏡🌻"], home: ["#ffe2b8", "#fff6e6", "#b98a5e", "🪴🖼️🛋️"], sky: ["#4fa8ef", "#d8f0ff", "#ffffff", "☁️☁️☁️"]
 };
-let place = PLACES[game.place] || PLACES.forest, deco = [...new Intl.Segmenter("en", { granularity: "grapheme" }).segment(place[3])].map(part => part.segment);
+let place = PLACES[game.place] || PLACES.forest, deco = [...new Intl.Segmenter("en", { granularity: "grapheme" }).segment(place[3])].map(part => part.segment); if (neon) place = NEON[game.place] || NEON.city;
 let stars = Array.from({ length: 60 }, (_, i) => [(i * 197) % W, (i * 331) % H, 1 + i % 3]);
 function backdrop(shift, ground) {
+  if (neon) return neonBackdrop(shift, ground);
   let g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, place[0]); g.addColorStop(1, place[1]); box(0, 0, W, H, g);
   if (["space", "night", "volcano"].includes(game.place)) stars.forEach(([x, y, r]) => circle(x, (y + (shift || 0) * 0) % H, r, "rgba(255,255,255,0.7)"));
   ctx.save(); ctx.globalAlpha = ground ? 0.35 : 0.13; // Faint: nobody should take them for items.
@@ -161,7 +229,8 @@ try { best = Number(localStorage.getItem("best:" + game.title)) || 0; } catch (e
 let input = { left: false, right: false, up: false, down: false, fire: false, x: null, y: null, down_at: null, tap: null, press: null, swipe: null, release: null };
 
 function speed() { return hard * (1 + (level - 1) * 0.18) * (slow > 0 ? 0.55 : 1); }
-function burst(x, y, colour, count) { for (let i = 0; i < (count || 12); i++) { let a = random() * TAU, v = between(60, 320); sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0.6, colour: colour || "#ffe082" }); } }
+// Sparks use their own chance, so the style never changes how a game goes.
+function burst(x, y, colour, count) { if (neon) count = (count || 12) * 2; for (let i = 0; i < (count || 12); i++) { let a = Math.random() * TAU, v = 60 + Math.random() * 260; sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0.6, colour: colour || "#ffe082" }); } }
 function say(text, x, y, colour) { floats.push({ text, x, y, t: 0.9, colour: colour || "#fff" }); }
 function gain(points, x, y) { let p = points * (twice > 0 ? 2 : 1); score += p; say("+" + p, x, y, "#ffe082"); burst(x, y); sounds.good(); }
 function hurt(x, y) {
@@ -275,11 +344,11 @@ KINDS.shooter = {
     if (extra.gun <= 0) { shoot(hero.x, hero.y - 50, 0, -900); extra.gun = 0.26; }
     let boss = extra.boss;
     if (game.boss && !boss && level == LEVELS && score >= goal()) { boss = extra.boss = { emoji: game.boss, role: "bad", x: W / 2, y: -120, vx: 150 * hard, vy: 0, size: 230, hits: Math.round(24 * hard), all: Math.round(24 * hard), points: 100, age: 0 }; things = [boss]; banner = 1.6; }
-    if (wait <= 0 && !boss) { let o = thing(random() < 0.8 ? { ...pick(bad), role: "bad" } : chance(), between(70, W - 70), -60, 0, between(120, 175) * speed()); o.swing = between(0, TAU); things.push(o); wait = 0.95 / speed(); }
+    if (wait <= 0 && !boss) { let o = thing(random() < 0.8 ? { ...pick(bad), role: "bad" } : chance(), between(70, W - 70), -60, 0, between(120, 175) * speed()); o.swing = between(0, TAU); things.push(o); wait = (wide ? 1.2 : 0.95) / speed(); }
     things.forEach(o => {
       o.age += dt; let k = slow > 0 ? 0.55 : 1;
       if (o == boss) { o.y = Math.min(200, o.y + 160 * dt); o.x += o.vx * dt * k; if (o.x < 130 || o.x > W - 130) { o.vx *= -1; o.x = clamp(o.x, 130, W - 130); } } else { o.y += o.vy * dt * k; if (o.role == "bad") o.x = clamp(o.x + Math.sin(o.age * 2 + o.swing) * 70 * dt + Math.sign(hero.x - o.x) * 26 * level * dt, 40, W - 40); }
-      if (o.role == "bad" && (o == boss || level > 1) && random() < dt * (o == boss ? 1.3 : 0.16 * hard) && o.y > 0 && o.y < H * 0.6) extra.fire.push({ x: o.x, y: o.y + 40, vy: 330 * speed(), size: 34 });
+      if (o.role == "bad" && (o == boss || level > 1) && random() < dt * (o == boss ? 1.3 : 0.11 * hard) && o.y > 0 && o.y < H * 0.6) extra.fire.push({ x: o.x, y: o.y + 40, vy: 330 * speed(), size: 34 });
       pull(o, hero, dt); if (near(o, hero)) { let used = meet(o); if (o != boss) o.gone = used || o.role == "bad"; } if (o.y > H + 70) o.gone = true;
     });
     extra.fire.forEach(f => { f.y += f.vy * dt; if (near(f, hero, 0.8)) { f.gone = true; hurt(f.x, f.y); } if (f.y > H + 40) f.gone = true; }); extra.fire = extra.fire.filter(f => !f.gone);
@@ -295,23 +364,32 @@ KINDS.shooter = {
 };
 
 KINDS.runner = {
-  help: "Tap or press Space to jump. Tap again in the air for a second jump.",
-  init() { if (level == 1) { hero = { x: W * 0.2, y: 0, vy: 0, size: SIZE, jumps: 0 }; things = []; shots = []; extra = { far: 0, gun: 0 }; hero.y = this.floor() - 42; } wait = 1; },
+  help: "Jump: Space or tap right. Slide under signs: Down or hold left.", slides: true,
+  init() { if (level == 1) { hero = { x: W * 0.2, y: 0, vy: 0, size: SIZE, jumps: 0 }; things = []; shots = []; extra = { far: 0, gun: 0, slide: 0, signs: 0 }; hero.y = this.floor() - 42; } wait = 1; },
   floor() { return H * 0.76; },
   step(dt) {
     let floor = this.floor() - 42, v = 400 * speed(); extra.far += v * dt; wait -= dt;
     if ((input.press == "up" || input.press == "fire" || input.tap) && hero.jumps < 2) { hero.vy = hero.jumps ? -880 : -1010; hero.jumps++; sounds.jump(); }
-    hero.vy += 2500 * dt; hero.y += hero.vy * dt; if (hero.y >= floor) { hero.y = floor; hero.vy = 0; hero.jumps = 0; }
+    if (input.press == "down" && hero.jumps) hero.vy = Math.max(hero.vy, 1300); extra.slide -= dt; if (!hero.jumps && (input.press == "down" || input.down)) { if (extra.slide <= 0) beep(500, 160, 0.25, "triangle", 0.08); extra.slide = Math.max(extra.slide, input.press == "down" ? 0.65 : 0.12); } if (hero.jumps) extra.slide = 0;
+    hero.vy += 2500 * dt; hero.y += hero.vy * dt; if (hero.y >= floor) { hero.y = floor; hero.vy = 0; hero.jumps = 0; } if (extra.slide > 0 && Math.random() < dt * 50) sparks.push({ x: hero.x - 30, y: this.floor() - 4, vx: -v * 0.6, vy: -40 - Math.random() * 160, t: 0.35, colour: "#ffc04a" });
     if (wait <= 0) {
-      if (random() < 0.62) { let o = thing({ ...pick(bad), role: "bad" }, W + 80, 0); o.size = Math.min(o.size, 90); o.y = this.floor() - o.size * 0.46; things.push(o); if (level > 1 && random() < 0.3) { let twin = { ...o, x: o.x + o.size * 0.8 }; things.push(twin); } if (random() < 0.5) things.push(thing({ ...pick(good), role: "good" }, W + 90, this.floor() - 270)); }
+      if (extra.far > 1400 && (random() < 0.24 || ++extra.signs > 4)) { extra.signs = 0; things.push({ role: "sign", emoji: pick(bad).emoji, x: W + 110, y: this.floor() - 128, size: 118 }); }
+      else if (random() < 0.62) { let o = thing({ ...pick(bad), role: "bad" }, W + 80, 0); o.size = Math.min(o.size, 90); o.y = this.floor() - o.size * 0.46; things.push(o); if (level > 1 && random() < 0.3) { let twin = { ...o, x: o.x + o.size * 0.8 }; things.push(twin); } if (random() < 0.5) things.push(thing({ ...pick(good), role: "good" }, W + 90, this.floor() - 270)); }
       else { let y = this.floor() - pick([60, 170, 250]), what = powers.length && random() < 0.2 ? { ...pick(powers), role: "power" } : { ...pick(good), role: "good" }; for (let i = 0; i < (what.role == "power" ? 1 : 3); i++) things.push(thing(what, W + 80 + i * 85, y)); }
       wait = between(1.15, 1.75) * Math.max(0.72, 1 / speed());
     }
     if (game.shoots) { extra.gun -= dt; if (extra.gun <= 0 && things.some(o => o.role == "bad" && o.x > hero.x && o.x < W)) { shoot(hero.x + 40, this.floor() - 45, 1000, 0); extra.gun = 1.1; } moveShots(dt, things); }
-    things.forEach(o => { o.x -= v * dt; pull(o, hero, dt); if (near(o, hero, 0.66)) o.gone = meet(o) || o.role == "bad"; if (o.role == "bad" && !o.passed && o.x < hero.x - 60 && !o.gone) { o.passed = true; score += 5; } if (o.x < -90) o.gone = true; }); things = things.filter(o => !o.gone); checkGoal();
+    things.forEach(o => { o.x -= v * dt; if (o.role == "sign") { if (Math.abs(o.x - hero.x) < 78 && extra.slide <= 0 && !o.passed && !o.hit) { o.hit = true; hurt(hero.x, hero.y - 40); } if (!o.passed && !o.hit && o.x < hero.x - 80) { o.passed = true; gain(10, hero.x, hero.y - 90); } if (o.x < -110) o.gone = true; return; } pull(o, hero, dt); if (near(o, hero, 0.66)) o.gone = meet(o) || o.role == "bad"; if (o.role == "bad" && !o.passed && o.x < hero.x - 60 && !o.gone) { o.passed = true; score += 5; } if (o.x < -90) o.gone = true; }); things = things.filter(o => !o.gone); checkGoal();
   },
-  draw() { backdrop(extra.far, this.floor()); for (let i = 0; i < 12; i++) box(((i * 130 - extra.far) % (W + 130) + W + 130) % (W + 130) - 130, this.floor() + 40, 60, 8, "rgba(255,255,255,0.35)", 4); things.forEach(o => drawThing(o, o.role == "bad" ? false : undefined)); drawShots(); drawHero(hero, true, hero.jumps ? -0.15 : Math.sin(clock * 14) * 0.06); },
-  bot() { let foe = things.filter(o => o.role == "bad" && o.x > hero.x - 30).sort((a, b) => a.x - b.x)[0], v = 400 * speed(); if (foe && hero.jumps == 0 && foe.x - hero.x < v * 0.27 + 40) input.press = "up"; else if (foe && hero.jumps == 1 && hero.vy > 250 && Math.abs(foe.x - hero.x) < 170) input.press = "up"; }
+  draw() { backdrop(extra.far, this.floor()); for (let i = 0; i < 12; i++) box(((i * 130 - extra.far) % (W + 130) + W + 130) % (W + 130) - 130, this.floor() + 40, 60, 8, "rgba(255,255,255,0.35)", 4); things.forEach(o => o.role == "sign" ? this.sign(o) : drawThing(o, o.role == "bad" ? false : undefined)); drawShots();
+    if (extra.slide > 0) { let feet = this.floor(); ctx.save(); ctx.translate(hero.x, feet - 30); ctx.rotate(-1.25); ctx.scale(0.8, 0.95); let { x, y } = hero; hero.x = hero.y = 0; drawHero(hero, true); hero.x = x; hero.y = y; ctx.restore(); } else drawHero(hero, true, hero.jumps ? -0.15 : Math.sin(clock * 14) * 0.06);
+    mirror(this.floor());
+  },
+  sign(o) { // It hangs so low that only a sliding hero fits under it.
+    ctx.strokeStyle = neon ? "rgba(200,180,255,0.35)" : "#7a6a58"; ctx.lineWidth = 5; ctx.beginPath(); [-44, 44].forEach(k => { ctx.moveTo(o.x + k, 0); ctx.lineTo(o.x + k, o.y - 60); }); ctx.stroke();
+    box(o.x - 66, o.y - 62, 132, 124, neon ? "#ffb020" : "#c98a4b", 14); if (!neon) box(o.x - 56, o.y - 52, 112, 104, "#e9b872", 10); emoji(o.emoji, o.x, o.y - 14, 66, 0, false); words("▼ ▼ ▼", o.x, o.y + 40, 24, neon ? "#ffc04a" : "#7a3b12");
+  },
+  bot() { let foe = things.filter(o => o.role == "bad" && o.x > hero.x - 30).sort((a, b) => a.x - b.x)[0], v = 400 * speed(), sign = things.find(o => o.role == "sign" && o.x > hero.x - 85 && o.x - hero.x < v * 0.25 + 90); if (sign) { input.down = true; if (hero.jumps || extra.slide <= 0) input.press = "down"; } else if (foe && hero.jumps == 0 && foe.x - hero.x < v * 0.27 + 40) input.press = "up"; else if (foe && hero.jumps == 1 && hero.vy > 250 && Math.abs(foe.x - hero.x) < 170) input.press = "up"; }
 };
 
 KINDS.flyer = {
@@ -588,9 +666,9 @@ addEventListener("blur", () => { ["left", "right", "up", "down", "fire"].forEach
 let PADS = wide ? { left: [90, H - 90], right: [240, H - 90], up: [W - 110, H - 90] } : { left: [100, H - 110], right: [260, H - 110], up: [W - 120, H - 110] }, fingers = new Map(), touch = false;
 function point(e) { let r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; }
 function pads() { ["left", "right", "up"].forEach(k => { let on = [...fingers.values()].some(p => Math.hypot(p.x - PADS[k][0], p.y - PADS[k][1]) < 85); if (on && !input[k]) input.press = k; input[k] = on; }); }
-canvas.addEventListener("pointerdown", e => { e.preventDefault(); wake(); touch = touch || e.pointerType == "touch"; let p = point(e); if (click(p.x, p.y)) return; try { canvas.setPointerCapture(e.pointerId); } catch (x) { /* already gone */ } fingers.set(e.pointerId, p); input.down_at = p; input.swiped = false; if (mode.buttons) return pads(); input.tap = p; input.x = p.x; input.y = p.y; });
-canvas.addEventListener("pointermove", e => { if (!fingers.has(e.pointerId)) return; let p = point(e); fingers.set(e.pointerId, p); if (mode && mode.buttons) return pads(); input.x = p.x; input.y = p.y; let from = input.down_at; if (from && !input.swiped && Math.hypot(p.x - from.x, p.y - from.y) > 42) { let dx = p.x - from.x, dy = p.y - from.y; input.swipe = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up"; input.swipe_from = from; if (mode && mode.grid) input.down_at = p; else input.swiped = true; } });
-function up(e) { if (!fingers.has(e.pointerId)) return; let p = point(e), from = input.down_at; fingers.delete(e.pointerId); if (mode && mode.buttons) return pads(); if (from) input.release = { dx: p.x - from.x, dy: p.y - from.y }; input.x = input.y = input.down_at = null; }
+canvas.addEventListener("pointerdown", e => { e.preventDefault(); wake(); touch = touch || e.pointerType == "touch"; let p = point(e); if (click(p.x, p.y)) return; try { canvas.setPointerCapture(e.pointerId); } catch (x) { /* already gone */ } fingers.set(e.pointerId, p); input.down_at = p; input.swiped = false; if (mode.buttons) return pads(); if (mode.slides && e.pointerType != "mouse" && p.x < W / 2) { input.press = "down"; input.down = true; return; } input.tap = p; input.x = p.x; input.y = p.y; });
+canvas.addEventListener("pointermove", e => { if (!fingers.has(e.pointerId)) return; let p = point(e); fingers.set(e.pointerId, p); if (mode && mode.buttons) return pads(); input.x = p.x; input.y = p.y; let from = input.down_at; if (from && !input.swiped && Math.hypot(p.x - from.x, p.y - from.y) > 42) { let dx = p.x - from.x, dy = p.y - from.y; if (mode && mode.slides && dy > Math.abs(dx)) input.press = "down"; input.swipe = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up"; input.swipe_from = from; if (mode && mode.grid) input.down_at = p; else input.swiped = true; } });
+function up(e) { if (!fingers.has(e.pointerId)) return; let p = point(e), from = input.down_at; fingers.delete(e.pointerId); if (mode && mode.buttons) return pads(); if (mode && mode.slides) input.down = [...fingers.values()].some(f => f.x < W / 2); if (from) input.release = { dx: p.x - from.x, dy: p.y - from.y }; input.x = input.y = input.down_at = null; }
 canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
 
 // ===== The game loop =====
@@ -600,7 +678,7 @@ function step(dt) {
 }
 function panel(title, text, small) {
   box(0, 0, W, H, "rgba(8,10,28,0.55)"); let w = Math.min(W - 60, 760), h = wide ? 480 : 620, x = (W - w) / 2, y = (H - h) / 2; box(x, y, w, h, "rgba(20,22,48,0.94)", 34); emoji(state == "over" ? (won ? "🏆" : HERO) : HERO, W / 2, y + (wide ? 70 : 110), wide ? 100 : 140);
-  let rows = lines(title, W / 2, y + (wide ? 165 : 250), 54, w - 60, "#ffe082"); lines(text, W / 2, y + (wide ? 245 : 370) + (rows - 1) * 22, 30, w - 80); box(W / 2 - 170, y + h - 150, 340, 84, "#43a047", 42); words(small, W / 2, y + h - 107, 38); words("Best: " + best, W / 2, y + h - 34, 26, "rgba(255,255,255,0.7)");
+  let rows = lines(title, W / 2, y + (wide ? 165 : 250), 54, w - 60, "#ffe082"); lines(text, W / 2, y + (wide ? 258 : 370) + (rows - 1) * 22, 30, w - 80); box(W / 2 - 170, y + h - 150, 340, 84, "#43a047", 42); words(small, W / 2, y + h - 107, 38); words("Best: " + best, W / 2, y + h - 34, 26, "rgba(255,255,255,0.7)");
 }
 function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; if (shake > 0) ctx.translate(Math.sin(clock * 90) * 9 * shake * 3, Math.cos(clock * 80) * 7 * shake * 3);
@@ -608,6 +686,7 @@ function draw() {
   box(0, 0, W, 84, "rgba(10,12,30,0.55)"); if (state != "menu") { words("⭐ " + score, 24, 44, 38, "#fff", "left"); words("❤️".repeat(Math.max(0, Math.min(lives, 6))), wide ? 260 : 210, 44, 28, "#fff", "left", 200); if (LEVELS > 1) words("Level " + level, W / 2 + (wide ? 0 : 110), 44, 30, "#ffe082"); if (state == "play" || state == "pause") words(state == "play" ? "⏸" : "▶", W - 125, 44, 36); }
   words(quiet ? "🔇" : "🔊", W - 50, 44, 36);
   if (mode && mode.buttons && touch && state == "play") for (let k in PADS) { circle(PADS[k][0], PADS[k][1], 66, input[k] ? "rgba(255,255,255,0.55)" : "rgba(255,255,255,0.28)"); words({ left: "◀", right: "▶", up: "▲" }[k], PADS[k][0], PADS[k][1] + 3, 50); }
+  if (mode && mode.slides && touch && state == "play") [["Slide", 110, input.down], ["Jump", W - 110, input.tap]].forEach(([text, x, on]) => { box(x - 85, H - 90, 170, 64, neon ? (on ? "#ffffff" : "#8a6bff") : on ? "rgba(10,12,30,0.8)" : "rgba(10,12,30,0.45)", 32); words(text, x, H - 56, 32); });
   if (state == "play" && banner > 0) { ctx.globalAlpha = clamp(banner * 1.5, 0, 1); box(0, H * 0.36, W, 130, "rgba(10,12,30,0.6)"); words(banner > 0 && game.boss && mode == KINDS.shooter && extra.boss ? "Boss fight!" : "Level " + level, W / 2, H * 0.36 + 67, 70, "#ffe082"); ctx.globalAlpha = 1; }
   if (state == "menu") panel(game.title, (game.story ? game.story + " " : "") + KINDS[game.kind].help, "Play"); if (state == "pause") panel("Pause", "Tap to go on. P: pause, M: sound.", "Continue"); if (state == "over") panel(won ? "You win!" : "Game over", "Score: " + score, "Play again");
 }

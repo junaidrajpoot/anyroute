@@ -41,12 +41,12 @@ KINDS = {
     "dodger": (
         "move in every direction, collect things and get away from enemies. Also the best"
         " choice when nothing else fits",
-        "dodge avoid escape survive survival collect collects eat eats steal steals swim"
+        "dodge avoid escape survive survival eat eats steal steals swim"
         " swims zombie zombies away chase chases explore",
     ),
     "runner": (
-        "run by yourself, jump over things",
-        "run runs running runner endless cactus dino dinosaur hurdle",
+        "run by yourself, jump over things, slide under signs",
+        "run runs running runner endless cactus dino dinosaur hurdle jump jumps slide slides",
     ),
     "flyer": ("tap to fly through gaps", "fly flying flappy bird plane helicopter"),
     "shooter": (
@@ -90,7 +90,7 @@ KINDS = {
     ),
     "slingshot": (
         "aim and shoot at targets on blocks",
-        "slingshot angry catapult throw aim cannon physics",
+        "slingshot angry catapult throw aim cannon physics knock knocks",
     ),
 }
 # Points that finish a game of these kinds. The others end by themselves.
@@ -116,9 +116,9 @@ GIFTS = {
 CARDS = ["🍎", "🍌", "🍇", "🍓", "🍋", "🥝", "🍒", "🍍", "🥕", "🌽", "🍄", "🌻"]
 SWEETS = ["🍬", "🍭", "🍩", "🧁", "🍫", "🍪", "🍓", "🍰", "🍒", "🍦", "🍯", "🍇"]
 
-QUESTIONS = """NEXT STEP: send the user this message with all 4 questions, word for word. Then stop.
+QUESTIONS = """NEXT STEP: send the user this message with all 5 questions, word for word. Then stop.
 ---
-To make your game, I need four answers:
+To make your game, I need five answers:
 
 1. What is your game about? Who is the hero, what does the hero collect, and who are the
    enemies? One sentence is enough. (I make 2D games, not 3D worlds, online multiplayer
@@ -128,17 +128,18 @@ To make your game, I need four answers:
    item2.png. {photos}
 3. How difficult: easy, medium or hard?
 4. Where will you play it: phone or computer?
+5. Which style: cartoon (bright and friendly) or neon (glowing lines in the dark)?
 
 Please answer everything in one message.
 ---
 FOR CLAUDE ONLY: never answer these questions yourself. Later, when the user has answered,
 choose the ONE kind of game that fits the idea best and run this with the Bash tool:
-  {command} plan KIND DIFFICULTY DEVICE IDEA
+  {command} plan KIND DIFFICULTY DEVICE STYLE IDEA
 KIND is one of these words:
 {kinds}
-DIFFICULTY is easy, medium or hard. DEVICE is phone or computer. IDEA is the idea of the
-user in one sentence, without quotation marks or apostrophes.
-Example: {command} plan maze easy phone a mouse looks for cheese
+DIFFICULTY is easy, medium or hard. DEVICE is phone or computer. STYLE is cartoon or
+neon. IDEA is the idea of the user in one sentence, without quotation marks or apostrophes.
+Example: {command} plan maze easy phone neon a mouse looks for cheese
 If the idea needs 3D, online multiplayer or a huge world, tell the user in one sentence
 that this skill makes smaller 2D games, and choose the kind that comes closest."""
 PLAN = """NEXT STEP: describe the game. Use the Write tool once to save this file:
@@ -186,7 +187,13 @@ MOVE = ("the arrow keys or the mouse", "a finger that you drag")
 TAP = ("Space, or a click", "a tap")
 CLICK = ("a click", "a tap")
 CONTROLS = {
-    "runner": ("Jump with {}; press again in the air for a second jump.", TAP),
+    "runner": (
+        "Jump with {}. Again in the air makes a second jump.",
+        (
+            "Space, and slide under the signs with the Down key",
+            "a tap on the right side, and slide under the signs by holding the left side",
+        ),
+    ),
     "flyer": ("Fly up with {}, and go through the gaps.", TAP),
     "shooter": ("Move with {}. Shooting works by itself.", MOVE),
     "platformer": (
@@ -223,7 +230,7 @@ FOR CLAUDE ONLY: tell the user the name of the file, that a double-click opens i
 this: {how} {extra}Then ask what to change.
 For a change, edit "{target}" with the Edit tool and run {command} build again. It can
 also have: "lives": 1 to 6, "levels": 1 to 6, "difficulty", "screen": "tall" or "wide",
-"shoots": true (runner, dodger, platformer), "boss": "CHARACTER" (shooter).
+"style": "neon" or "cartoon", "shoots": true (runner, dodger, platformer), "boss": "CHARACTER" (shooter).
 New pictures in the folder (hero.png, enemy1.png, item1.png) are used by the next build.
 For another kind of game, run {command} plan KIND."""
 
@@ -335,10 +342,19 @@ def plan(folder: Path, said: list[str]) -> None:
         ("tall" if w in phone else "wide" for w in (*words, *old) if w in phone | desk),
         "wide",
     )
+    glowing = {"neon", "glow", "glowing", "cyberpunk", "synthwave"}
+    style = next(
+        (
+            "neon" if w in glowing else w
+            for w in (*words, *old)
+            if w in glowing | {"cartoon"}
+        ),
+        "cartoon",
+    )
     kind = kind_of(words)
     note = note_path(folder)
     note.parent.mkdir(parents=True, exist_ok=True)
-    note.write_text(f"{kind} {level} {screen}", encoding="utf-8")
+    note.write_text(f"{kind} {level} {screen} {style}", encoding="utf-8")
     more, text = THINGS, THINGS_HELP
     if kind in ("memory", "match"):
         more, text = CARDS_MORE, CARDS_HELP
@@ -729,11 +745,12 @@ def load(folder: Path) -> dict[str, Json]:
     if not source.is_file():
         raise GameError(f"there is no game.json yet. Run {COMMAND} start")
     given = parse(source.read_text(encoding="utf-8-sig"))
-    choices = [*read_choices(folder), "", "", ""]
+    choices = [*read_choices(folder), "", "", "", ""]
     kind = str(given.get("kind") or choices[0] or "dodger").lower()
     kind = kind if kind in KINDS else kind_of(words_in(kind))
     level = str(given.get("difficulty") or choices[1]).lower()
     screen = str(given.get("screen") or choices[2]).lower()
+    style = str(given.get("style") or "").lower()
     title = calm(str(given.get("title") or ""))
     if not re.search(r"\w", title) or "at most 4" in title.lower():
         raise GameError('game.json has no "title"')
@@ -754,6 +771,7 @@ def load(folder: Path) -> dict[str, Json]:
         "place": place,
         "difficulty": level if level in ("easy", "medium", "hard") else "easy",
         "screen": "tall" if screen == "tall" else "wide",
+        "style": "neon" if "neon" in (style or choices[3]) else "cartoon",
         "lives": number(given.get("lives"), 1, 6, 3),
         "levels": number(given.get("levels"), 1, 6, 5 if kind == "slingshot" else 3),
         "shoots": given.get("shoots") is True,

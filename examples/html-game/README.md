@@ -32,7 +32,7 @@ You need Google Chrome or Microsoft Edge, and `uv`, which comes with AnyRoute CC
 1. Make a new folder and open it in Claude Code. In the Claude Desktop app, press
    **Cmd+Shift+M** (Windows: **Ctrl+Shift+M**) and choose **Manual**.
 2. Type `/html-game` and answer the questions: your idea, the characters, how difficult,
-   and phone or computer.
+   phone or computer, and the style: cartoon or neon.
 3. Click **Allow** when Claude asks.
 4. Open the HTML file and play. Then ask for changes: "make the shark faster", "give me 5
    lives", "add a boss".
@@ -41,7 +41,7 @@ You need Google Chrome or Microsoft Edge, and `uv`, which comes with AnyRoute CC
 
 | Kind | Example idea |
 |---|---|
-| Run and jump | a dinosaur runs in the desert and jumps over rocks |
+| Run, jump and slide | a dinosaur runs in the desert and jumps over rocks |
 | Platforms | a ninja jumps from roof to roof |
 | Fly through gaps | a bird flies between spikes |
 | Shoot | an astronaut shoots aliens, with a boss at the end |
@@ -56,6 +56,14 @@ You need Google Chrome or Microsoft Edge, and `uv`, which comes with AnyRoute CC
 
 **Not supported:** 3D worlds, online multiplayer and very big games. If you ask for one,
 Claude offers the closest 2D game.
+
+## Two styles
+
+- **Cartoon:** bright and friendly.
+- **Neon:** glowing characters, a dark city or mountains, and reflections on the road.
+
+Every kind of game works in both styles and plays the same. To change it later, say "make
+it neon" or "make it cartoon" in the same chat.
 
 ## Characters
 
@@ -83,6 +91,7 @@ pictures that you are allowed to use.
 |---|---|---|
 | Move | arrow keys, WASD or the mouse | drag, swipe or the buttons on the screen |
 | Jump or fly | Space or arrow up | tap |
+| Running games: slide under signs | arrow down | hold the left side (jump: tap the right side) |
 | Pause, sound | P, M | the buttons at the top |
 
 ## If something goes wrong
