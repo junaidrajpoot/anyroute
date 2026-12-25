@@ -1,6 +1,6 @@
 ---
 name: html-game
-description: Make a playable 2D game in one HTML file from an idea, with drawn characters or the user's own pictures, tested by a robot player. Started by the user with /html-game.
+description: Make a playable 2D or 3D game in one HTML file from an idea, with drawn characters or the user's own pictures, tested by a robot player. Started by the user with /html-game.
 disable-model-invocation: true
 ---
 
@@ -13,7 +13,8 @@ It prints a message for the user. Send it as normal text in your reply, stop, an
 Rules:
 
 - Never use the AskUserQuestion tool or the Skill tool here.
-- Never write HTML, JavaScript or other code. The engine is finished; you only write game.json.
+- Never write HTML, JavaScript or other code. The engines for 2D and 3D are finished; you only write game.json.
 - Create no files except game.json. Never change the finished HTML file.
 - Never search the folder and never open the pictures. The program finds them by itself.
-- If the user wants a change, edit game.json and run `uv run "${CLAUDE_SKILL_DIR}/game.py" build` again.
+- If the user wants neon, cartoon, easier or harder, run `uv run "${CLAUDE_SKILL_DIR}/game.py" build neon` (or cartoon, easy, medium, hard).
+- If the user wants another change, edit game.json and run `uv run "${CLAUDE_SKILL_DIR}/game.py" build` again.

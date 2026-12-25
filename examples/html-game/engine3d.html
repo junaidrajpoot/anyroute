@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Game</title>
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #14121c; touch-action: none; -webkit-user-select: none; user-select: none; }
+canvas { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+</style></head><body><canvas id="world"></canvas><canvas id="hud"></canvas>
+<script>
+let game = null; // THE GAME GOES HERE
+</script>
+<script>
+window.is3D = true;
+// ===== Screen, sound and helpers =====
+// Two layers: "world" is the 3D picture, "hud" lies on top with points, texts and buttons.
+let canvas = document.getElementById("hud"), ctx = canvas.getContext("2d"), glass = document.getElementById("world"), TAU = Math.PI * 2;
+let wide = game.screen == "wide", W = wide ? 1280 : 720, H = wide ? 720 : 1280, sharp = 1;
+canvas.width = W; canvas.height = H;
+function fit() {
+  let k = Math.min(innerWidth / W, innerHeight / H); [canvas, glass].forEach(c => { c.style.width = W * k + "px"; c.style.height = H * k + "px"; });
+  let size = window.testing ? 0.6 : Math.min(1.6, k * Math.min(devicePixelRatio || 1, 2)) * sharp; glass.width = Math.round(W * size); glass.height = Math.round(H * size);
+}
+addEventListener("resize", fit); fit();
+
+let seed = Date.now() % 1e9;
+function random() { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+function between(a, b) { return a + random() * (b - a); }
+function pick(list) { return list[Math.floor(random() * list.length)]; }
+function shuffle(list) { for (let i = list.length - 1; i > 0; i--) { let k = Math.floor(random() * (i + 1)); [list[i], list[k]] = [list[k], list[i]]; } return list; }
+function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
+function mix(a, b, k) { return a + (b - a) * k; }
+function turnTo(a, b) { return Math.atan2(Math.sin(b - a), Math.cos(b - a)); } // The short way from one angle to another.
+function chanceOf(i, k) { let x = Math.sin(i * 127.1 + (k || 0) * 311.7) * 43758.5453; return x - Math.floor(x); } // Always the same number for the same place.
+function hash(text) { let h = 7; for (let c of String(text)) h = (h * 31 + c.codePointAt(0)) | 0; return Math.abs(h); }
+
+let audio = null, quiet = false;
+function beep(from, to, length, wave, loud) {
+  if (!audio || quiet) return;
+  let sound = audio.createOscillator(), level = audio.createGain(), t = audio.currentTime;
+  sound.type = wave || "sine"; sound.frequency.setValueAtTime(from, t); sound.frequency.exponentialRampToValueAtTime(to, t + length);
+  level.gain.setValueAtTime(loud || 0.12, t); level.gain.exponentialRampToValueAtTime(0.001, t + length);
+  sound.connect(level); level.connect(audio.destination); sound.start(t); sound.stop(t + length);
+}
+let sounds = {
+  good: () => beep(600, 1100, 0.12), bad: () => beep(220, 70, 0.3, "sawtooth"), jump: () => beep(300, 620, 0.16, "triangle"), shot: () => beep(900, 300, 0.08, "square", 0.025),
+  boom: () => beep(180, 50, 0.2, "square", 0.08), power: () => beep(400, 1600, 0.3, "triangle"), win: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, f, 0.22, "triangle"), i * 130)),
+  lose: () => [400, 330, 262, 196].forEach((f, i) => setTimeout(() => beep(f, f, 0.24, "triangle"), i * 150)), tap: () => beep(500, 700, 0.05), thud: () => beep(140, 60, 0.12, "triangle", 0.2), swish: () => beep(500, 200, 0.12, "sine", 0.06)
+};
+
+// Flat drawing for the layer on top.
+function box(x, y, w, h, colour, round) { ctx.fillStyle = colour; ctx.beginPath(); ctx.roundRect(x, y, w, h, round || 0); ctx.fill(); }
+function circle(x, y, r, colour) { ctx.fillStyle = colour; ctx.beginPath(); ctx.arc(x, y, Math.max(0, r), 0, TAU); ctx.fill(); }
+function words(text, x, y, size, colour, align, width) { ctx.font = "bold " + size + "px system-ui, sans-serif"; ctx.textAlign = align || "center"; ctx.textBaseline = "middle"; ctx.fillStyle = colour || "#fff"; ctx.fillText(text, x, y, width || W - 40); }
+function outlined(text, x, y, size, colour) { ctx.font = "bold " + size + "px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(10,12,30,0.75)"; ctx.lineWidth = size * 0.17; ctx.strokeText(text, x, y); words(text, x, y, size, colour); }
+function lines(text, x, y, size, width, colour) {
+  let rows = [""]; ctx.font = "bold " + size + "px system-ui, sans-serif";
+  String(text || "").split(/\s+/).forEach(word => { let n = rows.length - 1, longer = (rows[n] + " " + word).trim(); if (rows[n] && ctx.measureText(longer).width > width) rows.push(word); else rows[n] = longer; });
+  rows.forEach((row, i) => words(row, x, y + i * size * 1.25, size, colour, "center", width)); return rows.length;
+}
+
+// ===== The place =====
+// sky top, sky at the horizon, ground, second ground colour, road, light, what stands there
+let neon = game.style == "neon";
+let PLACES = {
+  forest: ["#4aa3e8", "#cdeeff", "#6cbf58", "#5bae4b", "#c9a877", 1, ["tree", "pine", "bush", "flower", "rock"]], space: ["#05051a", "#2a1a5e", "#5a5a86", "#4b4b75", "#8a8ab8", 0.85, ["crystal", "crater", "rock", "crystal"]],
+  sea: ["#1d8fd6", "#a5e9f5", "#f0d797", "#e6ca84", "#cfae6a", 1, ["palm", "coral", "rock", "palm"]], city: ["#5aa0e0", "#dcecf8", "#8fa39a", "#84988f", "#4b5160", 1, ["tower", "tower", "house", "lamp", "tree"]],
+  desert: ["#3f9be0", "#ffe3b0", "#ecc07a", "#e2b36a", "#c98f50", 1.05, ["cactus", "rock", "cactus", "mesa"]], snow: ["#6db3ea", "#f3faff", "#f4f8ff", "#e4edfa", "#b9cbe0", 1, ["snowpine", "snowman", "snowpine", "rock"]],
+  candy: ["#ff86c0", "#ffe3f1", "#ffb3d6", "#ff9fca", "#fff0f7", 1, ["lolly", "cupcake", "lolly", "cane"]], night: ["#0a1238", "#33458f", "#2f5b48", "#285040", "#4a4f72", 0.55, ["pine", "tree", "lamp", "rock"]],
+  volcano: ["#2a0a12", "#c2482a", "#5a3a36", "#4d302d", "#2f2326", 0.8, ["lavarock", "deadtree", "lavarock", "rock"]], farm: ["#58b4f0", "#eaf8d8", "#8bcf57", "#7cc04b", "#c9a26b", 1.05, ["house", "tree", "hay", "flower", "bush"]],
+  home: ["#ffb877", "#fff1d8", "#d9a877", "#cd9a68", "#a87448", 0.95, ["block", "ballprop", "block", "lamp"]], sky: ["#3f9cf0", "#e3f5ff", "#ffffff", "#eef6ff", "#cfe4fa", 1.05, ["cloud", "cloud", "balloon"]]
+};
+let NEON = { // ground line colour, second colour, sky top, horizon
+  forest: ["#39ff9d", "#b4ff39", "#04100f", "#0d3b34"], space: ["#8a6bff", "#ff4fd8", "#04031a", "#24105a"], sea: ["#20d5ff", "#36ffb5", "#020c1e", "#07395e"], city: ["#ff3fb4", "#22e1ff", "#07031c", "#4a1260"],
+  desert: ["#ff9a3c", "#ff4f8b", "#0e0518", "#5a1c3c"], snow: ["#8fe9ff", "#c9b8ff", "#040a1e", "#1b3b66"], candy: ["#ff6ad5", "#8cfffb", "#12041c", "#5a1656"], night: ["#6f8bff", "#c46bff", "#03041a", "#1a2060"],
+  volcano: ["#ff5a2c", "#ffb52c", "#120205", "#5e1210"], farm: ["#c6ff3f", "#3fffa2", "#050f0a", "#1c4322"], home: ["#ffb03f", "#ff6f9f", "#120818", "#4f2346"], sky: ["#5fc3ff", "#ffffff", "#030d24", "#1a4a80"]
+};
+let place = PLACES[game.place] || PLACES.forest, glow = NEON[game.place] || NEON.city, [SKY, HAZE, GROUND, GROUND2, ROAD, SUN, PROPS] = place;
+if (neon) { SKY = glow[2]; HAZE = glow[3]; GROUND = glow[0]; GROUND2 = glow[1]; ROAD = glow[1]; }
+let dark = neon || SUN < 0.9;
+
+// ===== The 3D painter =====
+// Everything is made of simple solids. "part" puts one of them into the list of this picture; "render" paints the list.
+let gl = glass.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
+if (!gl) { document.body.innerHTML = '<p style="color:#fff;font:20px system-ui;padding:40px">This browser cannot show 3D games. Please open the file in a current Chrome, Edge, Safari or Firefox.</p>'; throw new Error("no 3D in this browser"); }
+let paints = {};
+function paint(colour) { // "#ff8800" as light. Real light adds up only when the numbers are squared.
+  let known = paints[colour]; if (known) return known; let n = colour.length == 4 ? [1, 2, 3].map(i => parseInt(colour[i] + colour[i], 16)) : [1, 3, 5].map(i => parseInt(colour.slice(i, i + 2), 16));
+  return paints[colour] = n.map(v => (v / 255) ** 2.2);
+}
+function blend(a, b, k) { let hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), p = hex(a), q = hex(b); return "#" + p.map((v, i) => Math.round(mix(v, q[i], k)).toString(16).padStart(2, "0")).join(""); }
+
+let SOLIDS = {};
+function solid(name, triangles) { // Lists of [x, y, z, nx, ny, nz, u, v]
+  let data = new Float32Array(triangles.flat()), buffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); SOLIDS[name] = { buffer, count: data.length / 8 };
+}
+function quad(a, b, c, d) { return [a, b, c, a, c, d]; }
+function unit(v) { let l = Math.hypot(...v) || 1; return v.map(x => x / l); }
+function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+function lathe(profile, n, flat, round) { // A profile of [radius, height] turned around the middle.
+  let list = []; for (let i = 0; i < n; i++) for (let j = 0; j + 1 < profile.length; j++) {
+    let at = (k, m) => { let a = k / n * TAU, [r, y] = profile[m]; return [Math.cos(a) * r, y, Math.sin(a) * r]; }, [r1, y1] = profile[j], [r2, y2] = profile[j + 1], long = Math.hypot(r2 - r1, y2 - y1) || 1, side = flat && r1 > 0 && r2 > 0 && y1 != y2;
+    let spot = (k, m, u, v) => { let p = at(k, m), a = (flat ? i + 0.5 : k) / n * TAU, N = round ? unit(p) : [Math.cos(a) * (y2 - y1) / long, (r1 - r2) / long, Math.sin(a) * (y2 - y1) / long]; return [...p, ...N, ...(side ? [u, v] : [-1, -1])]; };
+    list.push(...quad(spot(i, j, 0, 0), spot(i, j + 1, 0, 1), spot(i + 1, j + 1, 1, 1), spot(i + 1, j, 1, 0)));
+  } return list;
+}
+function globe(n) { let list = []; for (let i = 0; i <= n; i++) { let a = -TAU / 4 + i / n * TAU / 2; list.push([Math.max(0, Math.cos(a)) * 0.5, Math.sin(a) * 0.5]); } return list; }
+function brick(round, n, long) { // A box. With "round" its edges are soft.
+  let list = []; [[0, 1, 2], [1, 2, 0], [2, 0, 1]].forEach(([a, b, c]) => [-1, 1].forEach(s => {
+    let spot = (u, v) => { let p = [0, 0, 0], N = [0, 0, 0]; p[a] = u - 0.5; p[b] = v - 0.5; p[c] = s * 0.5; N[c] = s; if (round) { let q = p.map(x => clamp(x, round - 0.5, 0.5 - round)); N = unit(p.map((x, i) => x - q[i])); p = q.map((x, i) => x + N[i] * round); } return [...p, ...N, u, v]; };
+    let at = i => !round ? i / n : i == 0 ? 0 : i == n ? 1 : i <= n / 2 ? round * i / (n / 2) : 1 - round * (n - i) / (n / 2);
+    let I = long && a == 2 ? long : n, J = long && b == 2 ? long : n, p = i => long ? i / I : at(i), q = j => long ? j / J : at(j); for (let i = 0; i < I; i++) for (let j = 0; j < J; j++) list.push(...quad(spot(p(i), q(j)), spot(p(i + 1), q(j)), spot(p(i + 1), q(j + 1)), spot(p(i), q(j + 1))));
+  })); return list;
+}
+function cookie(points, deep) { // A flat shape with thickness, for example a star. Its middle has to see every corner.
+  let list = []; points.forEach(([x, y], i) => { let [p, q] = points[(i + 1) % points.length], N = unit([q - y, x - p, 0]), d = deep / 2;
+    [d, -d].forEach(z => { let e = [0, 0, Math.sign(z), -1, -1]; list.push([0, 0, z * 1.5, ...e], [x, y, z, ...e], [p, q, z, ...e]); }); list.push(...quad([x, y, d, ...N, -1, -1], [p, q, d, ...N, -1, -1], [p, q, -d, ...N, -1, -1], [x, y, -d, ...N, -1, -1])); }); return list;
+}
+solid("ball", lathe(globe(12), 18, false, true)); solid("dot", lathe(globe(6), 10, false, true)); solid("bigball", lathe(globe(48), 80, false, true)); solid("box", brick(0, 1)); solid("plain", brick(0, 1).map(p => [...p.slice(0, 6), -1, -1])); solid("soft", brick(0.16, 6)); solid("tile", brick(0.05, 4)); solid("road", brick(0, 1, 120)); // "road" can bend
+solid("pipe", lathe([[0, -0.5], [0.5, -0.5], [0.5, 0.5], [0, 0.5]], 18)); solid("cone", lathe([[0, -0.5], [0.5, -0.5], [0, 0.5]], 16)); solid("bud", lathe([[0, -0.5], [0.5, -0.5], [0, 0.5]], 7, true)); solid("pill", lathe([...globe(12).slice(0, 7).map(([r, y]) => [r, y * 0.6 - 0.2]), ...globe(12).slice(6).map(([r, y]) => [r, y * 0.6 + 0.2])], 12, false, true));
+solid("dome", lathe(globe(12).slice(6), 18, false, true)); solid("cup", lathe([[0, -0.5], [0.36, -0.5], [0.5, 0.5], [0, 0.5]], 16)); solid("hex", lathe([[0, -0.5], [0.94, -0.5], [0.98, 0.42], [0.92, 0.5], [0, 0.5]], 6, true)); solid("gem", lathe([[0, -0.5], [0.42, 0.12], [0.26, 0.4], [0, 0.4]], 6, true));
+solid("stone", lathe([[0, -0.4], [0.42, -0.36], [0.5, -0.05], [0.36, 0.28], [0, 0.42]], 7, true)); solid("roof", (() => { let N = unit([0.5, 0.5, 0]), M = [-N[0], N[1], 0], e = [-1, -1], a = [-0.5, -0.5], b = [0.5, -0.5], t = [0, 0.5], f = (p, z, n) => [...p, z, ...n, ...e]; return [...quad(f(b, 0.5, N), f(b, -0.5, N), f(t, -0.5, N), f(t, 0.5, N)), ...quad(f(a, -0.5, M), f(a, 0.5, M), f(t, 0.5, M), f(t, -0.5, M)), ...[0.5, -0.5].flatMap(z => [f(a, z, [0, 0, Math.sign(z)]), f(b, z, [0, 0, Math.sign(z)]), f(t, z, [0, 0, Math.sign(z)])])]; })());
+solid("ring", (() => { let list = [], n = 28, m = 10, at = (i, j) => { let a = i / n * TAU, b = j / m * TAU, r = 0.4 + Math.cos(b) * 0.1; return [Math.cos(a) * r, Math.sin(a) * r, Math.sin(b) * 0.1, Math.cos(a) * Math.cos(b), Math.sin(a) * Math.cos(b), Math.sin(b), -1, -1]; }; for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) list.push(...quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1))); return list; })());
+solid("star", cookie(Array.from({ length: 10 }, (_, i) => { let a = TAU / 4 + i / 10 * TAU, r = i % 2 ? 0.23 : 0.5; return [Math.cos(a) * r, Math.sin(a) * r]; }), 0.2)); solid("heart", cookie(Array.from({ length: 28 }, (_, i) => { let t = i / 28 * TAU; return [0.031 * 16 * Math.sin(t) ** 3, 0.031 * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))]; }), 0.24));
+solid("card", quad([-0.5, 0, 0, 0, 0, 1, 0, 0], [0.5, 0, 0, 0, 0, 1, 1, 0], [0.5, 1, 0, 0, 0, 1, 1, 1], [-0.5, 1, 0, 0, 0, 1, 0, 1]));
+
+// Where the next part goes: moved, turned and sized like a hand that holds it.
+let hand = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
+function inside(work) { let keep = hand.slice(); work(); hand = keep; }
+function move(x, y, z) { for (let i = 0; i < 3; i++) hand[9 + i] += hand[i] * x + hand[3 + i] * y + hand[6 + i] * z; }
+function twist(a, p, q) { let c = Math.cos(a), s = Math.sin(a); for (let i = 0; i < 3; i++) { let u = hand[p + i], v = hand[q + i]; hand[p + i] = u * c + v * s; hand[q + i] = v * c - u * s; } }
+function tilt(a) { twist(a, 3, 6); } function turn(a) { twist(a, 6, 0); } function roll(a) { twist(a, 0, 3); }
+function grow(x, y, z) { if (y === undefined) y = z = x; for (let i = 0; i < 3; i++) { hand[i] *= x; hand[3 + i] *= y; hand[6 + i] *= z; } }
+function basis(x, y, z, at) { hand = [...x, ...y, ...z, ...at]; }
+
+function newList() { return { solid: {}, clear: {} }; }
+let list = newList(), kept = {}, seeThrough = 1, ghostly = null; // seeThrough below 1 makes glass
+// kind: 0 plain, 1 house with windows, 2 water, 3 ground, 4 picture, 5 planet
+function part(name, x, y, z, sx, sy, sz, colour, more) {
+  let keep = hand, m = hand = hand.slice(); move(x, y, z); if (more) { if (more.ry) turn(more.ry); if (more.rx) tilt(more.rx); if (more.rz) roll(more.rz); } grow(sx, sy, sz); hand = keep;
+  let see = more && more.see || seeThrough, group = see < 1 ? list.clear : list.solid, rows = group[name] || (group[name] = []), c = more && more.raw || paint(ghostly || colour); rows.push(...m, c[0], c[1], c[2], see < 1 ? see : (more && more.kind || 0) * 2 + (more && more.glow || 0));
+}
+// Things that never move are listed once and stay in the memory of the graphics card.
+function still(key, work) {
+  if (!kept[key]) { let before = list; list = newList(); inside(() => { hand = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]; work(); }); let made = list; list = before; kept[key] = Object.entries(made.solid).map(([name, rows]) => ({ ...upload(name, rows), name })); }
+  shown.push(...kept[key]);
+}
+function forget() { for (let key in kept) kept[key].forEach(b => { gl.deleteBuffer(b.data); gl.deleteVertexArray(b.vao); }); kept = {}; }
+let shown = [], pool = {};
+function upload(name, rows, old) {
+  let made = old; if (!made) {
+    made = { vao: gl.createVertexArray(), data: gl.createBuffer() }; gl.bindVertexArray(made.vao); gl.bindBuffer(gl.ARRAY_BUFFER, SOLIDS[name].buffer);
+    [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([at, n, from]) => { gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, n, gl.FLOAT, false, 32, from); }); gl.bindBuffer(gl.ARRAY_BUFFER, made.data);
+    [[3, 3, 0], [4, 3, 12], [5, 3, 24], [6, 3, 36], [7, 4, 48]].forEach(([at, n, from]) => { gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, n, gl.FLOAT, false, 64, from); gl.vertexAttribDivisor(at, 1); }); gl.bindVertexArray(null);
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, made.data); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(rows), gl.DYNAMIC_DRAW); made.count = rows.length / 16; made.points = SOLIDS[name].count; return made;
+}
+
+// Emoji and the user's own pictures stand in the world like cardboard figures.
+let photos = {}, waiting = [], sheet = document.createElement("canvas"), slots = {}, sheetNew = true, pen; sheet.width = sheet.height = 2048; pen = sheet.getContext("2d");
+for (let name in game.pictures || {}) { let view = photos[name] = new Image(); waiting.push(new Promise(done => { view.onload = view.onerror = done; })); view.src = game.pictures[name]; }
+function slotOf(symbol) {
+  if (slots[symbol] !== undefined) return slots[symbol]; let n = slots[symbol] = Object.keys(slots).length % 64, x = n % 8 * 256, y = Math.floor(n / 8) * 256, view = photos[symbol]; pen.clearRect(x, y, 256, 256); sheetNew = true;
+  if (view && view.naturalWidth) { let k = 236 / Math.max(view.naturalWidth, view.naturalHeight); pen.drawImage(view, x + 128 - view.naturalWidth * k / 2, y + 246 - view.naturalHeight * k, view.naturalWidth * k, view.naturalHeight * k); }
+  else { pen.font = "196px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif"; pen.textAlign = "center"; pen.textBaseline = "middle"; pen.fillStyle = "#fff"; pen.fillText(symbol, x + 128, y + 138); } return n;
+}
+
+let HEAD = "#version 300 es\nprecision highp float; precision highp sampler2DShadow;\n";
+let PLACE_VS = `layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec2 uv; layout(location=3) in vec3 ax; layout(location=4) in vec3 ay; layout(location=5) in vec3 az; layout(location=6) in vec3 at; layout(location=7) in vec4 tone; out vec2 UV; out vec4 T;`;
+function program(vs, fs) {
+  let made = gl.createProgram(); [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].forEach(([kind, text]) => { let s = gl.createShader(kind); gl.shaderSource(s, HEAD + text); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(made, s); }); gl.linkProgram(made); if (!gl.getProgramParameter(made, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(made));
+  let at = {}; for (let i = 0; i < gl.getProgramParameter(made, gl.ACTIVE_UNIFORMS); i++) { let name = gl.getActiveUniform(made, i).name; at[name] = gl.getUniformLocation(made, name); } return { made, at };
+}
+let PICTURE = `vec4 picture(sampler2D s, vec4 t, vec2 uv) { float k = floor(t.r + 0.5); return texture(s, (vec2(mod(k, 8.0), floor(k / 8.0)) + vec2(uv.x, 1.0 - uv.y) * 0.98 + 0.01) / 8.0); }`;
+let shadowPaint = program(PLACE_VS + `uniform mat4 sun; void main() { UV = uv; T = tone; gl_Position = sun * vec4(ax * p.x + ay * p.y + az * p.z + at, 1.0); }`, `in vec2 UV; in vec4 T; uniform sampler2D sheet; ${PICTURE} void main() { if (T.a >= 8.0 && T.a < 10.0 && picture(sheet, T, UV).a < 0.5) discard; }`);
+let worldPaint = program(PLACE_VS + `out vec3 P; out vec3 N; uniform mat4 eyeProject; uniform vec3 eye; uniform vec2 bend;
+void main() { UV = uv; T = tone; P = ax * p.x + ay * p.y + az * p.z + at; N = ax * n.x / max(dot(ax, ax), 1e-6) + ay * n.y / max(dot(ay, ay), 1e-6) + az * n.z / max(dot(az, az), 1e-6); vec3 q = P; float d = eye.z - P.z; q.y -= bend.y * d * d; q.x += bend.x * d * d; gl_Position = eyeProject * vec4(q, 1.0); }`,
+`in vec2 UV; in vec4 T; in vec3 P; in vec3 N; out vec4 colour; uniform mat4 sun; uniform vec3 eye, sunAt, sunTone, skyTone, groundTone, hazeTone, second; uniform float haze, neon, dark, time, clear, shade; uniform sampler2DShadow shadows; uniform sampler2D sheet; ${PICTURE}
+float rnd(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float cloud(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(rnd(i), rnd(i + vec3(1,0,0)), f.x), mix(rnd(i + vec3(0,1,0)), rnd(i + vec3(1,1,0)), f.x), f.y), mix(mix(rnd(i + vec3(0,0,1)), rnd(i + vec3(1,0,1)), f.x), mix(rnd(i + vec3(0,1,1)), rnd(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float line(vec2 at) { vec2 g = abs(fract(at - 0.5) - 0.5) / max(fwidth(at), 1e-5); float far = max(fwidth(at).x, fwidth(at).y); return (1.0 - min(min(g.x, g.y) / 1.4, 1.0)) * clamp(1.0 - far * 1.6, 0.0, 1.0); }
+void main() {
+  float kind = clear > 0.5 ? 0.0 : floor(T.a / 2.0), shine = clear > 0.5 ? 0.25 : T.a - kind * 2.0; vec3 base = T.rgb, n = normalize(N), v = normalize(eye - P); if (dot(n, v) < 0.0) n = -n;
+  float mark = 0.0; vec3 extra = vec3(0.0);
+  if (kind == 4.0) { vec4 t = picture(sheet, T, UV); if (t.a < 0.5) discard; colour = vec4(pow(t.rgb / max(t.a, 0.01), vec3(2.2)), 1.0); base = colour.rgb; shine = max(shine, 0.55); }
+  if (kind == 3.0) { if (neon > 0.5) extra = second * line(P.xz / 4.0) * 0.9; else base = mix(base, second, step(0.5, fract(floor(P.x / 4.0) * 0.5 + floor(P.z / 4.0) * 0.5)) * 0.8) * (0.94 + 0.12 * cloud(P * 0.7)); }
+  if (kind == 5.0) { float c = cloud(P * 0.33) * 0.65 + cloud(P * 1.1) * 0.35; base = mix(base, second, smoothstep(0.42, 0.56, c)); if (neon > 0.5) { float w = abs(fract(c * 7.0) - 0.5); mark = (1.0 - smoothstep(0.0, 0.06, 0.5 - w)) * 0.7; } }
+  if (kind == 2.0) { float w = cloud(vec3(P.xz * 1.3, time * 0.7)); base *= 0.85 + w * 0.35; if (neon > 0.5) { extra = base * smoothstep(0.03, 0.0, abs(w - 0.62)) * 2.2; } else { mark = smoothstep(0.73, 0.78, w) * 0.3; extra = vec3(mark * 0.35); } }
+  if (kind == 1.0 && abs(n.y) < 0.5) { vec2 at = vec2(abs(n.x) > 0.5 ? P.z : P.x, P.y) * vec2(0.9, 0.75), f = fract(at); float w = step(0.22, f.x) * step(f.x, 0.78) * step(0.25, f.y) * step(f.y, 0.75), on = step(0.55, rnd(vec3(floor(at), floor(dot(base, vec3(40.0)))))); if (dark > 0.5) { extra += w * on * vec3(1.0, 0.75, 0.35) * 0.75; if (neon > 0.5) extra = w * on * base * 0.9; } else base = mix(base, vec3(0.16, 0.32, 0.5) + on * 0.12, w * 0.75); }
+  vec4 s = sun * vec4(P + n * 0.05, 1.0); vec3 q = s.xyz * 0.5 + 0.5; float lit = 1.0;
+  if (shade > 0.5 && q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0 && q.z < 1.0) { lit = 0.0; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) lit += texture(shadows, vec3(q.xy + vec2(i, j) * 1.3 / 2048.0, q.z - 0.0012)); lit /= 9.0; vec2 rim = smoothstep(0.42, 0.5, abs(q.xy - 0.5)); lit = mix(lit, 1.0, max(rim.x, rim.y)); }
+  float facing = max(dot(n, sunAt), 0.0), edge = 1.0 - max(dot(n, v), 0.0), gloss = pow(max(dot(n, normalize(sunAt + v)), 0.0), 48.0) * lit;
+  vec3 day = base * (mix(groundTone, skyTone, n.y * 0.5 + 0.5) + sunTone * facing * lit) + (pow(edge, 3.0) * 0.16 * skyTone + gloss * 0.22 * sunTone) * (kind == 3.0 || kind == 5.0 ? 0.15 : 1.0); float mask;
+  if (neon > 0.5) {
+    float rim = kind == 0.0 || kind == 1.0 ? pow(edge, 2.2) * 0.9 : 0.0; if (UV.x >= 0.0 && kind != 4.0 && kind != 3.0) { vec2 g = min(UV, 1.0 - UV) / max(fwidth(UV), 1e-5); mark = max(mark, 1.0 - smoothstep(0.8, 2.2, min(g.x, g.y))); rim *= 0.35; }
+    float body = kind == 0.0 ? 2.4 : 1.0; day = base * (0.07 + 0.16 * facing * lit) * body + base * shine * 1.1 + (base + 0.12) * (mark * 1.25 + rim) + extra; mask = clamp(max(max(mark, rim * 0.8), shine) + dot(extra, vec3(0.5)), 0.0, 1.0);
+  } else { day += base * shine + extra; mask = clamp(shine * 0.8 + dot(extra, vec3(0.3)), 0.0, 1.0); }
+  float d = length(eye - P) * haze, f = 1.0 - exp(-d * d); day = mix(day, hazeTone, f); mask *= 1.0 - f; day = day / (1.0 + max(day - 0.75, 0.0) * 0.55);
+  colour = vec4(pow(max(day, 0.0), vec3(1.0 / 2.2)), clear > 0.5 ? T.a : mask);
+}`);
+let FULL_VS = `out vec2 uv; void main() { uv = vec2(gl_VertexID == 1 ? 2.0 : 0.0, gl_VertexID == 2 ? 2.0 : 0.0); gl_Position = vec4(uv * 2.0 - 1.0, 0.99999, 1.0); }`;
+let skyPaint = program(FULL_VS, `in vec2 uv; out vec4 colour; uniform vec3 ex, ey, ez, top, low, sunAt, sunTone, second; uniform vec2 lens; uniform float neon, night, time, plain;
+float rnd(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+void main() { vec2 s = (uv * 2.0 - 1.0) * lens; vec3 d = normalize(ex * s.x + ey * s.y - ez); float h = plain > 0.5 ? uv.y * 0.7 : d.y; vec3 c = mix(low, top, smoothstep(-0.02, 0.55, h)); float mask = 0.0;
+  if (night > 0.5) { vec3 g = floor(d * 90.0); float r = rnd(g), star = step(0.988, r) * smoothstep(0.55, 0.1, length(fract(d * 90.0) - 0.5)) * (0.6 + 0.4 * sin(time * 2.0 + r * 900.0)); c += star; mask = star * 0.6; }
+  if (neon > 0.5 && plain < 0.5) { vec2 p = vec2(d.x / max(-d.z, 0.01), d.y / max(-d.z, 0.01) - 0.17); float r = length(p); if (d.z < 0.0) { float cut = p.y < 0.02 ? step(0.32, fract((p.y - 0.02) * -26.0 + 0.32)) : 1.0, disc = smoothstep(0.2, 0.195, r) * cut; c = mix(c, mix(vec3(1.0, 0.18, 0.45), vec3(1.0, 0.75, 0.2), clamp(p.y * 3.0 + 0.5, 0.0, 1.0)), disc); c += second * 0.10 / (r * 8.0 + 0.4); mask = max(mask, disc * 0.45); } }
+  else if (plain < 0.5) { float a = max(dot(d, sunAt), 0.0); c += sunTone * (pow(a, 900.0) * 2.0 + pow(a, 24.0) * 0.12); mask = max(mask, pow(a, 500.0) * 0.6); }
+  colour = vec4(pow(max(c, 0.0), vec3(1.0 / 2.2)), mask); }`);
+let softPaint = program(FULL_VS, `in vec2 uv; out vec4 colour; uniform sampler2D view; uniform vec2 way; uniform float first; void main() { if (first > 0.5) { vec4 c = vec4(0.0); for (int i = 0; i < 4; i++) { vec4 t = texture(view, uv + way * (vec2(i % 2, i / 2) * 2.0 - 1.0)); c += vec4(t.rgb * t.a, 0.25); } colour = vec4(c.rgb * 0.25, 1.0); return; } vec3 c = texture(view, uv).rgb * 0.227; float w[4] = float[](0.1946, 0.1216, 0.0541, 0.0162); for (int i = 0; i < 4; i++) { vec2 o = way * (float(i) + 1.0) * 1.4; c += (texture(view, uv + o).rgb + texture(view, uv - o).rgb) * w[i]; } colour = vec4(c, 1.0); }`);
+let lastPaint = program(FULL_VS, `in vec2 uv; out vec4 colour; uniform sampler2D view, soft, wide; uniform float neon; void main() { vec3 c = texture(view, uv).rgb + texture(soft, uv).rgb * (neon > 0.5 ? 0.75 : 0.5) + texture(wide, uv).rgb * (neon > 0.5 ? 0.95 : 0.45); vec2 q = uv - 0.5; c *= 1.0 - dot(q, q) * 0.38; colour = vec4(c, 1.0); }`);
+
+let targets = null, SHADOWS = 2048, shadowMap = gl.createTexture(), shadowFrame = gl.createFramebuffer(), sheetPaint = gl.createTexture(), empty = gl.createVertexArray();
+gl.bindTexture(gl.TEXTURE_2D, shadowMap); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOWS, SHADOWS); [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]].forEach(([k, v]) => gl.texParameteri(gl.TEXTURE_2D, k, v));
+gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFrame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowMap, 0);
+function canvasFrame(w, h) { let view = gl.createTexture(), frame = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, view); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h); [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]].forEach(([k, v]) => gl.texParameteri(gl.TEXTURE_2D, k, v)); gl.bindFramebuffer(gl.FRAMEBUFFER, frame); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, view, 0); return { view, frame, w, h }; }
+function resize() {
+  let w = glass.width, h = glass.height; if (targets && targets.w == w && targets.h == h) return; if (targets) { targets.all.forEach(t => { gl.deleteTexture(t.view); gl.deleteFramebuffer(t.frame); }); targets.buffers.forEach(b => gl.deleteRenderbuffer(b)); gl.deleteFramebuffer(targets.smooth); }
+  let q = n => [Math.max(1, Math.round(w / n)), Math.max(1, Math.round(h / n))], all = [canvasFrame(w, h), canvasFrame(...q(4)), canvasFrame(...q(4)), canvasFrame(...q(12)), canvasFrame(...q(12))], smooth = gl.createFramebuffer(), buffers = [gl.createRenderbuffer(), gl.createRenderbuffer()], n = Math.min(4, gl.getParameter(gl.MAX_SAMPLES)); gl.bindFramebuffer(gl.FRAMEBUFFER, smooth);
+  [[gl.RGBA8, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]].forEach(([kind, at], i) => { gl.bindRenderbuffer(gl.RENDERBUFFER, buffers[i]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, kind, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, buffers[i]); }); targets = { w, h, all, smooth, buffers };
+}
+
+// The camera: where it is, what it looks at, which way is up, how wide it sees.
+let cam = { at: [0, 5, 10], to: [0, 0, 0], up: [0, 1, 0], fov: 0.95 }, bend = [0, 0], sunlight = { from: unit([0.45, 0.8, 0.5]), to: [0, 0, 0], size: 30 }, haze = 0.008, plainSky = false, dim = 1, lens = [1, 1], eyeAxes = null, eyeProject = null;
+function times(a, b) { let r = new Float32Array(16); for (let c = 0; c < 4; c++) for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) r[c * 4 + i] += a[k * 4 + i] * b[c * 4 + k]; return r; }
+function viewFrom(at, z, up) { let x = unit(cross(up, z)), y = cross(z, x); return { x, y, z, m: [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, at), -dot(y, at), -dot(z, at), 1] }; }
+function aim() { // Works out the camera. Also used to find out where a point of the world is on the screen.
+  let z = unit([0, 1, 2].map(i => cam.at[i] - cam.to[i])), high = Math.tan(cam.fov / 2) * (wide ? 1 : 1.38); lens = [high * W / H, high]; eyeAxes = viewFrom(cam.at, z, cam.up); let near = 0.2, far = 700; eyeProject = times([1 / lens[0], 0, 0, 0, 0, 1 / lens[1], 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, 2 * far * near / (near - far), 0], eyeAxes.m);
+}
+function onScreen(p) { let d = cam.at[2] - p[2], q = [p[0] + bend[0] * d * d, p[1] - bend[1] * d * d, p[2]], m = eyeProject, w = m[3] * q[0] + m[7] * q[1] + m[11] * q[2] + m[15]; if (w <= 0.1) return null; return { x: (1 + (m[0] * q[0] + m[4] * q[1] + m[8] * q[2] + m[12]) / w) * W / 2, y: (1 - (m[1] * q[0] + m[5] * q[1] + m[9] * q[2] + m[13]) / w) * H / 2, far: w }; }
+function onGround(x, y, level) { let u = (x / W * 2 - 1) * lens[0], v = (1 - y / H * 2) * lens[1], d = [0, 1, 2].map(i => eyeAxes.x[i] * u + eyeAxes.y[i] * v - eyeAxes.z[i]), t = ((level || 0) - cam.at[1]) / d[1]; return t > 0 ? [cam.at[0] + d[0] * t, level || 0, cam.at[2] + d[2] * t] : null; }
+
+let quality = 2; // 2: everything, 1: no soft light, 0: no shadows either. Slow devices go down by themselves.
+function set(p, values) { for (let k in values) { let v = values[k], at = p.at[k]; if (!at) continue; if (typeof v == "number") gl.uniform1f(at, v); else if (v.length == 16) gl.uniformMatrix4fv(at, false, v); else gl["uniform" + v.length + "fv"](at, v); } }
+function bindView(p, name, slot, view) { gl.activeTexture(gl.TEXTURE0 + slot); gl.bindTexture(gl.TEXTURE_2D, view); if (p.at[name]) gl.uniform1i(p.at[name], slot); }
+function render() {
+  resize(); aim(); let batches = [...shown], clear = [];
+  for (let [group, into, tag] of [[list.solid, batches, "s:"], [list.clear, clear, "c:"]]) for (let name in group) if (group[name].length) { let key = tag + name; pool[key] = upload(name, group[name], pool[key]); into.push(pool[key]); }
+  let paintAll = some => some.forEach(b => { gl.bindVertexArray(b.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, b.points, b.count); });
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, sheetPaint); if (sheetNew) { gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); sheetNew = false; }
+  let s = sunlight.size, back = sunlight.to.map((v, i) => v + sunlight.from[i] * 90), light = viewFrom(back, sunlight.from, Math.abs(sunlight.from[1]) > 0.95 ? [0, 0, 1] : [0, 1, 0]), sun = times([1 / s, 0, 0, 0, 0, 1 / s, 0, 0, 0, 0, -1 / 90, 0, 0, 0, -1, 1], light.m);
+  gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LEQUAL);
+  if (quality > 0) { gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFrame); gl.viewport(0, 0, SHADOWS, SHADOWS); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(shadowPaint.made); set(shadowPaint, { sun }); bindView(shadowPaint, "sheet", 1, sheetPaint); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3); paintAll(batches); gl.disable(gl.POLYGON_OFFSET_FILL); }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, targets.smooth); gl.viewport(0, 0, targets.w, targets.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); let top = paint(SKY), low = paint(HAZE), ground = paint(neon ? HAZE : GROUND), night = SUN < 0.9;
+  let sunTone = (night ? [0.75, 0.8, 1.1] : [1.15, 1.02, 0.84]).map(v => v * SUN * 1.05), skyTone = top.map((v, i) => (0.3 + (v * 0.5 + low[i] * 0.5) * 0.45) * dim), groundTone = ground.map(v => (0.16 + v * 0.25) * dim); if (game.kind == "planet") groundTone = skyTone; if (plainSky) low = paint(blend(HAZE, SKY, 0.25));
+  gl.useProgram(worldPaint.made); set(worldPaint, { eyeProject, sun, eye: cam.at, bend, sunAt: sunlight.from, sunTone, skyTone, groundTone, hazeTone: low, second: paint(GROUND2), haze, neon: +neon, dark: +dark, time: clock, clear: 0, shade: quality > 0 ? 1 : 0 }); bindView(worldPaint, "shadows", 0, shadowMap); bindView(worldPaint, "sheet", 1, sheetPaint); paintAll(batches);
+  gl.useProgram(skyPaint.made); gl.bindVertexArray(empty); set(skyPaint, { ex: eyeAxes.x, ey: eyeAxes.y, ez: eyeAxes.z, top, low, sunAt: sunlight.from, sunTone, second: paint(GROUND2), lens, neon: +neon, night: +(neon || night), time: clock, plain: +plainSky }); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  if (clear.length) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false); gl.useProgram(worldPaint.made); set(worldPaint, { clear: 1 }); paintAll(clear); gl.depthMask(true); gl.disable(gl.BLEND); }
+  gl.disable(gl.DEPTH_TEST); let [full, a, b, c, d] = targets.all; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, targets.smooth); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, full.frame); gl.blitFramebuffer(0, 0, targets.w, targets.h, 0, 0, targets.w, targets.h, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.bindVertexArray(empty);
+  let pass = (from, to, way, first) => { gl.bindFramebuffer(gl.FRAMEBUFFER, to.frame); gl.viewport(0, 0, to.w, to.h); bindView(softPaint, "view", 0, from.view); set(softPaint, { way, first }); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+  if (quality > 1) { gl.useProgram(softPaint.made); pass(full, a, [1 / full.w, 1 / full.h], 1); pass(a, b, [1 / a.w, 0], 0); pass(b, a, [0, 1 / a.h], 0); pass(a, c, [1 / c.w, 0], 0); pass(c, d, [0, 1 / c.h], 0); pass(d, c, [1.6 / c.w, 0], 0); pass(c, d, [0, 1.6 / c.h], 0); }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, glass.width, glass.height); gl.useProgram(lastPaint.made); bindView(lastPaint, "view", 0, full.view); bindView(lastPaint, "soft", 2, a.view); bindView(lastPaint, "wide", 3, d.view); set(lastPaint, { neon: +neon }); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null); gl.activeTexture(gl.TEXTURE0);
+  list = newList(); shown = [];
+}
+function snapshot() { draw(); let both = document.createElement("canvas"), c = both.getContext("2d"); both.width = W; both.height = H; c.drawImage(glass, 0, 0, W, H); c.drawImage(canvas, 0, 0); return both.toDataURL("image/jpeg", 0.85); }
+
+// ===== Characters and things =====
+// Each one stands on the ground, is about 1 high and looks along its own z. "walk" moves the legs.
+let walk = 0, beat = 0, INK = "#1b1830";
+function eyes(y, z, gap, size, angry) { [-1, 1].forEach(k => { part("dot", k * gap, y, z, size * 1.7, size * 2, size, "#ffffff", neon && { glow: 0.5 }); part("dot", k * gap * 0.95, y - size * 0.1, z + size * 0.35, size * 0.95, size * 1.2, size * 0.6, INK); if (angry) part("box", k * gap, y + size * 1.15, z + size * 0.2, size * 2, size * 0.45, size * 0.6, INK, { rz: k * 0.4 }); }); }
+function critter({ coat, belly = "#fff3e0", ears = "cat", inner = "#ffb3c1", tail, mane, stripes, nose = "#3a2a2a", beak, wings, horns, patch, angry, spots }) {
+  let s = Math.sin(beat * 13) * walk, feet = beak ? "#ff9f1c" : coat;
+  [-1, 1].forEach(k => { part("dot", k * 0.11, 0.06, 0.03 + s * k * 0.12, 0.17, 0.13, 0.25, feet); part("pill", k * 0.24, 0.27, 0.05 - s * k * 0.07, 0.1, 0.26, 0.1, coat, { rz: k * 0.7, rx: s * k * 0.5 }); });
+  part("ball", 0, 0.27, 0, 0.44, 0.46, 0.38, coat); part("ball", 0, 0.26, 0.06, 0.32, 0.36, 0.32, belly);
+  if (tail == "long") { let w = Math.sin(beat * 5) * 0.25; part("pill", 0, 0.24, -0.26, 0.07, 0.3, 0.07, coat, { rx: -1.1, ry: w }); part("pill", Math.sin(w) * -0.12, 0.4, -0.37, 0.07, 0.28, 0.07, coat, { rx: -0.2 }); } if (tail == "bushy") { part("ball", 0, 0.32, -0.3, 0.2, 0.42, 0.24, coat, { rx: -0.6 }); part("ball", 0, 0.47, -0.4, 0.12, 0.16, 0.13, "#ffffff"); } if (tail == "ball") part("dot", 0, 0.22, -0.22, 0.15, 0.15, 0.15, "#ffffff"); if (tail == "spiky") { part("cone", 0, 0.18, -0.32, 0.2, 0.42, 0.2, coat, { rx: -1.4 }); [0, 1, 2].forEach(i => part("cone", 0, 0.5 - i * 0.13, -0.2 - i * 0.06, 0.05, 0.14, 0.12, horns || "#ffb703", { rx: -0.8 })); }
+  if (wings) [-1, 1].forEach(k => part("ball", k * 0.32, 0.36 + Math.sin(beat * 9) * 0.03, -0.1, 0.4, 0.26, 0.05, wings, { rz: k * (0.5 + Math.sin(beat * 9) * 0.35), ry: k * 0.4 }));
+  if (mane) for (let i = 0; i < 11; i++) { let a = i / 11 * TAU; part("dot", Math.cos(a) * 0.29, 0.66 + Math.sin(a) * 0.26, -0.04, 0.24, 0.24, 0.22, mane); }
+  part("ball", 0, 0.66, 0.02, 0.62, 0.52, 0.52, coat);
+  [-1, 1].forEach(k => { if (ears == "cat") { part("cone", k * 0.2, 0.93, 0, 0.2, 0.24, 0.12, coat, { rz: -k * 0.28 }); part("cone", k * 0.2, 0.92, 0.035, 0.12, 0.17, 0.08, inner, { rz: -k * 0.28 }); } if (ears == "round") { part("dot", k * 0.23, 0.88, 0, 0.2, 0.2, 0.1, patch || coat); part("dot", k * 0.23, 0.88, 0.03, 0.12, 0.12, 0.08, inner); } if (ears == "long") { part("pill", k * 0.12, 1.02, -0.02, 0.13, 0.42, 0.08, coat, { rz: -k * 0.18 }); part("pill", k * 0.12, 1.02, 0.015, 0.07, 0.3, 0.05, inner, { rz: -k * 0.18 }); } if (ears == "flap") part("ball", k * 0.31, 0.66, 0, 0.1, 0.34, 0.2, patch || "#8a5a3b", { rz: k * 0.2 }); if (horns) part("cone", k * 0.14, 0.95, 0.02, 0.08, 0.2, 0.08, horns, { rz: -k * 0.35 }); });
+  if (stripes) [-0.13, 0, 0.13].forEach(x => part("soft", x, 0.9 - Math.abs(x) * 0.35, 0.06, 0.04, 0.07, 0.24, stripes)); if (spots) [[-0.24, 0.76, 0.12], [0.25, 0.7, 0.08], [0.1, 0.84, -0.15]].forEach(([x, y, z]) => part("dot", x, y, z, 0.16, 0.16, 0.14, spots));
+  if (patch && ears == "round") [-1, 1].forEach(k => part("dot", k * 0.13, 0.69, 0.21, 0.19, 0.2, 0.12, patch)); eyes(0.7, 0.25, 0.13, 0.06, angry);
+  if (beak) part("cone", 0, 0.61, 0.33, 0.16, 0.2, 0.1, beak, { rx: 1.57 }); else { part("ball", 0, 0.57, 0.22, 0.27, 0.17, 0.18, belly); part("dot", 0, 0.62, 0.31, 0.08, 0.055, 0.05, nose); }
+}
+function human({ skin = "#ffcf9f", hair = "#4a2c1a", shirt = "#e53935", trousers = "#33415c", hat, colour, long, angry, bone, holds }) {
+  let s = Math.sin(beat * 13) * walk; if (hat == "cape") part("box", 0, 0.28, -0.17 - Math.abs(s) * 0.05, 0.34, 0.42, 0.03, colour, { rx: 0.3 + walk * 0.5 });
+  [-1, 1].forEach(k => { part("pill", k * 0.085, 0.13, s * k * 0.09, 0.13, 0.28, 0.13, trousers, { rx: -s * k * 0.7 }); part("soft", k * 0.085, 0.035, 0.03 + s * k * 0.16, 0.13, 0.08, 0.2, blend(trousers, "#101020", 0.45)); part("pill", k * 0.22, 0.34, -s * k * 0.06, 0.1, 0.27, 0.1, shirt, { rz: k * 0.45, rx: s * k * 0.9 }); part("dot", k * 0.27, 0.22 + Math.abs(s) * 0.03, -s * k * 0.13, 0.1, 0.1, 0.1, skin); });
+  part("soft", 0, 0.33, 0, 0.35, 0.3, 0.24, shirt); if (bone) [0.27, 0.34, 0.41].forEach(y => part("box", 0, y, 0.12, 0.2, 0.025, 0.02, "#ffffff")); if (holds) inside(() => { move(0.29, 0.26, 0.1 - s * 0.1); tilt(0.5); holds(); });
+  part("ball", 0, 0.67, 0, 0.52, 0.5, 0.48, skin); if (long) part("ball", 0, 0.6, -0.09, 0.58, 0.64, 0.42, hair);
+  if (hat == "ninja") { part("ball", 0, 0.68, -0.015, 0.56, 0.54, 0.51, colour); part("soft", 0, 0.7, 0.17, 0.42, 0.14, 0.2, skin); part("box", 0.07, 0.8, -0.3, 0.05, 0.22, 0.02, "#e53935", { rz: 0.9, rx: 0.8 }); part("box", 0, 0.79, 0, 0.575, 0.06, 0.52, "#e53935"); }
+  else if (hat == "space") { part("ball", 0, 0.68, -0.02, 0.66, 0.64, 0.6, "#eef2f7"); part("ball", 0, 0.68, 0.09, 0.5, 0.44, 0.46, "#26375f"); part("soft", 0, 0.36, -0.18, 0.3, 0.32, 0.14, "#cfd8e6"); }
+  else if (hat == "helmet") { part("dome", 0, 0.68, 0, 0.6, 0.62, 0.58, colour); part("box", 0, 0.62, -0.13, 0.56, 0.24, 0.28, colour); part("box", 0, 0.98, -0.05, 0.07, 0.14, 0.36, "#e53935"); }
+  else if (!bone) { part("dome", 0, 0.69, -0.025, 0.56, 0.56, 0.53, hair, { rx: -0.28 }); part("ball", 0, 0.71, -0.09, 0.53, 0.44, 0.38, hair); }
+  if (hat == "wizard") { part("pipe", 0, 0.87, 0, 0.74, 0.04, 0.74, colour); part("cone", 0, 1.1, -0.02, 0.46, 0.5, 0.46, colour, { rx: -0.12 }); } if (hat == "crown") { part("pipe", 0, 0.92, 0, 0.36, 0.1, 0.36, "#ffd23f", { glow: 0.12 }); for (let i = 0; i < 6; i++) part("cone", Math.cos(i / 6 * TAU) * 0.15, 1.01, Math.sin(i / 6 * TAU) * 0.15, 0.09, 0.14, 0.09, "#ffd23f", { glow: 0.12 }); } if (hat == "pirate") { part("soft", 0, 0.94, 0.05, 0.72, 0.2, 0.12, "#22223b"); part("dome", 0, 0.83, 0, 0.54, 0.4, 0.5, "#22223b"); part("dot", 0, 0.95, 0.12, 0.09, 0.09, 0.03, "#ffffff"); }
+  if (hat == "cap") { part("dome", 0, 0.72, 0, 0.57, 0.52, 0.54, colour); part("soft", 0, 0.76, 0.3, 0.34, 0.04, 0.22, colour); } if (hat == "chef") { part("pipe", 0, 0.93, 0, 0.4, 0.16, 0.4, "#ffffff"); part("ball", 0, 1.06, 0, 0.54, 0.24, 0.52, "#ffffff"); } if (hat == "doctor") part("pipe", 0, 0.86, 0.2, 0.14, 0.03, 0.14, "#dfe6ee", { rx: 1.2 }); if (hat == "straw") { part("pipe", 0, 0.83, 0, 0.84, 0.035, 0.84, "#f2c14e"); part("dome", 0, 0.83, 0, 0.46, 0.44, 0.46, "#f2c14e"); }
+  if (bone) [-1, 1].forEach(k => part("dot", k * 0.1, 0.68, 0.2, 0.15, 0.17, 0.12, INK)); else eyes(0.68, hat == "space" ? 0.3 : 0.225, 0.1, 0.05, angry); if (!bone && hat != "ninja" && hat != "space") part("box", 0, 0.545, 0.215, 0.13, 0.02, 0.03, "#7a2e2e", { rx: -0.3 });
+}
+function blob({ colour, kind = "slime", angry = true }) {
+  let w = Math.sin(beat * 6) * 0.04, middle = 0.42;
+  if (kind == "ghost") { part("dome", 0, 0.5, 0, 0.64, 0.9, 0.6, colour, { glow: 0.12 }); part("pipe", 0, 0.34, 0, 0.64, 0.34, 0.6, colour, { glow: 0.12 }); for (let i = 0; i < 6; i++) { let a = i / 6 * TAU; part("cone", Math.cos(a) * 0.22, 0.12 + w, Math.sin(a) * 0.21, 0.2, 0.2, 0.2, colour, { rx: Math.PI, glow: 0.12 }); } middle = 0.55; }
+  else if (kind == "spider") { part("ball", 0, 0.38, -0.08, 0.5, 0.42, 0.52, colour); part("ball", 0, 0.36, 0.2, 0.34, 0.3, 0.3, colour); [-1, 1].forEach(k => [0, 1, 2, 3].forEach(i => { let z = 0.2 - i * 0.13, u = Math.sin(beat * 12 + i * 2) * 0.05; part("pill", k * 0.32, 0.42 + u, z, 0.05, 0.36, 0.05, INK, { rz: k * 1.0 }); part("pill", k * 0.5, 0.22 + u * 0.5, z, 0.045, 0.46, 0.045, INK, { rz: -k * 0.35 }); })); return eyes(0.4, 0.33, 0.08, 0.05, angry); }
+  else if (kind == "bat") { let flap = Math.sin(beat * 14) * 0.5; [-1, 1].forEach(k => { part("ball", k * 0.38, 0.52 + flap * 0.12, 0, 0.56, 0.05, 0.36, colour, { rz: k * flap }); part("cone", k * 0.12, 0.76, 0, 0.12, 0.2, 0.08, colour); }); part("ball", 0, 0.52, 0, 0.42, 0.42, 0.38, colour); middle = 0.55; return eyes(middle, 0.17, 0.09, 0.055, angry); }
+  else if (kind == "octopus") { for (let i = 0; i < 8; i++) { let a = i / 8 * TAU; part("pill", Math.cos(a) * 0.24, 0.16, Math.sin(a) * 0.24, 0.13, 0.36, 0.13, colour, { rz: Math.cos(a) * (0.6 + w * 3), rx: -Math.sin(a) * (0.6 + w * 3) }); } part("ball", 0, 0.56, 0, 0.62, 0.64, 0.58, colour); middle = 0.55; }
+  else if (kind == "virus") { part("ball", 0, 0.5, 0, 0.58, 0.58, 0.58, colour); for (let i = 0; i < 14; i++) { let a = i * 2.4 + beat * 0.5, y = 1 - (i + 0.5) / 7, r = Math.sqrt(1 - y * y); part("dot", Math.cos(a) * r * 0.4, 0.5 + y * 0.4, Math.sin(a) * r * 0.4, 0.13, 0.13, 0.13, blend(colour, "#ffffff", 0.3)); } middle = 0.52; }
+  else { part("dome", 0, 0.02, 0, 0.84 + w, 1.35 - w * 2, 0.76 + w, colour); part("dot", -0.2, 0.52, 0.18, 0.1, 0.12, 0.08, "#ffffff"); if (kind == "monster") [-1, 1].forEach(k => { part("cone", k * 0.2, 0.7, 0, 0.13, 0.26, 0.13, "#fff3c4", { rz: -k * 0.45 }); part("cone", k * 0.07, 0.2, 0.37, 0.06, 0.09, 0.05, "#ffffff", { rx: Math.PI }); }); if (kind == "alien") [-1, 1].forEach(k => { part("pill", k * 0.14, 0.76, 0, 0.035, 0.26, 0.035, INK, { rz: -k * 0.4 }); part("dot", k * 0.2, 0.89, 0, 0.1, 0.1, 0.1, "#ffe082", { glow: 0.6 }); }); }
+  eyes(middle, kind == "ghost" || kind == "octopus" || kind == "virus" ? 0.28 : 0.33, 0.13, 0.075, angry);
+}
+function swimmer({ colour, belly = "#ffffff", shark, whale, stripe }) {
+  let w = Math.sin(beat * 9) * 0.35, fat = whale ? 0.62 : 0.42; part("ball", 0, 0.45, 0.05, fat * 0.85, fat, 0.9, colour); part("ball", 0, 0.4, 0.09, fat * 0.76, fat * 0.84, 0.82, belly); inside(() => { move(0, 0.45, -0.36); turn(w); [-1, 1].forEach(k => part("ball", 0, k * 0.1, -0.12, 0.06, 0.3, 0.15, colour, { rx: k * -0.6 })); });
+  part("cone", 0, 0.45 + fat * 0.6, -0.04, 0.06, shark ? 0.34 : 0.2, 0.26, colour, { rx: -0.35 }); [-1, 1].forEach(k => { part("ball", k * fat * 0.52, 0.36, 0.08, 0.28, 0.04, 0.16, colour, { rz: -k * 0.5 }); part("dot", k * fat * 0.33, 0.52, 0.33, 0.08, 0.1, 0.1, "#ffffff"); part("dot", k * fat * 0.38, 0.52, 0.36, 0.05, 0.06, 0.07, INK); }); if (stripe) [-0.1, 0.12].forEach(z => part("pipe", 0, 0.45, z, fat * 0.87, 0.07, fat * 1.01, "#ffffff", { rx: 1.57 })); if (shark) [-0.08, 0, 0.08].forEach(x => part("cone", x, 0.32, 0.42, 0.05, 0.07, 0.04, "#ffffff", { rx: Math.PI }));
+}
+function wheels(x, z, r) { [-1, 1].forEach(k => [z, -z].forEach(d => { part("pipe", k * x, r, d, r * 2, 0.1, r * 2, "#23232d", { rz: 1.57 }); part("pipe", k * (x + 0.012), r, d, r * 1.05, 0.1, r * 1.05, "#cfd8dc", { rz: 1.57 }); })); }
+function vehicle({ colour, kind }, driver) {
+  if (kind == "rocket") return inside(() => { move(0, 0.5, 0); tilt(1.57); flier(colour, driver); });
+  if (kind == "ufo") { part("dome", 0, 0.5, 0, 0.5, 0.62, 0.5, "#b3ecff", { glow: 0.15 }); part("ball", 0, 0.46, 0, 1, 0.24, 1, colour); part("pipe", 0, 0.36, 0, 0.5, 0.08, 0.5, "#6f7a90"); for (let i = 0; i < 8; i++) { let a = i / 8 * TAU + beat; part("dot", Math.cos(a) * 0.44, 0.46, Math.sin(a) * 0.44, 0.09, 0.09, 0.09, i % 2 ? "#ffe082" : "#ff8a80", { glow: 0.9 }); } return; }
+  if (kind == "plane") { part("pill", 0, 0.45, 0, 0.26, 1.02, 0.28, colour, { rx: 1.57 }); part("soft", 0, 0.42, 0.08, 1.1, 0.05, 0.26, colour); part("soft", 0, 0.46, -0.42, 0.42, 0.04, 0.14, colour); part("soft", 0, 0.6, -0.43, 0.04, 0.26, 0.16, colour); part("ball", 0, 0.58, 0.12, 0.2, 0.18, 0.3, "#9fe3ff"); part("box", 0, 0.45, 0.53, 0.44, 0.05, 0.02, INK, { rz: beat * 40 }); return; }
+  if (kind == "ship") { part("soft", 0, 0.18, 0, 0.42, 0.26, 0.96, colour); part("soft", 0, 0.3, 0, 0.36, 0.06, 0.86, "#d7b98a"); part("pipe", 0, 0.62, 0, 0.05, 0.7, 0.05, "#6d4c41"); part("box", 0, 0.66, 0.1, 0.5, 0.46, 0.02, "#ffffff", { rx: 0.12 }); return; }
+  let truck = kind == "truck", bus = kind == "bus", long = truck || bus ? 1.35 : 1; wheels(0.23, long * 0.31, 0.095);
+  if (truck) { part("soft", 0, 0.24, 0.48, 0.48, 0.32, 0.34, colour); part("soft", 0, 0.35, 0.53, 0.42, 0.14, 0.27, "#26364d"); part("soft", 0, 0.38, -0.16, 0.5, 0.56, 0.92, "#eceff4"); }
+  else if (bus) { part("soft", 0, 0.36, 0, 0.5, 0.56, 1.34, colour); part("box", 0, 0.45, 0, 0.51, 0.16, 1.16, "#26364d"); part("box", 0, 0.45, 0.6, 0.42, 0.2, 0.15, "#26364d"); }
+  else { part("soft", 0, 0.19, 0, 0.5, 0.2, 1, colour); part("soft", 0, 0.235, -0.02, 0.46, 0.14, 0.86, colour); if (driver) { inside(() => { move(0, 0.14, -0.08); grow(0.42); driver(); }); part("box", 0, 0.34, 0.18, 0.38, 0.13, 0.02, "#9fe3ff", { rx: -0.5, see: 0.6 }); part("soft", 0, 0.32, -0.42, 0.52, 0.03, 0.14, colour); } else { part("soft", 0, 0.34, -0.06, 0.4, 0.2, 0.5, "#26364d"); part("soft", 0, 0.42, -0.07, 0.36, 0.05, 0.36, colour); } }
+  [-1, 1].forEach(k => { part("dot", k * 0.17, 0.2, long / 2 - 0.02, 0.1, 0.07, 0.05, "#fff6c9", { glow: 0.8 }); part("box", k * 0.17, 0.22, -long / 2 + 0.005, 0.11, 0.05, 0.03, "#ff3b3b", { glow: 0.7 }); });
+}
+function flier(colour, driver) { // A spaceship that stands upright. Turned forward it flies.
+  let f = 0.2 + Math.sin(beat * 40) * 0.06; part("cone", 0, -0.55 - f / 2, 0, 0.18, f + 0.2, 0.18, "#ffb13c", { rx: Math.PI, glow: 0.95 }); [-1, 1].forEach(k => { part("soft", k * 0.32, -0.16, 0, 0.42, 0.3, 0.05, colour, { rz: -k * 0.55 }); part("pill", k * 0.5, -0.2, 0, 0.09, 0.42, 0.09, "#dfe6f2"); part("cone", k * 0.5, -0.48, 0, 0.09, 0.18, 0.09, "#ffb13c", { rx: Math.PI, glow: 0.9 }); }); part("soft", 0, -0.32, -0.14, 0.05, 0.26, 0.24, colour);
+  part("pill", 0, -0.02, 0, 0.3, 1, 0.26, "#f4f6fb"); part("cone", 0, 0.45, 0, 0.2, 0.26, 0.18, colour); if (driver) inside(() => { move(0, 0.02, -0.02); tilt(-1.57); grow(0.42); driver(); }); else part("ball", 0, 0.12, -0.1, 0.18, 0.36, 0.16, "#5ec8f5", { glow: 0.15 });
+}
+let sword = () => { part("box", 0, 0.24, 0, 0.05, 0.42, 0.02, "#e3e8ef"); part("box", 0, 0.04, 0, 0.16, 0.04, 0.05, "#8d6e63"); };
+let MODELS = {
+  cat: () => critter({ coat: "#f6a04d", tail: "long", stripes: "#c96f1e" }), kitten: () => critter({ coat: "#9aa5b8", tail: "long", stripes: "#6b7588" }), dog: () => critter({ coat: "#d9a066", ears: "flap", tail: "long" }), rabbit: () => critter({ coat: "#f3f0f7", ears: "long", tail: "ball" }), fox: () => critter({ coat: "#f0702e", tail: "bushy" }), wolf: () => critter({ coat: "#78859b", tail: "bushy", belly: "#dde3ec", angry: true }), bear: () => critter({ coat: "#9b6a43", ears: "round" }), panda: () => critter({ coat: "#ffffff", ears: "round", patch: "#2b2b35", belly: "#ffffff", inner: "#2b2b35" }), lion: () => critter({ coat: "#f7bb52", ears: "round", mane: "#b8672a", tail: "long" }), tiger: () => critter({ coat: "#f58a2c", ears: "round", stripes: "#2b2b35", tail: "long", angry: true }), mouse: () => critter({ coat: "#b8bfd0", ears: "round", tail: "long" }), monkey: () => critter({ coat: "#8a5a3b", ears: "round", belly: "#f3cfa5", tail: "long" }), pig: () => critter({ coat: "#ffa9b8", belly: "#ffd3da", nose: "#d9667b" }), cow: () => critter({ coat: "#ffffff", ears: "flap", patch: "#3a3a46", spots: "#3a3a46", horns: "#f1e3c6", belly: "#ffc9d2" }), frog: () => critter({ coat: "#6cc24a", ears: "round", belly: "#e3f7c8", inner: "#ffffff", nose: "#4b8f31" }),
+  dragon: () => critter({ coat: "#49b265", belly: "#fbe7a1", ears: "none", horns: "#fff3c4", wings: "#e8683f", tail: "spiky" }), dinosaur: () => critter({ coat: "#5fb7a5", belly: "#f7eab5", ears: "none", tail: "spiky", angry: true, spots: "#3f8c7c" }), penguin: () => critter({ coat: "#30384d", belly: "#ffffff", ears: "none", beak: "#ff9f1c" }), bird: () => critter({ coat: "#4aa8ff", belly: "#ffffff", ears: "none", beak: "#ffb703", wings: "#2f7fd1" }), chick: () => critter({ coat: "#ffd94a", belly: "#fff3b8", ears: "none", beak: "#ff8c1a" }), chicken: () => critter({ coat: "#ffffff", belly: "#fff3e0", ears: "none", beak: "#ffb703", horns: "#e53935" }), owl: () => critter({ coat: "#8d6e63", belly: "#f3dfc1", ears: "cat", beak: "#ffb703", wings: "#6d4c41" }),
+  boy: () => human({}), girl: () => human({ hair: "#7a3b1d", long: true, shirt: "#ec407a", trousers: "#7e57c2" }), hero: () => human({ hat: "cape", colour: "#e53935", shirt: "#1e88e5", trousers: "#1e4fa3" }), ninja: () => human({ hat: "ninja", colour: "#34345a", shirt: "#34345a", trousers: "#2b2b45", holds: sword }), knight: () => human({ hat: "helmet", colour: "#b8c2d3", shirt: "#8f9bb3", trousers: "#5d6780", holds: sword }), astronaut: () => human({ hat: "space", shirt: "#eef2f7", trousers: "#dfe5ee" }), wizard: () => human({ hat: "wizard", colour: "#5b3fa8", shirt: "#5b3fa8", hair: "#e8e8ee", trousers: "#3f2b7a" }), king: () => human({ hat: "crown", shirt: "#c62828", hair: "#7a4a20" }), princess: () => human({ hat: "crown", shirt: "#f48fb1", hair: "#f3c04b", long: true, trousers: "#f48fb1" }), pirate: () => human({ hat: "pirate", shirt: "#d84343", hair: "#2b1b12", holds: sword }), chef: () => human({ hat: "chef", shirt: "#ffffff", trousers: "#455a64" }), doctor: () => human({ hat: "doctor", shirt: "#ffffff", trousers: "#4db6ac" }), farmer: () => human({ hat: "straw", shirt: "#e8743b", trousers: "#3b6ea5" }), driver: () => human({ hat: "cap", colour: "#e53935" }), police: () => human({ hat: "cap", colour: "#1f3a78", shirt: "#2f55a4", trousers: "#1f2f57" }), thief: () => human({ hat: "cap", colour: "#2b2b35", shirt: "#4a4a5a", trousers: "#2b2b35", angry: true }), zombie: () => human({ skin: "#8fbf6a", hair: "#3d4a2a", shirt: "#6b5b73", trousers: "#4a4238", angry: true }), vampire: () => human({ skin: "#e8e0f0", hair: "#1b1830", hat: "cape", colour: "#7a1030", shirt: "#2b2b35", angry: true }), skeleton: () => human({ skin: "#f1f1ea", shirt: "#2b2b35", trousers: "#e6e6dc", bone: true }),
+  robot: () => { let s = Math.sin(beat * 13) * walk; [-1, 1].forEach(k => { part("pipe", k * 0.1, 0.12, s * k * 0.08, 0.11, 0.24, 0.11, "#90a4ae", { rx: -s * k * 0.6 }); part("soft", k * 0.1, 0.035, 0.03 + s * k * 0.14, 0.15, 0.08, 0.22, "#607d8b"); part("pipe", k * 0.27, 0.32, 0, 0.09, 0.28, 0.09, "#90a4ae", { rz: k * 0.4, rx: s * k * 0.8 }); part("dot", k * 0.32, 0.18, 0, 0.12, 0.12, 0.12, "#607d8b"); part("dot", k * 0.1, 0.72, 0.225, 0.09, 0.12, 0.05, "#5ef2ff", { glow: 0.95 }); }); part("soft", 0, 0.34, 0, 0.42, 0.34, 0.3, "#b0c4de"); part("dot", 0, 0.36, 0.15, 0.12, 0.12, 0.05, "#ff8a65", { glow: 0.7 }); part("soft", 0, 0.72, 0, 0.58, 0.42, 0.44, "#cfdcee"); part("soft", 0, 0.72, 0.13, 0.46, 0.26, 0.2, "#1f2b45"); part("pipe", 0, 0.98, 0, 0.03, 0.14, 0.03, INK); part("dot", 0, 1.06, 0, 0.1, 0.1, 0.1, "#ff5252", { glow: 0.8 }); },
+  slime: () => blob({ colour: "#7ed957" }), ghost: () => blob({ colour: "#f4f4ff", kind: "ghost" }), monster: () => blob({ colour: "#9b5de5", kind: "monster" }), alien: () => blob({ colour: "#57d38c", kind: "alien" }), bat: () => blob({ colour: "#5b4b8a", kind: "bat" }), spider: () => blob({ colour: "#4d4470", kind: "spider" }), octopus: () => blob({ colour: "#ff6f91", kind: "octopus" }), virus: () => blob({ colour: "#8bc34a", kind: "virus" }), devil: () => blob({ colour: "#e53935", kind: "monster" }),
+  fish: () => swimmer({ colour: "#ff9f1c", belly: "#ffe1a8", stripe: true }), bluefish: () => swimmer({ colour: "#3d8bff", belly: "#cfe5ff" }), shark: () => swimmer({ colour: "#7a8da6", belly: "#eef3f8", shark: true }), whale: () => swimmer({ colour: "#4a78c9", belly: "#dcebff", whale: true }), dolphin: () => swimmer({ colour: "#5aa7d6", belly: "#e8f6ff" }),
+  car: d => vehicle({ colour: "#e53935" }, d), bluecar: d => vehicle({ colour: "#1e88e5" }, d), yellowcar: d => vehicle({ colour: "#fbc02d" }, d), greencar: d => vehicle({ colour: "#43a047" }, d), truck: () => vehicle({ colour: "#ff7043", kind: "truck" }), bus: () => vehicle({ colour: "#ffb300", kind: "bus" }), rocket: d => vehicle({ colour: "#e53935", kind: "rocket" }, d), ufo: () => vehicle({ colour: "#a9b4c8", kind: "ufo" }), plane: () => vehicle({ colour: "#ef5350", kind: "plane" }), ship: () => vehicle({ colour: "#8d5a3b", kind: "ship" }),
+  coin: () => { part("pipe", 0, 0.5, 0, 0.8, 0.14, 0.8, "#ffc93c", { rx: 1.57, glow: 0.18 }); part("pipe", 0, 0.5, 0, 0.56, 0.18, 0.56, "#ffe082", { rx: 1.57, glow: 0.2 }); }, gem: () => part("gem", 0, 0.52, 0, 0.95, 0.95, 0.95, "#35d6ea", { glow: 0.28 }), star: () => part("star", 0, 0.5, 0, 0.95, 0.95, 0.9, "#ffd23f", { glow: 0.28 }), heart: () => part("heart", 0, 0.5, 0, 0.9, 0.9, 0.9, "#ff4d6d", { glow: 0.22 }), key: () => { part("ring", 0, 0.76, 0, 0.44, 0.44, 0.5, "#ffc93c", { glow: 0.15 }); part("pipe", 0, 0.32, 0, 0.09, 0.52, 0.09, "#ffc93c", { glow: 0.15 }); [0.1, 0.24].forEach(y => part("box", 0.1, y, 0, 0.18, 0.07, 0.08, "#ffc93c", { glow: 0.15 })); },
+  bomb: () => { part("ball", 0, 0.42, 0, 0.74, 0.74, 0.74, "#33344a"); part("pipe", 0, 0.82, 0, 0.2, 0.1, 0.2, "#565873"); part("pipe", 0.04, 0.93, 0, 0.04, 0.18, 0.04, "#c8a27a", { rz: -0.4 }); part("dot", 0.09, 1.03, 0, 0.13 + Math.sin(beat * 25) * 0.04, 0.13, 0.13, "#ffb13c", { glow: 1 }); }, shield: () => { part("ball", 0, 0.5, 0, 0.8, 0.95, 0.24, "#42a5f5", { glow: 0.2 }); part("star", 0, 0.52, 0.1, 0.42, 0.42, 0.3, "#ffffff", { glow: 0.3 }); }, magnet: () => { [-1, 1].forEach(k => { part("soft", k * 0.24, 0.6, 0, 0.2, 0.6, 0.2, "#e53935", { glow: 0.12 }); part("soft", k * 0.24, 0.95, 0, 0.2, 0.18, 0.2, "#eceff4"); }); part("soft", 0, 0.26, 0, 0.68, 0.24, 0.2, "#e53935", { glow: 0.12 }); }, clock: () => { part("pipe", 0, 0.5, 0, 0.84, 0.18, 0.84, "#ff7043", { rx: 1.57 }); part("pipe", 0, 0.5, 0, 0.68, 0.21, 0.68, "#ffffff", { rx: 1.57, glow: 0.2 }); part("box", 0, 0.6, 0.12, 0.05, 0.24, 0.02, INK); part("box", 0.08, 0.5, 0.12, 0.2, 0.05, 0.02, INK); },
+  rock: () => { part("stone", 0, 0.4, 0, 1, 1, 0.9, "#8d95a5"); part("stone", 0.32, 0.18, 0.2, 0.45, 0.45, 0.45, "#a3abba"); }, spikes: () => [[-0.28, 0.1], [0, -0.12], [0.28, 0.1], [-0.12, 0.3], [0.14, 0.3]].forEach(([x, z]) => part("bud", x, 0.35, z, 0.26, 0.72, 0.26, "#c3cad8")), meteor: () => { part("stone", 0, 0.5, 0, 0.9, 0.9, 0.9, "#8d6e63", { rx: beat, rz: beat * 0.7 }); part("cone", 0, 0.62, -0.5, 0.6, 0.9, 0.6, "#ff8a2c", { rx: -1.5, glow: 0.8, see: 0.5 }); },
+  parcel: () => { part("soft", 0, 0.4, 0, 0.8, 0.72, 0.8, "#d29a5b"); part("box", 0, 0.4, 0, 0.16, 0.735, 0.815, "#e53935"); part("box", 0, 0.4, 0, 0.815, 0.735, 0.16, "#e53935"); part("ring", -0.13, 0.84, 0, 0.26, 0.2, 0.3, "#e53935"); part("ring", 0.13, 0.84, 0, 0.26, 0.2, 0.3, "#e53935"); }
+};
+MODELS["📦"] = MODELS.parcel; MODELS["⏰"] = MODELS.clock; MODELS["🧲"] = MODELS.magnet;
+let CARS = ["car", "bluecar", "yellowcar", "greencar"];
+function card(symbol) { part("card", 0, 0, 0, 1.15, 1.15, 1, "#ffffff", { kind: 4, raw: [slotOf(symbol), 0, 0] }); }
+function model(name) { beat = clock + hand[9] * 0.05; if (MODELS[name]) MODELS[name](); else { let p = [hand[9], hand[10], hand[11]], k = Math.hypot(hand[3], hand[4], hand[5]), y = unit([hand[3], hand[4], hand[5]]), z = cam.at.map((v, i) => v - p[i]), d = dot(z, y); z = unit(z.map((v, i) => v - y[i] * d)); let x = cross(y, z); inside(() => { basis(x.map(v => v * k), y.map(v => v * k), z.map(v => v * k), p); card(name); }); } }
+// A character that is no vehicle gets one to sit in.
+function ride(name, kind, colour) { let vehicles = kind == "ship" ? ["rocket", "ufo", "plane"] : [...CARS, "truck", "bus"]; beat = clock; if (vehicles.includes(name)) return model(name); let driver = name && (() => { let w = walk; walk = 0; model(name); walk = w; }); MODELS[kind == "ship" ? "rocket" : colour || "bluecar"](driver); }
+
+// ===== What stands around =====
+let WOOD = "#8a5a3b", PASTEL = ["#ffb4a2", "#ffd6a5", "#a0c4ff", "#caffbf", "#bdb2ff", "#ffc6ff"], WALLS = dark ? ["#3d4a78", "#54407a", "#2f5673", "#5c3f66"] : ["#e8a87c", "#c9d6df", "#85a9c5", "#e3d5b8", "#b5838d", "#94b49f"], GLOWS = ["#ff3fb4", "#22e1ff", "#8a6bff", "#ffb03f", "#39ff9d"];
+function wall(k) { return neon ? GLOWS[Math.floor(k * GLOWS.length)] : WALLS[Math.floor(k * WALLS.length)]; }
+function prop(kind, k) { // k from 0 to 1 makes each one a bit different.
+  let green = blend("#3f9a4a", "#7cc653", k), s = 0.8 + k * 0.5;
+  if (kind == "tree") { part("pipe", 0, 0.7 * s, 0, 0.3, 1.4 * s, 0.3, WOOD); part("ball", 0, 2 * s, 0, 1.9 * s, 1.7 * s, 1.9 * s, green); part("ball", 0.5 * s, 1.6 * s, 0.3, 1.2 * s, 1.1 * s, 1.2 * s, blend(green, "#ffffff", 0.08)); part("ball", -0.45 * s, 1.75 * s, -0.2, 1.2 * s, 1.1 * s, 1.2 * s, blend(green, "#0b3d20", 0.12)); }
+  else if (kind == "pine" || kind == "snowpine") { let white = kind == "snowpine"; part("pipe", 0, 0.4, 0, 0.3, 0.8, 0.3, WOOD); [0, 1, 2].forEach(i => { part("bud", 0, (1.15 + i * 0.75) * s, 0, (2 - i * 0.5) * s, 1.2 * s, (2 - i * 0.5) * s, blend("#24704a", "#3f8f56", k)); if (white) part("bud", 0, (1.33 + i * 0.75) * s, 0, (1.5 - i * 0.4) * s, 0.9 * s, (1.5 - i * 0.4) * s, "#ffffff"); }); }
+  else if (kind == "bush") { part("ball", 0, 0.35, 0, 1.2, 0.9, 1.1, green); part("ball", 0.5, 0.28, 0.2, 0.8, 0.7, 0.8, green); }
+  else if (kind == "flower") [[0, 0], [0.5, 0.3], [-0.4, 0.4]].forEach(([x, z], i) => { part("pipe", x, 0.25, z, 0.05, 0.5, 0.05, "#4c9a3f"); part("dot", x, 0.52, z, 0.32, 0.18, 0.32, ["#ff6f91", "#ffd23f", "#ffffff", "#b388ff"][Math.floor(k * 4 + i) % 4], { glow: neon ? 0.5 : 0 }); part("dot", x, 0.6, z, 0.12, 0.12, 0.12, "#ffb703"); });
+  else if (kind == "rock") { part("stone", 0, 0.4 * s, 0, 1.3 * s, 1 * s, 1.1 * s, "#8f97a6", { ry: k * 6 }); part("stone", 0.7 * s, 0.2, 0.2, 0.6, 0.5, 0.6, "#a5adbb"); }
+  else if (kind == "crystal") [[0, 0, 1], [0.5, 0.2, 0.6], [-0.4, 0.3, 0.7]].forEach(([x, z, h], i) => part("gem", x, h * 1.1 * s, z, 0.8 * h, 2.4 * h * s, 0.8 * h, ["#8a6bff", "#4fd8ff", "#ff7ad9"][Math.floor(k * 3 + i) % 3], { glow: 0.35, rz: x * -0.4 }));
+  else if (kind == "crater") { part("ring", 0, 0.05, 0, 3 * s, 3 * s, 2.2, blend(neon ? "#8a6bff" : GROUND, "#ffffff", 0.12), { rx: 1.57 }); }
+  else if (kind == "palm") { for (let i = 0; i < 5; i++) part("pipe", i * i * 0.035, 0.3 + i * 0.55 * s, 0, 0.26 - i * 0.02, 0.62 * s, 0.26 - i * 0.02, "#a9774a", { rz: -i * 0.07 }); for (let i = 0; i < 7; i++) { let a = i / 7 * TAU; part("ball", 0.6 + Math.cos(a) * 0.75, 2.75 * s, Math.sin(a) * 0.75, 1.7, 0.1, 0.42, blend("#3fae5a", "#7bd05b", i / 7), { ry: -a, rz: -0.35 }); } part("dot", 0.6, 2.55 * s, 0.15, 0.3, 0.3, 0.3, "#7a4a28"); }
+  else if (kind == "coral") [[0, 0, 1], [0.4, 0.3, 0.7], [-0.4, 0.1, 0.8]].forEach(([x, z, h], i) => { let c = ["#ff6f91", "#ff9f6b", "#c77dff"][Math.floor(k * 3 + i) % 3]; part("pill", x, h * 0.6, z, 0.24, 1.3 * h, 0.24, c); part("pill", x + 0.2, h * 0.8, z, 0.17, 0.7 * h, 0.17, c, { rz: -0.8 }); part("dot", x, h * 1.25, z, 0.32, 0.32, 0.32, c); });
+  else if (kind == "tower") { let h = 5 + k * 13, w = 3 + (k * 7 % 1) * 1.6, c = wall(k * 5 % 1); part("box", 0, h / 2, 0, w, h, w, c, { kind: 1 }); part("box", 0, h + 0.15, 0, w * 1.04, 0.3, w * 1.04, blend(c, "#ffffff", 0.25)); if (k > 0.5) { part("box", 0, h + 0.9, 0, w * 0.55, 1.4, w * 0.55, c, { kind: 1 }); part("pipe", 0, h + 2.4, 0, 0.09, 1.8, 0.09, "#cfd8dc"); part("dot", 0, h + 3.3, 0, 0.28, 0.28, 0.28, "#ff5252", { glow: 0.9 }); } if (neon) part("box", w / 2 + 0.1, h * 0.55, w * 0.3, 0.16, h * 0.4, 0.5, GLOWS[Math.floor(k * 23) % 5], { glow: 0.8 }); }
+  else if (kind == "house") { let c = neon ? wall(k) : PASTEL[Math.floor(k * 6)]; part("tile", 0, 0.85, 0, 2.2, 1.7, 2, c); part("roof", 0, 2.25, 0, 2.7, 1.1, 2.4, ["#c8553d", "#588b8b", "#7a5195"][Math.floor(k * 9) % 3]); part("box", 0, 0.5, 1.01, 0.5, 1, 0.06, "#6d4c41"); [-1, 1].forEach(x => part("box", x * 0.7, 1, 1.01, 0.42, 0.42, 0.06, "#ffe9a8", { glow: dark ? 0.8 : 0.1 })); part("box", 0.7, 2.6, -0.3, 0.3, 0.9, 0.3, "#9c6b5a"); }
+  else if (kind == "lamp") { part("pipe", 0, 1.4, 0, 0.1, 2.8, 0.1, "#4a5160"); part("pipe", 0, 0.1, 0, 0.36, 0.2, 0.36, "#4a5160"); part("ball", 0, 2.95, 0, 0.5, 0.5, 0.5, neon ? GLOWS[Math.floor(k * 5)] : "#fff1b8", { glow: dark ? 0.95 : 0.25 }); }
+  else if (kind == "cactus") { let c = blend("#3f9a5a", "#66b86a", k); part("pill", 0, 1.1 * s, 0, 0.62, 2.4 * s, 0.62, c); [-1, 1].forEach(x => { part("pill", x * 0.5, (1.1 + x * 0.2) * s, 0, 0.3, 0.6, 0.3, c, { rz: 1.57 }); part("pill", x * 0.72, (1.45 + x * 0.2) * s, 0, 0.3, 0.85, 0.3, c); }); part("dot", 0, 2.3 * s, 0, 0.26, 0.22, 0.26, "#ff6f91"); }
+  else if (kind == "mesa") { part("cup", 0, 1.6 * s, 0, 4.4, 3.2 * s, 3.6, "#c9764a", { rx: Math.PI }); part("cup", 0, 3.3 * s, 0, 3.1, 0.6, 2.5, "#dd8f5c", { rx: Math.PI }); }
+  else if (kind == "snowman") { [[0.45, 1], [1.15, 0.72], [1.7, 0.5]].forEach(([y, r]) => part("ball", 0, y, 0, r, r, r, "#ffffff")); part("cone", 0, 1.7, 0.36, 0.1, 0.36, 0.1, "#ff8c1a", { rx: 1.57 }); [-1, 1].forEach(x => part("dot", x * 0.1, 1.8, 0.22, 0.07, 0.07, 0.07, INK)); part("pipe", 0, 1.98, 0, 0.6, 0.05, 0.6, INK); part("pipe", 0, 2.15, 0, 0.38, 0.34, 0.38, INK); part("ring", 0, 1.43, 0, 0.62, 0.62, 0.8, "#e53935", { rx: 1.57 }); }
+  else if (kind == "lolly") { let c = ["#ff4f9a", "#5fd0ff", "#ffd23f", "#8be36b"][Math.floor(k * 4)]; part("pipe", 0, 1.1 * s, 0, 0.14, 2.2 * s, 0.14, "#ffffff"); part("pipe", 0, 2.6 * s, 0, 1.6 * s, 0.3, 1.6 * s, c, { rx: 1.57 }); part("pipe", 0, 2.6 * s, 0, 1.1 * s, 0.33, 1.1 * s, "#ffffff", { rx: 1.57 }); part("pipe", 0, 2.6 * s, 0, 0.6 * s, 0.36, 0.6 * s, c, { rx: 1.57 }); }
+  else if (kind == "cupcake") { part("cup", 0, 0.45, 0, 1.4, 0.9, 1.4, "#8d6e63"); part("ball", 0, 1.05, 0, 1.6, 0.8, 1.6, "#ffb3d9"); part("ball", 0, 1.45, 0, 1.05, 0.6, 1.05, "#ffd6ea"); part("dot", 0, 1.85, 0, 0.34, 0.34, 0.34, "#e53935"); }
+  else if (kind == "cane") { for (let i = 0; i < 5; i++) part("pipe", 0, 0.25 + i * 0.5, 0, 0.26, 0.5, 0.26, i % 2 ? "#ffffff" : "#e53935"); for (let i = 0; i < 5; i++) { let a = i / 4 * 3; part("dot", 0.42 - Math.cos(a) * 0.42, 2.5 + Math.sin(a) * 0.42, 0, 0.32, 0.32, 0.32, i % 2 ? "#e53935" : "#ffffff"); } }
+  else if (kind == "lavarock") { part("bud", 0, 1.5 * s, 0, 3.4 * s, 3 * s, 3.2 * s, "#4a3431"); part("bud", 0, 2.75 * s, 0, 0.75 * s, 0.7 * s, 0.75 * s, "#ff6a2c", { glow: 0.95 }); part("pipe", 0.5 * s, 1.5 * s, 0.75 * s, 0.14, 2 * s, 0.14, "#ff7b2c", { glow: 0.9, rx: -0.55, rz: 0.1 }); }
+  else if (kind == "deadtree") { part("pipe", 0, 1.1, 0, 0.26, 2.2, 0.26, "#3b2a28"); part("pipe", 0.35, 2.1, 0, 0.14, 1.1, 0.14, "#3b2a28", { rz: -0.8 }); part("pipe", -0.3, 1.9, 0, 0.13, 0.9, 0.13, "#3b2a28", { rz: 0.8 }); }
+  else if (kind == "hay") { part("pipe", 0, 0.65, 0, 1.3, 1.2, 1.3, "#e6bf55", { rz: 1.57 }); part("pipe", 0, 0.65, 0, 0.7, 1.22, 0.7, "#cfa23e", { rz: 1.57 }); }
+  else if (kind == "block") [["#ff6f61", 0, 0.6, 0], ["#4fc3f7", 0.3, 1.75, 0.1], ["#ffd23f", -0.05, 2.85, 0]].slice(0, 1 + Math.floor(k * 2.99)).forEach(([c, x, y, z], i) => part("soft", x, y, z, 1.2, 1.15, 1.2, c, { ry: i * 0.4 + k }));
+  else if (kind == "ballprop") { part("ball", 0, 0.8, 0, 1.6, 1.6, 1.6, "#ff6f61"); part("pipe", 0, 0.8, 0, 1.63, 0.3, 1.63, "#ffffff", { rz: 0.4 }); }
+  else if (kind == "cloud") [[0, 0, 2.4], [1.1, -0.1, 1.7], [-1.1, -0.15, 1.6], [0.4, 0.45, 1.6]].forEach(([x, y, r]) => part("ball", x, 0.7 + y, 0, r, r * 0.72, r * 0.9, neon ? "#5fc3ff" : "#ffffff"));
+  else if (kind == "balloon") { let c = ["#ff6f61", "#ffd23f", "#8a6bff"][Math.floor(k * 3)]; part("ball", 0, 4.6, 0, 2.4, 2.8, 2.4, c); part("pipe", 0, 4.6, 0, 2.43, 0.5, 2.43, "#ffffff"); part("soft", 0, 2.3, 0, 0.7, 0.55, 0.7, WOOD); [-1, 1].forEach(x => part("pipe", x * 0.35, 3, 0, 0.03, 1.2, 0.03, WOOD, { rz: x * -0.2 })); }
+}
+function drift3(k) { // Clouds or, in space, planets far away
+  if (game.place == "space") { part("ball", -70, 34, -150, 34, 34, 34, neon ? "#ff4fd8" : "#e0a06b"); part("ring", -70, 34, -150, 66, 66, 5, neon ? "#22e1ff" : "#f2d7a8", { rx: 1.25 }); part("ball", 62, 22, -120, 12, 12, 12, neon ? "#22e1ff" : "#7fb2ff"); return; }
+  if (!dark) for (let i = 0; i < 9; i++) inside(() => { move((chanceOf(i, 3) - 0.5) * 190, 24 + chanceOf(i, 4) * 20, -60 - chanceOf(i, 5) * 110); grow(2.2 + chanceOf(i, 6) * 2); prop("cloud", 0); });
+}
+
+// ===== State shared by all games =====
+let hard = { easy: 0.8, medium: 1, hard: 1.25 }[game.difficulty] || 1, LEVELS = game.levels || 3, HERO = game.hero;
+let good = game.good || [], bad = game.bad || [], powers = game.powers || [];
+let state = "menu", score = 0, lives = 3, level = 1, clock = 0, safe = 0, shield = false, slow = 0, twice = 0, magnet = 0, won = false, shake = 0, best = 0, sparks = [], floats = [], paper = [], banner = 0, mode = null;
+try { best = Number(localStorage.getItem("best:" + game.title)) || 0; } catch (e) { /* private window */ }
+let input = { left: false, right: false, up: false, down: false, fire: false, x: null, y: null, down_at: null, tap: null, press: null, swipe: null, release: null, drag: null };
+let hero, things, wait, extra;
+
+function speed() { return hard * (1 + (level - 1) * 0.18) * (slow > 0 ? 0.55 : 1); }
+// Sparks use their own chance, so the style never changes how a game goes.
+function burst(p, colour, count, force) { for (let i = 0; i < (count || 12); i++) { let a = Math.random() * TAU, b = Math.random() * 2 - 1, v = (force || 5) * (0.4 + Math.random()); sparks.push({ p: [...p], v: [Math.cos(a) * v * (1 - b * b), Math.abs(b) * v * 1.1, Math.sin(a) * v * (1 - b * b)], t: 0.7, colour: colour || "#ffe082" }); } }
+function say(text, p, colour) { floats.push({ text, p: [...p], t: 1.1, colour: colour || "#fff" }); }
+function gain(points, p, silent) { let n = points * (twice > 0 ? 2 : 1); score += n; say("+" + n, p, "#ffe082"); if (!silent) burst(p, null, 7, 4); sounds.good(); }
+function spotOf(p) { return Array.isArray(p) ? p : [0, 1, 0]; }
+function hurt(p) {
+  if (safe > 0 || state != "play") return false; p = spotOf(p);
+  shake = 0.35; safe = 1.6; burst(p, "#ff5252", 24); if (shield) { shield = false; say("Shield!", p, "#80d8ff"); sounds.power(); return false; }
+  lives--; sounds.bad(); if (lives <= 0) finish(false); return true;
+}
+function power(kind, p) {
+  sounds.power(); burst(p, "#80d8ff", 18); if (kind == "shield") shield = true; else if (kind == "slow") slow = 6; else if (kind == "double") twice = 8; else if (kind == "magnet") magnet = 8; else lives = Math.min(6, lives + 1);
+  say({ shield: "Shield", slow: "Slow motion", double: "Double points", magnet: "Magnet" }[kind] || "+1 life", p, "#80d8ff");
+}
+function finish(victory) {
+  if (state != "play") return; won = victory; state = "over"; clock0 = clock; if (score > best) { best = score; try { localStorage.setItem("best:" + game.title, best); } catch (e) { /* private window */ } }
+  if (victory) { sounds.win(); for (let i = 0; i < 140; i++) paper.push({ x: Math.random() * W, y: -Math.random() * H * 0.8, vx: (Math.random() - 0.5) * 80, vy: 160 + Math.random() * 220, a: Math.random() * 6, colour: ["#ffe082", "#80d8ff", "#ff8a80", "#b9f6ca", "#ea80fc"][i % 5] }); } else sounds.lose();
+}
+function nextLevel() { if (state != "play") return; if (level >= LEVELS) return finish(true); level++; banner = 1.6; sounds.power(); mode.init(); }
+// Games without an end of their own: enough points finish a level.
+function goal() { return Math.round(game.target / LEVELS * level); }
+function checkGoal() { if (score >= goal()) { if (level >= LEVELS) finish(true); else { level++; banner = 1.6; sounds.power(); } } }
+let clock0 = 0;
+function begin() {
+  score = 0; lives = game.lives || 3; level = 1; clock = clock0 = 0; safe = 0; shield = false; slow = twice = magnet = shake = 0; won = false; sparks = []; floats = []; paper = []; banner = 1.6; state = "play";
+  Object.assign(input, { left: false, right: false, up: false, down: false, fire: false, x: null, y: null, tap: null, press: null, swipe: null, release: null, drag: null }); mode = KINDS[game.kind]; mode.wait = 0; mode.init();
+}
+function meet(o, p) { if (o.role == "good") gain(o.points || 10, p); else if (o.role == "power") power(o.gives, p); else return hurt(p); return true; }
+function drawItem(o, size, x, y, z) { inside(() => { move(x, y, z); let s = size || 1; if (o.role == "power") { part("ball", 0, 0.5 * s, 0, s * 1.5, s * 1.5, s * 1.5, "#80d8ff", { see: 0.28 }); } turn(MODELS[o.emoji] ? clock * 2.5 : 0); grow(s); model(o.emoji); }); }
+function blink() { return state == "play" && safe > 0 && Math.floor(safe * 10) % 2 == 1; }
+function bubble(size) { if (shield) part("ball", 0, 0.5 * size, 0, size * 1.6, size * 1.6, size * 1.6, "#80d8ff", { see: 0.25 }); }
+function shine(to, size) { sunlight.to = to; sunlight.size = size; }
+function follow(at, to, quick) { cam.at = cam.at.map((v, i) => mix(v, at[i], quick)); cam.to = cam.to.map((v, i) => mix(v, to[i], quick)); }
+function ground(x, z) { part("road", x, -0.5, z, 700, 1, 700, neon ? "#12101f" : GROUND, { kind: 3 }); }
+
+// ===== The games =====
+// init: start a level. step: move everything. draw: paint it. hud: texts on top. bot: what the robot tester presses.
+let KINDS = {};
+function put(x, y, z, angle, size, work) { inside(() => { move(x, y, z); if (angle) turn(angle); if (size && size != 1) grow(size); work(); }); }
+function along(from, step, count, near, far, z) { // Scenery on both sides of a road that goes on for ever.
+  let first = Math.floor(-z / step) - 2; for (let i = first; i < first + count; i++) [-1, 1].forEach(k => { let r = chanceOf(i, k), r2 = chanceOf(i, k + 9); put(k * (near + r * (far - near)), 0, -i * step + r2 * step * 0.6, r2 * (PROPS[0] == "tower" ? 0 : 6), from, () => prop(PROPS[Math.floor(chanceOf(i, k + 4) * PROPS.length)], r2)); });
+}
+
+KINDS.sprint = {
+  help: "Change lanes, jump over what is low and slide under the signs.", touchHelp: "Swipe left, right, up and down.", lanes: 2.5,
+  init() { if (level > 1) return; hero = { lane: 0, x: 0, y: 0, vy: 0, z: 0, slide: 0 }; things = []; extra = { next: -30, far: 0 }; this.camera(1); },
+  row() {
+    let z = extra.next, open = Math.floor(random() * 3) - 1, pace = this.pace(); extra.next -= 13 + pace * 0.42;
+    let what = [-1, 0, 1].map(lane => { let r = random(), kind = lane == open ? (r < 0.4 ? "" : r < 0.72 ? "low" : "high") : r < 0.38 ? "block" : r < 0.66 ? "low" : r < 0.78 ? "high" : ""; if (kind) things.push({ role: "bad", kind, lane, x: lane * this.lanes, y: 0, z, emoji: pick(bad).emoji, tone: random() }); return kind; });
+    let lane = open, kind = what[lane + 1], gift = powers.length && random() < 0.16; for (let i = 0; i < 5; i++) { let d = (i - 2) * 1.7, item = gift && i == 2 ? { ...pick(powers), role: "power" } : { ...pick(good), role: "good" }; if (random() < 0.12 && kind == "") continue; things.push({ ...item, x: lane * this.lanes, y: kind == "low" ? 1.75 - d * d * 0.1 : 0.35, z: z + d - (kind == "high" ? 6 : 0), lane }); }
+  },
+  pace() { return 13.5 * Math.pow(speed(), 0.75); },
+  camera(k) { let h = wide ? 3.7 : 4.6, back = wide ? 6.4 : 8; follow([hero.x * 0.65, h + hero.y * 0.25, hero.z + back], [hero.x * 0.8, 1.35 + hero.y * 0.25, hero.z - 7], k); cam.at[2] = hero.z + back; cam.to[2] = hero.z - 7; },
+  step(dt) {
+    let h = hero, pace = this.pace(), before = h.z; h.z -= pace * dt; while (extra.next > h.z - 110) this.row();
+    if (input.press == "left" || input.swipe == "left") { h.lane = Math.max(-1, h.lane - 1); sounds.swish(); } if (input.press == "right" || input.swipe == "right") { h.lane = Math.min(1, h.lane + 1); sounds.swish(); }
+    if (["up", "fire"].includes(input.press) || input.swipe == "up") { if (h.y < 0.05) { h.vy = 9.8; h.slide = 0; sounds.jump(); } } if (input.press == "down" || input.swipe == "down") { h.slide = 0.7; if (h.y > 0) h.vy = -16; sounds.swish(); }
+    h.vy -= 27 * dt; h.y += h.vy * dt; if (h.y <= 0) { h.y = 0; h.vy = 0; } h.slide = Math.max(0, h.slide - dt); let to = h.lane * this.lanes; h.lean = clamp(to - h.x, -1, 1); h.x += clamp(to - h.x, -15 * dt, 15 * dt);
+    if (Math.floor(before / 5) != Math.floor(h.z / 5)) score++;
+    things.forEach(o => {
+      if (magnet > 0 && o.role != "bad" && Math.abs(o.z - h.z) < 9) { o.x += (h.x - o.x) * 9 * dt; o.y += (h.y + 0.3 - o.y) * 9 * dt; }
+      let dz = Math.abs(o.z - h.z), dx = Math.abs(o.x - h.x); if (o.role != "bad") { if (dz < 0.8 && dx < 1 && Math.abs(o.y - h.y) < 1.25) { o.gone = true; meet(o, [o.x, o.y + 0.5, o.z]); } return; }
+      if (dz < 0.62 && dx < 1.35 && (o.kind == "block" ? h.y < 2.6 : o.kind == "low" ? h.y < 0.75 : h.slide <= 0 && h.y < 2.2) && !o.hit) { o.hit = true; hurt([h.x, h.y + 0.8, h.z]); }
+    });
+    things = things.filter(o => !o.gone && o.z < h.z + 7); this.camera(Math.min(1, dt * 9)); checkGoal();
+  },
+  draw() {
+    let h = hero; bend = [Math.sin(clock * 0.12) * 0.0011, 0.0011]; haze = 0.0095; shine([h.x, 0, h.z - 12], 24); ground(0, h.z); part("road", 0, 0.03, h.z - 60, this.lanes * 3 + 0.8, 0.06, 180, neon ? "#1a1430" : ROAD); [-1, 1].forEach(k => { part("road", k * (this.lanes * 1.5 + 0.5), 0.12, h.z - 60, 0.24, 0.24, 180, neon ? glow[0] : "#ffffff", { glow: neon ? 0.9 : 0 }); });
+    let start = Math.floor(h.z / 4) * 4; for (let i = -1; i < 26; i++) [-0.5, 0.5].forEach(k => part("box", k * this.lanes, 0.07, start - i * 4, 0.12, 0.02, 1.8, neon ? glow[1] : "#ffffff", { glow: neon ? 0.8 : 0 })); along(1, 5.5, 22, 7.5, 19, h.z); drift3();
+    things.forEach(o => { if (o.role != "bad") return drawItem(o, 0.75, o.x, o.y, o.z); put(o.x, 0, o.z, 0, 1, () => {
+      if (o.kind == "low") { walk = 0.6; grow(1.25); model(o.emoji); walk = 0; }
+      else if (o.kind == "high") { [-1, 1].forEach(k => part("pipe", k * 1.08, 1.3, 0, 0.14, 2.6, 0.14, "#5a6274")); part("soft", 0, 1.98, 0, 2.3, 0.95, 0.22, neon ? "#ff3fb4" : "#ffcc33", { glow: neon ? 0.35 : 0.08 }); [-0.7, 0, 0.7].forEach(x => part("box", x, 1.98, 0.12, 0.2, 0.9, 0.03, "#23232d", { rz: 0.6 })); }
+      else if (PROPS[0] == "tower") { grow(3.1); model(o.tone < 0.5 ? "bus" : "truck"); } else [[-0.5, 0.55], [0.55, 0.55], [0, 1.6]].forEach(([x, y], i) => { part("tile", x, y, 0, 1.03, 1.03, 1.1, ["#c98a4b", "#b87a3f", "#d59a5c"][i]); part("box", x, y, 0.56, 0.8, 0.14, 0.03, "#8a5a2c", { rz: 0.78 }); part("box", x, y, 0.56, 0.8, 0.14, 0.03, "#8a5a2c", { rz: -0.78 }); });
+    }); });
+    if (!blink()) put(h.x, h.y, h.z, Math.PI, 1.55, () => { walk = h.y > 0 ? 0.4 : 1; roll((h.lean || 0) * -0.18); if (h.slide > 0) { move(0, 0.18, 0.2); tilt(-1.25); } model(HERO); walk = 0; }); put(h.x, h.y, h.z, 0, 1, () => bubble(1.5));
+  },
+  bot() {
+    let h = hero, rows = things.filter(o => o.role == "bad" && !o.hit && o.z < h.z + 0.7), z = Math.max(...rows.map(o => o.z), -1e9), row = rows.filter(o => Math.abs(o.z - z) < 1), far = h.z - z, kind = lane => (row.find(o => o.lane == lane) || {}).kind; if (!row.length) return;
+    let cost = lane => (({ block: 99, low: 1, high: 1 })[kind(lane)] || 0) + Math.abs(lane - h.lane) * 0.4 - (things.some(o => o.role != "bad" && o.lane == lane && Math.abs(o.z - z) < 7) ? 1.5 : 0), to = [-1, 0, 1].sort((a, b) => cost(a) - cost(b))[0];
+    if (to != h.lane && far < this.pace() * 1.1) input.press = to > h.lane ? "right" : "left"; else if (kind(h.lane) == "low" && far < this.pace() * 0.33 && h.y == 0) input.press = "up"; else if (kind(h.lane) == "high" && far < this.pace() * 0.2 && h.slide < 0.3) input.press = "down";
+  }
+};
+
+KINDS.traffic = {
+  help: "Steer through the traffic and collect everything. Passing very close gives extra points.", touchHelp: "Hold the left or the right side of the screen to steer.", sides: true,
+  init() { if (level > 1) return; this.lanes = wide ? 4 : 3; hero = { x: 1.7, z: 0, vx: 0 }; things = []; extra = { next: -60, last: 0 }; this.camera(1); },
+  laneX(i) { return (i - (this.lanes - 1) / 2) * 3.4; }, pace() { return 27 * Math.pow(speed(), 0.7); },
+  camera(k) { let back = wide ? 9.5 : 12; follow([hero.x * 0.75, wide ? 4.6 : 6.4, hero.z + back], [hero.x * 0.85, 1, hero.z - 9], k); cam.at[2] = hero.z + back; cam.to[2] = hero.z - 9; },
+  row() {
+    let order = shuffle(Array.from({ length: this.lanes }, (_, i) => i)), full = 1 + (random() < 0.35 + 0.2 * hard ? 1 : 0), z = hero.z - 135; full = Math.min(full, this.lanes - 1);
+    order.slice(0, full).forEach((lane, i) => { let from = pick(bad); things.push({ ...from, role: "bad", lane, x: this.laneX(lane), z: z - i * 5, sway: from.speed == "fast" ? 0.55 : 0, tone: random() }); }); let lane = order[full], gift = powers.length && random() < 0.14;
+    for (let i = 0; i < 4; i++) things.push({ ...(gift && i == 1 ? { ...pick(powers), role: "power" } : { ...pick(good), role: "good" }), x: this.laneX(lane), z: z + 6 - i * 3.2, lane });
+  },
+  step(dt) {
+    let h = hero, pace = this.pace(), side = input.right - input.left, edge = this.laneX(this.lanes - 1) + 0.6; h.vx = mix(h.vx, side * 12, Math.min(1, dt * 9)); h.x = clamp(h.x + h.vx * dt, -edge, edge); if (Math.abs(h.x) >= edge) h.vx = 0; h.z -= pace * dt; extra.next -= 0; extra.last += pace * dt * 0.6; if (extra.last > 25 + pace * 0.12) { extra.last = 0; this.row(); }
+    if (Math.floor((h.z + pace * dt) / 12) != Math.floor(h.z / 12)) score++;
+    things.forEach(o => {
+      if (o.role == "bad") { o.z -= pace * 0.42 * dt; if (o.sway) o.x = this.laneX(o.lane) + Math.sin(clock * 1.7 + o.tone * 6) * o.sway; let dz = o.z - h.z, dx = Math.abs(o.x - h.x); if (Math.abs(dz) < 3.9 && dx < 1.95 && !o.hit) { o.hit = true; hurt([h.x, 1.2, h.z]); } else if (dz > 3.9 && !o.passed) { o.passed = true; if (dx < 3 && !o.hit) { score += 5; say("Close! +5", [o.x, 2.4, o.z], "#80d8ff"); sounds.swish(); } } return; }
+      if (magnet > 0 && Math.abs(o.z - h.z) < 14) o.x += (h.x - o.x) * 7 * dt; if (Math.abs(o.z - h.z) < 2.6 && Math.abs(o.x - h.x) < 1.7) { o.gone = true; meet(o, [o.x, 1.4, o.z]); }
+    }); things = things.filter(o => !o.gone && o.z < h.z + 14); this.camera(Math.min(1, dt * 7)); checkGoal();
+  },
+  draw() {
+    let h = hero, w = this.lanes * 3.4 + 1.2; bend = [Math.sin(clock * 0.16) * 0.0009, 0.0006]; haze = 0.0072; shine([h.x, 0, h.z - 18], 32); ground(0, h.z); part("road", 0, 0.03, h.z - 90, w, 0.06, 260, neon ? "#15112a" : "#474d5c"); [-1, 1].forEach(k => { part("road", k * (w / 2 - 0.25), 0.08, h.z - 90, 0.16, 0.03, 260, neon ? glow[0] : "#ffffff", { glow: neon ? 0.9 : 0 }); part("road", k * (w / 2 + 0.4), 0.55, h.z - 90, 0.12, 0.3, 260, neon ? glow[1] : "#c9d1dc", { glow: neon ? 0.5 : 0 }); });
+    let start = Math.floor(h.z / 6) * 6; for (let i = -2; i < 26; i++) for (let l = 1; l < this.lanes; l++) part("box", (l - this.lanes / 2) * 3.4, 0.08, start - i * 6, 0.16, 0.02, 2.6, neon ? glow[1] : "#ffffff", { glow: neon ? 0.8 : 0 }); along(1.25, 8, 22, w / 2 + 4.5, w / 2 + 20, h.z); drift3();
+    things.forEach(o => { if (o.role != "bad") return drawItem(o, 1.3, o.x, 0.3, o.z); put(o.x, 0.06, o.z, Math.PI, [...CARS, "truck", "bus"].includes(o.emoji) ? 4.2 : 3, () => { walk = 1; model(CARS.includes(o.emoji) && o.tone > 0.8 ? "truck" : o.emoji); walk = 0; }); });
+    if (!blink()) put(h.x, 0.06, h.z, Math.PI - h.vx * 0.022, 4.2, () => { roll(h.vx * 0.006); ride(HERO); }); put(h.x, 0, h.z, 0, 1, () => bubble(3));
+  },
+  bot() {
+    let h = hero, free = i => { let near = things.filter(o => o.role == "bad" && o.lane == i && o.z < h.z + 5.5).map(o => h.z - o.z); return Math.min(90, ...near); }, now = Array.from({ length: this.lanes }, (_, i) => i).sort((a, b) => Math.abs(this.laneX(a) - h.x) - Math.abs(this.laneX(b) - h.x))[0], best = now, value = -1e9;
+    for (let i = 0; i < this.lanes; i++) { let v = Math.min(free(i), 60) - Math.abs(i - now) * 6; for (let k = Math.min(i, now); k <= Math.max(i, now); k++) if (k != now && free(k) < 7 + Math.abs(k - now) * 3) v = -1e6; if (things.some(o => o.role != "bad" && o.lane == i && h.z - o.z > 0 && h.z - o.z < 40)) v += 9; if (v > value) { value = v; best = i; } }
+    let d = this.laneX(best) - h.x - h.vx * 0.1; input.left = d < -0.25; input.right = d > 0.25;
+  }
+};
+
+KINDS.fighter = {
+  help: "Fly through space. Your ship shoots by itself: aim, collect and don't get hit.", touchHelp: "Drag your finger to fly.", hover: true,
+  init() { if (level > 1) return; this.bx = wide ? 8.6 : 4.7; this.by = wide ? 4.3 : 6.8; hero = { x: 0, y: 0, vx: 0, vy: 0 }; things = []; extra = { shots: [], fire: [], gun: 0, boss: null }; wait = 1; cam.at = [0, 1.6, 13]; cam.to = [0, 0.4, -20]; },
+  pace() { return 21 * Math.pow(speed(), 0.8); },
+  step(dt) {
+    let h = hero, wx = input.right - input.left, wy = input.up - input.down; if (input.x !== null) { let d = 13, tx = (input.x / W * 2 - 1) * lens[0] * d, ty = (1 - input.y / H * 2) * lens[1] * d + 0.8; wx = clamp((tx - h.x) * 0.9, -1, 1); wy = clamp((ty - h.y) * 0.9, -1, 1); }
+    h.vx = mix(h.vx, wx * 14, Math.min(1, dt * 8)); h.vy = mix(h.vy, wy * 12, Math.min(1, dt * 8)); h.x = clamp(h.x + h.vx * dt, -this.bx, this.bx); h.y = clamp(h.y + h.vy * dt, -this.by, this.by);
+    let last = level >= LEVELS && score >= game.target; if (last && !extra.boss) { let hp = Math.round(26 * hard); extra.boss = { emoji: game.boss || "monster", x: 0, y: 1, z: -110, hits: hp, all: hp, gun: 2, role: "bad", size: 9 }; things = things.filter(o => o.role != "bad"); banner = 1.6; }
+    wait -= dt; if (wait <= 0 && !extra.boss) { let r = random(), from = powers.length && r < 0.07 ? { ...pick(powers), role: "power" } : r < 0.34 ? { ...pick(good), role: "good" } : { ...pick(bad), role: "bad" }, x = between(-this.bx, this.bx), y = between(-this.by, this.by); if (random() < 0.45) { x = clamp(h.x + between(-2, 2), -this.bx, this.bx); y = clamp(h.y + between(-2, 2), -this.by, this.by); } things.push({ ...from, x, y, x0: x, y0: y, z: -120, wave: from.role == "bad" && random() < 0.5 ? between(0.8, 2.2) : 0, tone: random() * 6, hits: from.hits || 1, gun: between(1.5, 4), fast: { slow: 0.75, fast: 1.35 }[from.speed] || 1, size: from.role == "bad" ? 3.1 * ({ small: 0.75, big: 1.4 }[from.size] || 1) : 1.6 }); wait = 0.72 / Math.sqrt(speed()); }
+    extra.gun -= dt; if (extra.gun <= 0) { extra.gun = 0.19; extra.shots.push({ x: h.x, y: h.y, z: -1.5 }); sounds.shot(); }
+    let targets = extra.boss ? [...things, extra.boss] : things;
+    extra.shots.forEach(s => { s.z -= 105 * dt; let aim = targets.filter(o => o.role == "bad" && o.z < s.z && s.z - o.z < 45 && Math.hypot(o.x - s.x, o.y - s.y) < 2.4 + o.size * 0.3).sort((a, b) => b.z - a.z)[0]; if (aim) { s.x += clamp(aim.x - s.x, -9 * dt, 9 * dt); s.y += clamp(aim.y - s.y, -9 * dt, 9 * dt); } targets.forEach(o => { if (!s.gone && o.role == "bad" && !o.gone && Math.abs(o.z - s.z) < 2.4 && Math.hypot(o.x - s.x, o.y - s.y) < o.size * 0.62) { s.gone = true; o.hits--; o.flash = 0.12; burst([s.x, s.y, o.z + 1], "#ffb13c", 5); if (o.hits <= 0) { o.gone = true; sounds.boom(); burst([o.x, o.y, o.z], "#ff8a3c", 26, 9); gain(o == extra.boss ? 100 : o.points || 10, [o.x, o.y, o.z], true); if (o == extra.boss) finish(true); } } }); }); extra.shots = extra.shots.filter(s => !s.gone && s.z > -125); if (state != "play") return;
+    things.forEach(o => { o.z += this.pace() * (o.fast || 1) * dt; if (o.flash) o.flash = Math.max(0, o.flash - dt); if (o.wave) { o.x = clamp(o.x0 + Math.sin(clock * 1.6 + o.tone) * o.wave, -this.bx, this.bx); o.y = clamp(o.y0 + Math.cos(clock * 1.3 + o.tone) * o.wave, -this.by, this.by); } if (magnet > 0 && o.role != "bad" && o.z > -30) { o.x += (h.x - o.x) * 4 * dt; o.y += (h.y - o.y) * 4 * dt; } if (o.role == "bad" && o.emoji != "meteor" && o.emoji != "rock" && hard > 0.9) { o.gun -= dt; if (o.gun <= 0 && o.z < -35) { o.gun = 9; this.shoot(o, 34); } } if (Math.abs(o.z) < 1.5 && Math.hypot(o.x - h.x, o.y - h.y) < (o.role == "bad" ? o.size * 0.36 + 0.55 : 1.9)) { o.gone = true; meet(o, [o.x, o.y, 0]); } });
+    if (extra.boss) { let b = extra.boss; b.z = Math.min(-46, b.z + 30 * dt); b.x = Math.sin(clock * 0.7) * this.bx * 0.7; b.y = Math.sin(clock * 1.1) * this.by * 0.35; b.flash = Math.max(0, (b.flash || 0) - dt); b.gun -= dt; if (b.gun <= 0 && b.z > -50) { b.gun = 1.5 / hard; [-1, 0, 1].forEach(k => this.shoot({ ...b, x: b.x + k * 2 }, 30, k * 3)); if (random() < 0.4) things.push({ ...pick(powers.length ? powers : [{ emoji: "heart", gives: "life" }]), role: "power", x: between(-this.bx, this.bx) * 0.7, y: 0, z: -46, size: 1.6 }); } }
+    extra.fire.forEach(f => { f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt; if (Math.abs(f.z) < 0.9 && Math.hypot(f.x - h.x, f.y - h.y) < 0.85) { f.gone = true; hurt([h.x, h.y, 0]); } }); extra.fire = extra.fire.filter(f => !f.gone && f.z < 8); things = things.filter(o => !o.gone && o.z < 9); if (!extra.boss && level < LEVELS) checkGoal();
+  },
+  shoot(o, fast, off) { let t = -o.z / fast; extra.fire.push({ x: o.x, y: o.y, z: o.z, vx: (hero.x + (off || 0) - o.x) / t, vy: (hero.y - o.y) / t, vz: fast }); },
+  draw() {
+    let h = hero; bend = [0, 0]; haze = 0.0065; shine([h.x, h.y, -14], 26); plainSky = false; let far = clock * 60; for (let i = 0; i < 70; i++) { let a = chanceOf(i, 1) * TAU, r = 11 + chanceOf(i, 2) * 40, z = (chanceOf(i, 3) * 200 + far * (0.7 + chanceOf(i, 5) * 0.6)) % 200 - 180; part("box", Math.cos(a) * r, Math.sin(a) * r, z, 0.07, 0.07, 3.2, i % 3 ? "#cfe3ff" : neon ? glow[0] : "#ffe0b0", { glow: 0.8 }); }
+    for (let i = 0; i < 16; i++) { let z = (i * 14 + clock * 21) % 224 - 200, n = i + Math.floor((i * 14 + clock * 21) / 224) * 16, a = chanceOf(n, 1) * TAU, r = 17 + chanceOf(n, 2) * 16; put(Math.cos(a) * r, Math.sin(a) * r * 0.7 - 2, z, 0, 1, () => { if (game.place == "sky") { grow(2.5); prop("cloud", 0); } else if (["space", "night", "volcano"].includes(game.place) || neon) { let s = 2 + chanceOf(n, 3) * 4; part("stone", 0, 0, 0, s, s, s, neon ? glow[1] : "#7c7395", { rx: clock * 0.4 + n, ry: n }); } else { grow(1.4); prop(PROPS[n % PROPS.length], chanceOf(n, 7)); } }); } if (game.place == "space") drift3();
+    things.forEach(o => { if (o.role != "bad") return drawItem(o, o.size, o.x, o.y - o.size / 2, o.z); this.foe(o); }); if (extra.boss && !extra.boss.gone) this.foe(extra.boss);
+    extra.shots.forEach(s => part("pill", s.x, s.y, s.z, 0.17, 2.2, 0.17, neon ? "#5ef2ff" : "#ffe56b", { rx: 1.57, glow: 1 })); extra.fire.forEach(f => part("ball", f.x, f.y, f.z, 0.75, 0.75, 0.75, "#ff4f5e", { glow: 0.95 }));
+    if (!blink()) put(h.x, h.y - 0.7, 0, Math.PI, 2.6, () => { move(0, 0.3, 0); roll(h.vx * 0.04); tilt(h.vy * -0.025); move(0, -0.5, 0); ride(HERO, "ship"); }); put(h.x, h.y - 1.2, 0, 0, 1, () => bubble(2.4));
+  },
+  foe(o) { put(o.x, o.y - o.size / 2, o.z, 0, o.size, () => { if (o.flash) ghostly = "#ffffff"; walk = 0.5; if (o.emoji == "rocket") ride("rocket", "ship"); else model(o.emoji); walk = 0; ghostly = null; }); if (o.hits > 1 && o.all === undefined) part("box", o.x, o.y + o.size * 0.65, o.z, o.hits * 0.5, 0.18, 0.1, "#ff5252", { glow: 0.8 }); },
+  hud() { let b = extra.boss; if (b) { box(W / 2 - 220, 100, 440, 26, "rgba(10,12,30,0.6)", 13); box(W / 2 - 215, 105, 430 * clamp(b.hits / b.all, 0, 1), 16, "#ff5252", 8); } let p = onScreen([hero.x, hero.y, -45]); if (p && state == "play") { ctx.strokeStyle = "rgba(255,255,255,0.75)"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(p.x, p.y, 20, 0, TAU); ctx.stroke(); } },
+  bot() {
+    let h = hero, all = extra.boss ? [...things, extra.boss] : things, spots = [[h.x, h.y]]; all.forEach(o => { if (o.z < -8 && o.z > -100) spots.push([o.x, o.y]); }); for (let i = 0; i < 6; i++) spots.push([between(-this.bx, this.bx), between(-this.by, this.by)]);
+    let value = ([x, y]) => { let v = -Math.hypot(x - h.x, y - h.y) * 0.35; all.forEach(o => { let d = Math.hypot(o.x - x, o.y - y), t = -o.z; if (t < -2) return; if (o.role == "bad") { if (t < 26 && d < o.size * 0.4 + 1.6) v -= 40 - t; else if (t > 14 && d < 1.8) v += 7 - t * 0.03; } else if (d < 1.4 && t < 45) v += 8; }); extra.fire.forEach(f => { let t = -f.z / f.vz; if (t > -0.05 && t < 0.9 && Math.hypot(f.x + f.vx * t - x, f.y + f.vy * t - y) < 1.7) v -= 50; }); return v; };
+    let [x, y] = spots.sort((a, b) => value(b) - value(a))[0], dx = x - h.x - h.vx * 0.09, dy = y - h.y - h.vy * 0.09; input.left = dx < -0.3; input.right = dx > 0.3; input.up = dy > 0.3; input.down = dy < -0.3;
+  }
+};
+
+// Race tracks come from the name of the game, so friends with the same file have the same tracks.
+function makeTrack(n) {
+  let keep = seed, made = null; seed = hash(game.title) + n * 977; for (let tries = 0; tries < 400 && !made; tries++) {
+    let count = 9 + Math.floor(random() * 3), corner = Array.from({ length: count }, (_, i) => { let a = (i + between(-0.22, 0.22)) / count * TAU, r = between(38, 84) + n * 3; return [Math.cos(a) * r * 1.15, Math.sin(a) * r]; }), raw = [];
+    for (let i = 0; i < count; i++) for (let k = 0; k < 30; k++) { let t = k / 30, [a, b, c, d] = [-1, 0, 1, 2].map(o => corner[(i + o + count) % count]); raw.push([0, 1].map(j => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t))); }
+    let points = [raw[0]], rest = 0; for (let i = 1; i <= raw.length; i++) { let a = raw[i - 1], b = raw[i % raw.length], d = Math.hypot(b[0] - a[0], b[1] - a[1]), at = 2 - rest; while (at <= d) { points.push([mix(a[0], b[0], at / d), mix(a[1], b[1], at / d)]); at += 2; } rest = d - (at - 2); }
+    let N = points.length, way = points.map((p, i) => { let q = points[(i + 1) % N]; return Math.atan2(q[0] - p[0], q[1] - p[1]); }), curve = way.map((a, i) => turnTo(way[(i - 3 + N) % N], way[(i + 3) % N])); if (curve.some(c => Math.abs(c) > 12 / 13)) continue; let close = false; for (let i = 0; i < N && !close; i += 3) for (let j = i + 14; j < N; j += 3) if (Math.min(j - i, N - j + i) > 14 && Math.hypot(points[i][0] - points[j][0], points[i][1] - points[j][1]) < 21) { close = true; break; } if (close) continue; made = { points, way, curve, N, long: N * 2 };
+  }
+  if (!made) { let N = 180, points = Array.from({ length: N }, (_, i) => { let a = i / N * TAU; return [Math.cos(a) * 65, Math.sin(a) * 50]; }), way = points.map((p, i) => { let q = points[(i + 1) % N]; return Math.atan2(q[0] - p[0], q[1] - p[1]); }); made = { points, way, curve: way.map((a, i) => turnTo(way[(i - 3 + N) % N], way[(i + 3) % N])), N, long: N * 2 }; }
+  made.straight = made.curve.map((_, i) => i).sort((a, b) => { let s = i => { let v = 0; for (let k = -4; k < 14; k++) v += Math.abs(made.curve[(i + k + made.N) % made.N]); return v; }; return s(a) - s(b); })[0]; let s = made.straight; ["points", "way", "curve"].forEach(k => { made[k] = [...made[k].slice(s), ...made[k].slice(0, s)]; }); seed = keep; return made;
+}
+KINDS.drift = {
+  help: "Beat the ghost car in two laps. Brake in a corner to drift: a long drift gives a turbo.", touchHelp: "Hold the left or right side to steer. Hold both sides to drift.", sides: true, both: true, WIDTH: 11, LAPS: 2, friend: null,
+  init() { extra = { track: makeTrack(level), time: 0, lap: 1, at: 0, done: 0, skid: [], ghost: [], turbo: 0, charge: 0, wrong: 0, go: 3 }; let t = extra.track; this.reset(0); extra.limit = Math.round(t.long * this.LAPS / (30 * { easy: 0.62, medium: 0.74, hard: 0.83 }[game.difficulty] || 21) + 3); extra.rival = this.saved(); things = []; for (let i = 24; i < t.N - 12; i += 26) { let side = (chanceOf(i, level) - 0.5) * 6; things.push({ ...pick(good), role: "good", i, side, x: t.points[i][0] + Math.cos(t.way[i]) * side, z: t.points[i][1] - Math.sin(t.way[i]) * side, off: 0 }); } this.camera(1); },
+  reset(i) { let t = extra.track, [x, z] = t.points[i]; hero = { x, z, h: t.way[i], vx: 0, vz: 0, s: 0, slip: 0, face: t.way[i] }; },
+  camera(k) { let h = hero, back = wide ? 9.5 : 12, a = h.face; follow([h.x - Math.sin(a) * back, wide ? 4.6 : 6.5, h.z - Math.cos(a) * back], [h.x + Math.sin(a) * 6, 0.8, h.z + Math.cos(a) * 6], k); },
+  key() { return `ghost:${game.title}:${level}`; }, mine: [],
+  saved() { let from = this.friend && this.friend[level]; if (from) return { rows: from, name: "Friend" }; try { let rows = JSON.parse(localStorage.getItem(this.key()) || "null"); if (rows && rows.length > 5) return { rows, name: "Your best" }; } catch (e) { /* private window */ } return null; },
+  rivalAt(t) { let r = extra.rival; if (r) { let k = Math.min(t / 0.25, r.rows.length - 1.001), i = Math.floor(k), a = r.rows[i], b = r.rows[i + 1] || a; return [mix(a[0], b[0], k - i), mix(a[1], b[1], k - i), a[2] + turnTo(a[2], b[2]) * (k - i)]; } let track = extra.track, k = Math.min(1, Math.max(0, t) / extra.limit) * track.N * this.LAPS, i = Math.floor(k) % track.N, p = track.points[i], q = track.points[(i + 1) % track.N]; return [mix(p[0], q[0], k % 1), mix(p[1], q[1], k % 1), track.way[i]]; },
+  step(dt) {
+    let h = hero, t = extra.track; if (extra.go > 0) { let was = Math.ceil(extra.go); extra.go -= dt; if (Math.ceil(extra.go) != was) extra.go > 0 ? sounds.tap() : sounds.power(); this.camera(Math.min(1, dt * 5)); return; } extra.time += dt;
+    let n = 2; for (let k = 0; k < n; k++) this.drive(dt / n); let i = extra.at, near = 1e9, found = i; for (let k = -12; k <= 12; k++) { let j = (i + k + t.N) % t.N, d = Math.hypot(t.points[j][0] - h.x, t.points[j][1] - h.z); if (d < near) { near = d; found = j; } }
+    let step = (found - i + t.N * 1.5) % t.N - t.N / 2; extra.done += step; extra.at = found; extra.off = near > this.WIDTH / 2 + 0.4; if (near > 17) { this.reset(found); say("Back on the road", [h.x, 2, h.z]); }
+    if (extra.time / 0.25 >= extra.ghost.length) extra.ghost.push([Math.round(h.x * 50) / 50, Math.round(h.z * 50) / 50, Math.round(h.h * 100) / 100]); let lap = Math.floor(extra.done / t.N) + 1; if (lap > extra.lap && lap <= this.LAPS) { say("Last lap!", [h.x, 3, h.z], "#ffe082"); sounds.power(); } extra.lap = Math.max(extra.lap, lap);
+    things.forEach(o => { o.off = Math.max(0, o.off - dt); if (!o.off && Math.hypot(o.x - h.x, o.z - h.z) < 2.4) { o.off = 12; gain(o.points || 10, [o.x, 1.5, o.z]); extra.turbo = Math.max(extra.turbo, 0.6); } }); this.camera(Math.min(1, dt * 6));
+    let rivalTime = extra.rival ? (extra.rival.rows.length - 1) * 0.25 : extra.limit; extra.goalTime = extra.rival && extra.rival.name == "Friend" ? rivalTime : extra.limit;
+    if (extra.done >= t.N * this.LAPS) { let time = extra.time, old = extra.rival && extra.rival.name != "Friend" ? rivalTime : 1e9; this.mine[level] = extra.ghost.slice(); if (time < old) try { localStorage.setItem(this.key(), JSON.stringify(extra.ghost)); } catch (e) { /* private window */ } score += Math.max(10, Math.round(100 + (extra.goalTime - time) * 10)); say(`${time.toFixed(1)} seconds`, [h.x, 3, h.z], "#ffe082"); return nextLevel(); }
+    if (extra.time > extra.goalTime) { let l = lives; safe = 0; shield = false; hurt([h.x, 1.5, h.z]); if (state == "play" && lives < l) { this.init(); say("Too slow, try again", [hero.x, 3, hero.z], "#ff8a80"); } }
+  },
+  drive(dt) {
+    let h = hero, both = input.left && input.right, side = both ? (extra.side || 0) : input.left - input.right, brake = input.down || input.fire || both; if (!both && side) extra.side = side; h.s = mix(h.s, side, Math.min(1, dt * 9)); let fx = Math.sin(h.h), fz = Math.cos(h.h), v = h.vx * fx + h.vz * fz, sx = h.vx * fz - h.vz * fx, top = 30 * (extra.turbo > 0 ? 1.28 : 1) * (extra.off ? 0.52 : 1), drifting = Math.abs(sx) > 3.2 && v > 9;
+    h.h += h.s * (brake ? 2.75 : 1.95) * clamp(v / 11, -0.4, 1) * dt; v += (v < top ? (extra.turbo > 0 ? 34 : 15) * (1 - v / (top * 1.25)) : -16) * dt; if (brake) v -= (v > 14 ? 15 : 9) * dt * (Math.abs(h.s) > 0.3 ? 0.75 : 1.4); fx = Math.sin(h.h); fz = Math.cos(h.h); let ox = h.vx, oz = h.vz; h.vx = fx * v + fz * sx; h.vz = fz * v - fx * sx; let keepSide = ox * fz - oz * fx; keepSide = keepSide * Math.exp(-(brake || (drifting && side) ? 2.7 : 6.5) * dt); h.vx = fx * v + fz * keepSide; h.vz = fz * v - fx * keepSide;
+    h.x += h.vx * dt; h.z += h.vz * dt; h.slip = keepSide; h.v = v; extra.turbo = Math.max(0, extra.turbo - dt); h.face += turnTo(h.face, h.h - clamp(keepSide * 0.02, -0.4, 0.4)) * Math.min(1, dt * 5);
+    if (Math.abs(keepSide) > 3.2 && v > 9) { extra.charge += dt; if (Math.random() < 0.5) extra.skid.push([h.x - fx * 1.4, h.z - fz * 1.4, h.h]); if (extra.skid.length > 260) extra.skid.shift(); } else if (extra.charge > 0) { if (extra.charge > 0.45) { let p = Math.round(extra.charge * 10); extra.turbo = Math.min(1.6, 0.4 + extra.charge * 0.6); score += p; say(`Drift +${p}`, [h.x, 2.4, h.z], "#80d8ff"); sounds.power(); } extra.charge = 0; }
+  },
+  draw() {
+    let h = hero, t = extra.track; bend = [0, 0]; haze = 0.0062; shine([h.x + Math.sin(h.face) * 12, 0, h.z + Math.cos(h.face) * 12], 32); ground(0, 0);
+    still("track" + level, () => { t.points.forEach(([x, z], i) => { let a = t.way[i], c = Math.abs(t.curve[i]) > 0.16; part("plain", x, 0.02 + (i % 2) * 0.004, z, this.WIDTH, 0.05, 2.9, neon ? "#17122c" : "#4a505f", { ry: a }); [-1, 1].forEach(k => { let d = k * this.WIDTH / 2; part("box", x + Math.cos(a) * d, 0.07, z - Math.sin(a) * d, c ? 0.9 : 0.3, 0.12, 2.25, neon ? (k > 0 ? glow[0] : glow[1]) : c && i % 2 ? "#e53935" : "#ffffff", { ry: a, glow: neon ? 0.75 : 0 }); }); if (i % 4 == 0) part("box", x, 0.06, z, 0.18, 0.02, 2, neon ? "#5a4a9a" : "#c9ced8", { ry: a }); });
+      let a = t.way[0], [x, z] = t.points[0]; put(x, 0.07, z, a, 1, () => { for (let i = 0; i < 11; i++) for (let j = 0; j < 2; j++) part("box", i - 5, 0, j - 0.5, 1, 0.03, 1, (i + j) % 2 ? "#ffffff" : "#15151c", { glow: neon && (i + j) % 2 ? 0.4 : 0 }); [-1, 1].forEach(k => part("pipe", k * 6.6, 3, 0, 0.4, 6, 0.4, "#5a6274")); part("soft", 0, 5.6, 0, 13.6, 1.3, 0.4, neon ? "#ff3fb4" : "#e53935", { glow: neon ? 0.5 : 0 }); for (let i = 0; i < 14; i++) part("box", i - 6.5, 5.6, -0.22, 0.5, 0.5, 0.04, i % 2 ? "#ffffff" : "#23232d"); });
+      for (let i = 0; i < 230; i++) { let a = chanceOf(i, level) * TAU, r = 6 + Math.sqrt(chanceOf(i, level + 20)) * 135, x = Math.cos(a) * r, z = Math.sin(a) * r, kind = PROPS[Math.floor(chanceOf(i, 7) * PROPS.length)], d = Math.min(...t.points.map(p => Math.hypot(p[0] - x, p[1] - z))); if (d > (kind == "tower" || kind == "mesa" ? 13 : 9.5) && (kind != "tower" || d > 17 || r > 60)) put(x, 0, z, kind == "tower" ? 0 : chanceOf(i, 8) * 6, kind == "tower" ? 1.3 : 1.35, () => prop(kind, chanceOf(i, 9))); } });
+    extra.skid.forEach(([x, z, a]) => [-1, 1].forEach(k => part("box", x + Math.cos(a) * k * 0.85, 0.085, z - Math.sin(a) * k * 0.85, 0.3, 0.01, 0.95, neon ? "#ff7ad9" : "#23252e", { ry: a, glow: neon ? 0.5 : 0 }))); things.forEach(o => { if (!o.off) drawItem(o, 1.3, o.x, 0.4, o.z); });
+    if (state == "play") { let [x, z, a] = this.rivalAt(extra.time); seeThrough = 0.42; ghostly = extra.rival ? "#ffe082" : "#80d8ff"; if (Math.hypot(x - cam.at[0], z - cam.at[2]) > 8) put(x, 0.06, z, a, 4, () => model("bluecar")); seeThrough = 1; ghostly = null; }
+    if (Math.abs(h.slip) > 3.2 || extra.turbo > 0) for (let i = 0; i < 3; i++) { let r = Math.random(); part("ball", h.x - Math.sin(h.h) * (1.9 + r) + (Math.random() - 0.5), 0.4 + r * 0.4, h.z - Math.cos(h.h) * (1.9 + r) + (Math.random() - 0.5), 0.6 + r, 0.5 + r, 0.6 + r, extra.turbo > 0 ? "#ffb13c" : "#e8edf5", { see: 0.35 }); }
+    put(h.x, 0.06, h.z, h.h, 4, () => { roll(clamp(h.slip * 0.012, -0.12, 0.12)); ride(HERO); });
+  },
+  hud() {
+    let t = extra.track, limit = extra.goalTime || extra.limit; words(`Lap ${Math.min(extra.lap, this.LAPS)}/${this.LAPS}`, 26, 122, 34, "#fff", "left"); outlined(extra.time.toFixed(1), W / 2, 122, 46, extra.time > limit - 6 ? "#ff8a80" : "#fff"); outlined(`Beat ${limit.toFixed(1)}`, W / 2, 164, 26, "#ffe082"); if (extra.rival) words(`Ghost: ${extra.rival.name}`, 26, 160, 22, "#ffe082", "left"); if (extra.go > 0 && state == "play") outlined(String(Math.ceil(extra.go)), W / 2, H * 0.33, 130, "#ffe082"); else if (extra.time < 0.9 && state == "play") outlined("Go!", W / 2, H * 0.33, 110, "#b9f6ca");
+    let s = wide ? 0.95 : 0.85, x0 = W - 110 * s - 26, y0 = 104 + 100 * s, dot = (x, z, c, r) => circle(x0 - x * s, y0 - z * s, r, c); box(x0 - 112 * s, y0 - 98 * s, 224 * s, 196 * s, "rgba(10,12,30,0.4)", 18); ctx.strokeStyle = "rgba(255,255,255,0.75)"; ctx.lineWidth = 6; ctx.lineJoin = "round"; ctx.beginPath(); t.points.forEach(([x, z]) => ctx.lineTo(x0 - x * s, y0 - z * s)); ctx.closePath(); ctx.stroke(); let g = this.rivalAt(extra.time); dot(g[0], g[1], "#80d8ff", 8); dot(hero.x, hero.z, "#ff5252", 9);
+    let v = Math.round(Math.abs(hero.v || 0) * 6); words(v + " km/h", W - 26, H - 34, 34, "#fff", "right"); if (extra.charge > 0.1) { box(W / 2 - 130, H - 60, 260, 24, "rgba(10,12,30,0.6)", 12); box(W / 2 - 126, H - 56, 252 * clamp(extra.charge / 2, 0, 1), 16, extra.charge > 0.45 ? "#80d8ff" : "#fff", 8); }
+  },
+  code() { // Rounded positions, four times per second, as text that can be sent to a friend.
+    let all = []; for (let n = 1; n <= LEVELS; n++) { let rows = this.mine[n]; try { rows = JSON.parse(localStorage.getItem(`ghost:${game.title}:${n}`) || "null") || rows; } catch (e) { /* private window */ } if (!rows) { all.push(""); continue; } let list = new Int16Array(rows.flatMap(r => [r[0] * 50, r[1] * 50, turnTo(0, r[2]) * 100])), text = ""; new Uint8Array(list.buffer).forEach(b => { text += String.fromCharCode(b); }); all.push(btoa(text)); } return `GHOST.${hash(game.title)}.` + all.join(".");
+  },
+  read(text) { let [tag, name, ...all] = String(text || "").trim().split("."); if (tag != "GHOST" || Number(name) != hash(game.title)) return false; this.friend = {}; try { all.forEach((t, i) => { if (!t) return; let raw = atob(t), list = new Int16Array(Uint8Array.from(raw, c => c.charCodeAt(0)).buffer), rows = []; for (let k = 0; k + 2 < list.length; k += 3) rows.push([list[k] / 50, list[k + 1] / 50, list[k + 2] / 100]); if (rows.length > 5) this.friend[i + 1] = rows; }); } catch (e) { this.friend = null; return false; } return Object.keys(this.friend).length > 0; },
+  bot() { let h = hero, t = extra.track, v = h.v || 0, ahead = Math.round((7 + v * 0.42) / 2), p = t.points[(extra.at + ahead) % t.N], d = turnTo(h.h, Math.atan2(p[0] - h.x, p[1] - h.z)) , sharp = 0; for (let k = 2; k < 11; k++) sharp = Math.max(sharp, Math.abs(t.curve[(extra.at + k) % t.N])); input.left = d > 0.045; input.right = d < -0.045; input.down = v > 31 - sharp * 21; }
+};
+
+KINDS.planet = {
+  help: "Pick up each parcel and take it to the house with the light, before the time is up.", touchHelp: "Drag your finger to run, tap Jump to jump.", stick: true, pads: { up: "Jump" }, R: 15,
+  spot() { let y = between(-1, 1), a = between(0, TAU), r = Math.sqrt(1 - y * y); return [Math.cos(a) * r, y, Math.sin(a) * r]; },
+  far(a, b) { return Math.acos(clamp(dot(a, b), -1, 1)) * this.R; }, flat(p, v) { let d = dot(v, p); return unit(v.map((x, i) => x - p[i] * d)); },
+  init() {
+    let R = this.R; forget(); hero = { p: [0, 1, 0], f: [0, 0, -1], cam: [0, 0, -1], h: 0, vh: 0, go: 0 }; extra = { houses: [], stuff: [], left: 2 + level, carry: null, job: null, time: 0 }; things = []; let free = (p, d) => this.far(p, hero.p) > 4 && [...extra.houses, ...extra.stuff].every(o => this.far(o.p, p) > d);
+    for (let n = 0; n < 500 && extra.houses.length < 7; n++) { let p = this.spot(); if (free(p, 9)) extra.houses.push({ p, r: 1.75, f: this.flat(p, this.spot()), tone: extra.houses.length }); } let some = PROPS.filter(k => !["tower", "mesa", "house"].includes(k)); if (!some.length) some = ["tree", "lamp"]; for (let n = 0; n < 900 && extra.stuff.length < 58; n++) { let p = this.spot(), kind = pick(some); if (free(p, 2.9)) extra.stuff.push({ p, kind, f: this.flat(p, this.spot()), r: ["bush", "flower", "crater"].includes(kind) ? 0 : 0.85, k: random() }); }
+    for (let i = 0; i < 2 + level + (hard > 1); i++) { let from = bad[i % bad.length], p = this.spot(); while (this.far(p, hero.p) < 14) p = this.spot(); things.push({ ...from, role: "bad", p, f: this.flat(p, this.spot()), wait: 0 }); } for (let i = 0; i < 9; i++) things.push({ ...(powers.length && i == 0 ? { ...pick(powers), role: "power" } : { ...pick(good), role: "good" }), p: this.spot() }); this.job(); this.camera(1);
+  },
+  job() { let near = extra.houses.filter(o => o != (extra.job && extra.job.to) && this.far(o.p, hero.p) > 6), from = pick(near), to = pick(extra.houses.filter(o => o != from && this.far(o.p, from.p) > 9)) || extra.houses.find(o => o != from); extra.job = { from, to, look: pick(good) }; extra.carry = null; extra.time = extra.all = (this.far(hero.p, from.p) + this.far(from.p, to.p)) / 6 * (1.45 + 0.75 / hard) + 8; },
+  target() { return extra.carry ? extra.job.to : extra.job.from; },
+  door(o) { let v = o.p.map((x, i) => x + o.f[i] * 2.5 / this.R); return unit(v); },
+  camera(k) { let h = hero, R = this.R, back = wide ? 8.2 : 9.4, up = wide ? 5.4 : 7.2, at = h.p.map((v, i) => v * (R + up) - h.cam[i] * back), to = h.p.map((v, i) => v * (R + 1.2) + h.cam[i] * 2.5); follow(at, to, k); cam.up = unit(cam.up.map((v, i) => mix(v, h.p[i], k))); },
+  walk(o, dir, far) { let k = far / this.R; o.p = unit(o.p.map((v, i) => v + dir[i] * k)); },
+  step(dt) {
+    let h = hero, side = unit(cross(h.cam, h.p)), mx = input.right - input.left, my = input.up - input.down; if (input.down_at && input.x !== null) { mx = clamp((input.x - input.down_at.x) / 70, -1, 1); my = clamp((input.down_at.y - input.y) / 70, -1, 1); } if (input.want) [mx, my] = input.want; let size = Math.min(1, Math.hypot(mx, my)); h.go = mix(h.go, size, Math.min(1, dt * 10));
+    if ((input.press == "fire" || (input.press == "up" && touch)) && h.h == 0) { h.vh = 9; sounds.jump(); } h.vh -= 24 * dt; h.h = Math.max(0, h.h + h.vh * dt); if (h.h == 0) h.vh = 0;
+    if (size > 0.12) { let dir = unit([0, 1, 2].map(i => h.cam[i] * my + side[i] * mx)); h.f = this.flat(h.p, h.f.map((v, i) => mix(v, dir[i], Math.min(1, dt * 12)) + 1e-4)); this.walk(h, dir, 6.6 * size * dt); if (my > -0.6) h.cam = h.cam.map((v, i) => v + side[i] * mx * dt * 1.15); }
+    [...extra.houses, ...extra.stuff].forEach(o => { if (!o.r || (h.h > 1.2 && o.kind)) return; let d = this.far(o.p, h.p); if (d < o.r + 0.4) this.walk(h, this.flat(h.p, h.p.map((v, i) => v - o.p[i] + 1e-5)), o.r + 0.4 - d); }); h.cam = this.flat(h.p, h.cam); h.f = this.flat(h.p, h.f);
+    things.forEach(o => { if (o.role == "bad") { o.wait -= dt; let d = this.far(o.p, h.p); if (o.wait <= 0) { o.wait = between(1, 3); let s = cross(o.p, o.f), a = between(-1.2, 1.2); o.f = unit(o.f.map((v, i) => v * Math.cos(a) + s[i] * Math.sin(a))); } if (d < 7 && (o.follows || hard > 0.9)) o.f = this.flat(o.p, o.f.map((v, i) => v + (h.p[i] - o.p[i]) * 2.2 * dt * 4)); this.walk(o, o.f, ({ slow: 1.5, fast: 3.3 }[o.speed] || 2.3) * Math.sqrt(speed()) * dt); extra.houses.forEach(q => { let e = this.far(q.p, o.p); if (e < q.r + 1.8) this.walk(o, this.flat(o.p, o.p.map((v, i) => v - q.p[i] + 1e-5)), q.r + 1.8 - e); }); o.f = this.flat(o.p, o.f); if (d < 1.15 && h.h < 0.8) hurt(this.above(h.p, 1)); } else { let d = this.far(o.p, h.p); if (magnet > 0 && d < 7) this.walk(o, this.flat(o.p, h.p.map((v, i) => v - o.p[i] + 1e-5)), 7 * dt); if (d < 1.2) { o.gone = true; meet(o, this.above(o.p, 1)); } } }); things = things.filter(o => !o.gone);
+    extra.time -= dt * (slow > 0 ? 0.5 : 1); if (extra.time <= 0) { safe = 0; shield = false; hurt(this.above(h.p, 1)); if (state != "play") return; say("Too late: next parcel", this.above(h.p, 2.5), "#ff8a80"); this.job(); }
+    if (this.far(this.door(this.target()), h.p) < 1.7) { if (!extra.carry) { extra.carry = extra.job.look; sounds.power(); say("Got it!", this.above(h.p, 2.4), "#80d8ff"); } else { gain(30 + Math.round(extra.time), this.above(h.p, 2.4)); extra.left--; if (extra.left <= 0) return nextLevel(); this.job(); } } this.camera(Math.min(1, dt * 7));
+  },
+  above(p, h) { return p.map(v => v * (this.R + h)); },
+  on(p, f, h, size, work) { inside(() => { let x = unit(cross(p, f)), z = cross(x, p), s = size || 1; basis(x.map(v => v * s), p.map(v => v * s), z.map(v => v * s), this.above(p, h)); work(); }); },
+  draw() {
+    let h = hero, R = this.R, dir = this.flat(h.p, h.cam), side = cross(dir, h.p); bend = [0, 0]; haze = 0; plainSky = true; sunlight.from = unit([0, 1, 2].map(i => h.p[i] + side[i] * 0.55 - dir[i] * 0.35)); shine(this.above(h.p, 0), 19);
+    still("planet" + level, () => { part("bigball", 0, 0, 0, R * 2, R * 2, R * 2, GROUND, { kind: 5 }); extra.stuff.forEach(o => this.on(o.p, o.f, -0.06, 0.72, () => prop(o.kind, o.k))); extra.houses.forEach(o => this.on(o.p, o.f, -0.1, 1.05, () => prop("house", (o.tone + 0.5) / 7))); for (let i = 0; i < 12; i++) { let a = chanceOf(i, 1) * TAU, y = chanceOf(i, 2) * 2 - 1, r = Math.sqrt(1 - y * y), p = [Math.cos(a) * r, y, Math.sin(a) * r]; this.on(p, this.flat(p, [0.3, 0.5, 0.8]), 9 + chanceOf(i, 3) * 2, 0.8, () => prop("cloud", 0)); } });
+    things.forEach(o => { if (o.role == "bad") this.on(o.p, o.f, 0, 1.3, () => { walk = 0.8; model(o.emoji); walk = 0; }); else this.on(o.p, this.flat(o.p, [0.31, 0.5, 0.8]), 0.25, 0.8, () => { turn(clock * 2); if (o.role == "power") part("ball", 0, 0.5, 0, 1.5, 1.5, 1.5, "#80d8ff", { see: 0.28 }); model(o.emoji); }); });
+    let goalHouse = this.target(), d = this.door(goalHouse), c = extra.carry ? "#7dff9a" : "#ffd23f"; this.on(d, this.flat(d, [0.3, 0.6, 0.7]), 0, 1, () => { part("pipe", 0, 4.5, 0, 1.5, 9, 1.5, c, { see: 0.3 }); part("ring", 0, 0.12, 0, 3 + Math.sin(clock * 5) * 0.25, 3 + Math.sin(clock * 5) * 0.25, 1, c, { rx: 1.57, glow: 0.9 }); if (!extra.carry) { move(0, 0.4 + Math.sin(clock * 3) * 0.12, 0); turn(clock * 1.5); model("parcel"); } });
+    if (!blink()) this.on(h.p, h.f, h.h, 1.35, () => { walk = h.h > 0 ? 0.3 : h.go; model(HERO); walk = 0; if (extra.carry) { move(0, 1.12, -0.02); grow(0.5); model("parcel"); } }); this.on(h.p, h.f, h.h, 1, () => bubble(1.4));
+    let way = this.flat(h.p, d.map((v, i) => v - h.p[i] + 1e-5)); if (this.far(d, h.p) > 4) this.on(h.p, way, 3 + Math.sin(clock * 4) * 0.1, 1, () => { grow(1.5); part("cone", 0, 0, 0.45, 0.55, 0.6, 0.2, c, { rx: 1.57, glow: 0.7 }); part("box", 0, 0, -0.1, 0.2, 0.12, 0.55, c, { glow: 0.7 }); });
+  },
+  hud() { let k = clamp(extra.time / extra.all, 0, 1); box(W / 2 - 200, 100, 400, 22, "rgba(10,12,30,0.55)", 11); box(W / 2 - 196, 104, 392 * k, 14, k < 0.25 ? "#ff5252" : "#7dff9a", 7); outlined(extra.carry ? "Take it to the green light" : "Pick up the parcel", W / 2, 150, 28, extra.carry ? "#7dff9a" : "#ffe082"); outlined(`Parcels left: ${extra.left}`, W / 2, 186, 24, "#fff"); },
+  bot() {
+    let h = hero, d = this.door(this.target()), way = this.flat(h.p, d.map((v, i) => v - h.p[i] + 1e-5)), dir = way.slice(), off = this.far(d, h.p); [...extra.houses, ...extra.stuff].forEach(o => { let e = this.far(o.p, h.p) - o.r; if (!o.r || e > 1.9 || off < 2) return; let to = this.flat(h.p, o.p.map((v, i) => v - h.p[i] + 1e-5)); if (dot(to, way) < 0.1) return; let s = cross(h.p, to), k = dot(s, way) >= 0 ? 1 : -1; dir = dir.map((v, i) => v + s[i] * k * 2 / (e + 0.5)); }); things.forEach(o => { if (o.role != "bad") return; let e = this.far(o.p, h.p); if (e < 1.95 && h.h == 0) input.press = "fire"; else if (e < 4) { let to = this.flat(h.p, o.p.map((v, i) => v - h.p[i] + 1e-5)), s = cross(h.p, to), k = dot(s, way) >= 0 ? 1 : -1; if (dot(to, way) > 0) dir = dir.map((v, i) => v + s[i] * k * 1.3); } }); dir = this.flat(h.p, dir); let side = cross(h.cam, h.p); input.want = [dot(dir, side), dot(dir, h.cam)];
+  }
+};
+
+KINDS.marble = {
+  help: "Turn the whole level and roll the marble into the ring. Stay away from the enemies.", touchHelp: "Hold the left or the right side to turn the level.", sides: true,
+  init() {
+    let n = Math.min(9, 4 + level + (hard > 1 ? 1 : 0)); for (let tries = 0; tries < 60; tries++) if (this.build(n)) break; hero = { x: 0.5, y: n - 0.5, vx: 0, vy: 0, a: 0, spin: 0, turn: 0, r: 0.27 }; extra.time = extra.all = (28 + extra.path.length * 3.4) / Math.sqrt(hard); this.camera();
+  },
+  build(n) { // A maze where every place can be reached. Dead ends get gems and enemies.
+    let right = new Set(), up = new Set(), seen = new Set(["0," + (n - 1)]), stack = [[0, n - 1]]; while (stack.length) { let [x, y] = stack[stack.length - 1], next = shuffle([[1, 0], [-1, 0], [0, 1], [0, -1]]).find(([a, b]) => x + a >= 0 && y + b >= 0 && x + a < n && y + b < n && !seen.has(`${x + a},${y + b}`)); if (!next) { stack.pop(); continue; } let [a, b] = next; seen.add(`${x + a},${y + b}`); if (a) right.add(`${Math.min(x, x + a)},${y}`); else up.add(`${x},${Math.min(y, y + b)}`); stack.push([x + a, y + b]); }
+    for (let i = 0; i < n * 0.7; i++) (random() < 0.5 ? right : up).add(`${Math.floor(random() * (n - 1))},${Math.floor(random() * (n - 1))}`); extra = { n, right, up, maze: true }; let far = this.ways([0, n - 1]), end = Object.keys(far).sort((a, b) => far[b] - far[a])[0].split(",").map(Number), path = [end]; while (far[path[0].join()] > 0) { let [x, y] = path[0]; path.unshift(this.open(x, y).find(q => far[q.join()] == far[path[0].join()] - 1)); }
+    extra.end = end; extra.path = path; extra.steps = this.ways(end); let walls = []; for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) { if (x < n - 1 && !right.has(`${x},${y}`)) walls.push([x + 1, y, x + 1, y + 1]); if (y < n - 1 && !up.has(`${x},${y}`)) walls.push([x, y + 1, x + 1, y + 1]); } walls.push([0, 0, n, 0], [0, n, n, n], [0, 0, 0, n], [n, 0, n, n]); extra.walls = walls;
+    let on = new Set(path.map(String)), free = shuffle(Object.keys(far).filter(k => !on.has(k) && far[k] > 1)), quiet2 = free.filter(k => this.open(...k.split(",").map(Number)).length == 1 && !path.some(p => { let [x, y] = k.split(",").map(Number); return Math.abs(p[0] - x) + Math.abs(p[1] - y) == 1 && this.open(x, y).some(q => q[0] == p[0] && q[1] == p[1]); })); things = []; quiet2.slice(0, Math.min(level, 3) - (hard < 0.9 ? 1 : 0)).forEach(k => { let [x, y] = k.split(",").map(Number); things.push({ ...pick(bad), role: "bad", x: x + 0.5, y: y + 0.5 }); free.splice(free.indexOf(k), 1); }); [...free.slice(0, 2 + level), ...path.slice(2, -1).filter((_, i) => i % 4 == 1).map(String)].forEach((k, i) => { let [x, y] = k.split(",").map(Number); things.push({ ...(powers.length && i == 0 && random() < 0.4 ? { ...pick(powers.filter(p => p.gives != "magnet").concat(powers)), role: "power" } : { ...pick(good), role: "good" }), x: x + 0.5, y: y + 0.5 }); }); return path.length > n;
+  },
+  open(x, y) { let n = extra.n, list = []; if (extra.right.has(`${x},${y}`) && x < n - 1) list.push([x + 1, y]); if (x > 0 && extra.right.has(`${x - 1},${y}`)) list.push([x - 1, y]); if (extra.up.has(`${x},${y}`) && y < n - 1) list.push([x, y + 1]); if (y > 0 && extra.up.has(`${x},${y - 1}`)) list.push([x, y - 1]); return list; },
+  ways(from) { let far = { [from.join()]: 0 }, line = [from]; while (line.length) { let [x, y] = line.shift(); this.open(x, y).forEach(q => { if (far[q.join()] === undefined) { far[q.join()] = far[`${x},${y}`] + 1; line.push(q); } }); } return far; },
+  camera() { cam.at = wide ? [2.2, 2.4, 17.5] : [1.4, 1.8, 21]; cam.to = [0, wide ? 0.25 : 0.4, 0]; },
+  step(dt) {
+    let h = hero; h.spin = mix(h.spin, (input.left - input.right) * 3.3, Math.min(1, dt * 12)); h.a += h.spin * dt; let gx = -Math.sin(h.a) * 9, gy = -Math.cos(h.a) * 9, n = 5; if (slow > 0) { gx *= 0.5; gy *= 0.5; }
+    for (let k = 0; k < n; k++) { let d = dt / n; h.vx += gx * d; h.vy += gy * d; let slowDown = Math.exp(-2.4 * d); h.vx *= slowDown; h.vy *= slowDown; let v = Math.hypot(h.vx, h.vy); if (v > 6) { h.vx *= 6 / v; h.vy *= 6 / v; } h.x += h.vx * d; h.y += h.vy * d; extra.walls.forEach(([a, b, c, e]) => { let px = clamp(h.x, a, c), py = clamp(h.y, b, e), dx = h.x - px, dy = h.y - py, far = Math.hypot(dx, dy), r = h.r + 0.06; if (far >= r || far == 0) return; dx /= far; dy /= far; h.x = px + dx * r; h.y = py + dy * r; let hit = h.vx * dx + h.vy * dy; if (hit < 0) { if (hit < -2.5) sounds.thud(); h.vx -= dx * hit * 1.28; h.vy -= dy * hit * 1.28; } }); }
+    h.turn -= (h.vx * Math.cos(h.a) - h.vy * Math.sin(h.a)) * dt / h.r; extra.time -= dt * (slow > 0 ? 0.5 : 1);
+    things.forEach(o => { let d = Math.hypot(o.x - h.x, o.y - h.y); if (magnet > 0 && o.role == "good" && d < 2 && d > 0.1) { o.x += (h.x - o.x) / d * 3 * dt; o.y += (h.y - o.y) / d * 3 * dt; } if (d < (o.role == "bad" ? 0.52 : 0.6)) { if (o.role == "bad") { let l = lives, had = shield; hurt(this.world(h.x, h.y)); if (lives < l || had) this.home(); } else { o.gone = true; meet(o, this.world(o.x, o.y)); } } }); things = things.filter(o => !o.gone);
+    if (Math.hypot(h.x - extra.end[0] - 0.5, h.y - extra.end[1] - 0.5) < 0.36) { gain(30 + Math.round(extra.time), this.world(h.x, h.y)); return nextLevel(); } if (extra.time <= 0) { safe = 0; shield = false; hurt(this.world(h.x, h.y)); if (state == "play") { this.home(); extra.time = extra.all; } } this.camera();
+  },
+  home() { Object.assign(hero, { x: 0.5, y: extra.n - 0.5, vx: 0, vy: 0 }); },
+  world(x, y, z) { let s = 10 / extra.n, a = hero.a, u = (x - extra.n / 2) * s, v = (y - extra.n / 2) * s; return [u * Math.cos(a) - v * Math.sin(a), u * Math.sin(a) + v * Math.cos(a), z || 0.8]; },
+  draw() {
+    let n = extra.n, s = 10 / n, deep = 1.1, wood = neon ? "#1b1436" : "#c98f55"; bend = [0, 0]; haze = 0; plainSky = true; sunlight.from = unit([-0.42, 0.62, 0.75]); shine([0, 0, 0], 10);
+    for (let i = 0; i < 26; i++) { let a = chanceOf(i, 1) * TAU + clock * 0.02, r = 12 + chanceOf(i, 2) * 26, z = -14 - chanceOf(i, 3) * 26, k = 0.6 + chanceOf(i, 4) * 1.8; part(["ball", "soft", "gem"][i % 3], Math.cos(a) * r, Math.sin(a) * r * 0.7, z, k, k, k, neon ? GLOWS[i % 5] : blend(GROUND, "#ffffff", 0.25 + chanceOf(i, 5) * 0.4), { rx: clock * 0.2 + i, ry: i }); }
+    inside(() => { roll(hero.a); part("tile", 0, 0, -0.35, 11, 11, 0.7, wood); part("box", 0, 0, 0.012, 10.1, 10.1, 0.03, neon ? "#0d0a20" : "#fbeed8"); [[0, 5.28, 11.1, 0.56], [0, -5.28, 11.1, 0.56], [5.28, 0, 0.56, 11.1], [-5.28, 0, 0.56, 11.1]].forEach(([x, y, w, t]) => part("soft", x, y, deep / 2 - 0.05, w, t, deep + 0.5, neon ? glow[0] : "#9c6231")); let c = neon ? glow[1] : blend(GROUND, "#2b4a7a", 0.35);
+      extra.walls.slice(0, -4).forEach(([a, b, p, q]) => { let x = ((a + p) / 2 - n / 2) * s, y = ((b + q) / 2 - n / 2) * s; part("box", x, y, deep / 2, (p - a) * s + 0.12 * s, (q - b) * s + 0.12 * s, deep, c); }); let at = (x, y) => [(x - n / 2) * s, (y - n / 2) * s];
+      let [ex, ey] = at(extra.end[0] + 0.5, extra.end[1] + 0.5); part("pipe", ex, ey, 0.05, 0.8 * s, 0.06, 0.8 * s, "#1c7a45", { rx: 1.57, glow: 0.3 }); part("ring", ex, ey, 0.22, 0.95 * s, 0.95 * s, 1, "#3dff8c", { glow: 0.75 + Math.sin(clock * 5) * 0.2 });
+      things.forEach(o => { let [x, y] = at(o.x, o.y); inside(() => { move(x, y, 0.45); roll(-hero.a); move(0, -0.33 * s, 0); if (o.role == "bad") { grow(0.68 * s); model(o.emoji); } else { if (o.role == "power") part("ball", 0, 0.33 * s, 0, 0.75 * s, 0.75 * s, 0.75 * s, "#80d8ff", { see: 0.3 }); if (MODELS[o.emoji]) turn(clock * 2); grow(0.52 * s); model(o.emoji); } }); });
+      if (!blink()) { let [x, y] = at(hero.x, hero.y), r = hero.r * 2 * s; inside(() => { move(x, y, r / 2 + 0.06); roll(-hero.a); roll(hero.turn); part("ball", 0, 0, 0, r, r, r, neon ? "#ffffff" : "#2f7bff", { glow: neon ? 0.45 : 0.04 }); part("pipe", 0, 0, 0, r * 1.01, r * 0.22, r * 1.01, neon ? "#ff3fb4" : "#ffffff", { glow: neon ? 0.6 : 0 }); part("dot", 0, r * 0.38, r * 0.3, r * 0.3, r * 0.3, r * 0.14, "#ffd23f", { glow: neon ? 0.6 : 0 }); }); if (shield) part("ball", x, y, r / 2, r * 1.5, r * 1.5, r * 1.5, "#80d8ff", { see: 0.3 }); } });
+  },
+  hud() { let k = clamp(extra.time / extra.all, 0, 1); box(W / 2 - 200, 100, 400, 22, "rgba(10,12,30,0.55)", 11); box(W / 2 - 196, 104, 392 * k, 14, k < 0.25 ? "#ff5252" : "#7dff9a", 7); },
+  bot() { if (this.wait > clock) return; if (random() < 0.012) this.wait = clock + 0.35; let h = hero, n = extra.n, x = clamp(Math.floor(h.x), 0, n - 1), y = clamp(Math.floor(h.y), 0, n - 1), here = extra.steps[`${x},${y}`], next = this.open(x, y).find(q => extra.steps[q.join()] < here) || extra.end, dx = (next[0] + 0.5 - h.x) * 5 - h.vx * 2.6, dy = (next[1] + 0.5 - h.y) * 5 - h.vy * 2.6; let d = turnTo(h.a, Math.atan2(-dx, -dy)); input.left = d > 0.07; input.right = d < -0.07; }
+};
+
+KINDS.crane = {
+  help: "Move the crane and drop each load on the tower. The wind pushes, so wait for the right moment.", touchHelp: "Hold the arrows to move, tap Drop to let go.", pads: { left: "◀", right: "▶", fire: "Drop" },
+  LOADS: [{ look: "container", w: 3.4, h: 1.5 }, { look: "crate", w: 2.3, h: 1.9 }, { look: "floor", w: 3.8, h: 1.2 }, { look: "pipes", w: 3.1, h: 1.2 }, { look: "room", w: 3, h: 1.8 }],
+  init() { extra = { stack: [], need: 5 + level * 2, x: -5, vx: 0, swing: 0, spin: 0, falling: null, lost: [], wind: 0, tone: random() * 9, wait: 0 }; hero = {}; things = []; this.next(); this.camera(1); },
+  next() { let from = this.LOADS[Math.floor(random() * this.LOADS.length)], small = hard > 1 ? 0.86 : hard < 0.9 ? 1.08 : 1; extra.load = { ...from, w: from.w * small, tone: random() }; extra.time = 16; },
+  top() { return extra.stack.reduce((y, o) => y + o.h, 0.6); }, rail() { return this.top() + 9.5; }, long: 5.2,
+  camera(k) { let y = this.top(); extra.seen = mix(extra.seen === undefined ? y : extra.seen, y, k); let s = extra.seen, far = wide ? 19 : 27; cam.at = [5, s + 5.5, far]; cam.to = [0, s + (wide ? 3.6 : 3.4), 0]; cam.up = [0, 1, 0]; },
+  hook() { let e = extra; return { x: e.x + Math.sin(e.swing) * this.long, y: this.rail() - Math.cos(e.swing) * this.long, vx: e.vx + Math.cos(e.swing) * e.spin * this.long }; },
+  step(dt) {
+    let e = extra, was = e.vx; e.vx = mix(e.vx, (input.right - input.left) * 5.2, Math.min(1, dt * 5)); e.x += e.vx * dt; if (Math.abs(e.x) > 7) { e.x = clamp(e.x, -7, 7); e.vx = 0; } let push = (e.vx - was) / Math.max(dt, 1e-4); e.wind = (Math.sin(clock * 0.45 + e.tone) * 0.7 + Math.sin(clock * 1.13 + e.tone * 2) * 0.3) * (0.5 + level * 0.32) * hard; if (slow > 0) e.wind *= 0.3;
+    e.spin += (-9.8 / this.long * Math.sin(e.swing) - push / this.long * Math.cos(e.swing) * 0.55 + e.wind / this.long * 1.6 - e.spin * 0.55) * dt; e.swing = clamp(e.swing + e.spin * dt, -1, 1); e.wait = Math.max(0, e.wait - dt);
+    if (e.load) { e.time -= dt; if (input.press == "fire" || input.press == "up" || (input.tap && !touch) || e.time <= 0) { let h = this.hook(); e.falling = { ...e.load, x: h.x, y: h.y - e.load.h - 0.5, vx: h.vx * 0.8, vy: 0, a: 0 }; e.load = null; sounds.swish(); } }
+    let f = e.falling; if (f) { f.vy -= 16 * dt; f.vx += e.wind * 0.35 * dt; f.x += f.vx * dt; f.y += f.vy * dt; let y = this.top(), under = e.stack[e.stack.length - 1] || { x: 0, w: 6 }; if (f.y <= y) this.land(f, under, y); }
+    e.lost.forEach(o => { o.vy -= 16 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.a += o.va * dt; o.z = (o.z || 0) + dt * 2; }); e.lost = e.lost.filter(o => o.y > -4); if (!e.load && !e.falling && e.wait <= 0 && state == "play") this.next(); this.camera(Math.min(1, dt * 3)); shine([0, this.top(), 0], 17);
+  },
+  land(f, under, y) {
+    let e = extra, off = f.x - under.x, reach = under.w / 2; e.falling = null; e.wait = 0.45; let holds = Math.abs(off) < reach * 0.92; if (holds) { let all = [...e.stack, f]; for (let i = 0; i < all.length - 1 && holds; i++) { let above = all.slice(i + 1), mass = above.reduce((m, o) => m + o.w * o.h, 0), middle = above.reduce((m, o) => m + o.x * o.w * o.h, 0) / mass; if (Math.abs(middle - all[i].x) > all[i].w / 2) holds = false; } }
+    if (!holds) { e.lost.push({ ...f, y, vx: Math.sign(off) * 2.6, vy: 1.5, va: -Math.sign(off) * 2.4 }); sounds.boom(); safe = 0; hurt([f.x, y + 1, 0.5]); return; }
+    let perfect = Math.abs(off) < 0.24; if (perfect) f.x = under.x; f.y = y; e.stack.push(f); e.bump = 0.25; sounds.thud(); burst([f.x, y, 1.6], perfect ? "#ffe082" : "#d9dee8", perfect ? 26 : 10, 4); gain(perfect ? 25 : 10, [f.x, y + 1.6, 1], true); if (perfect) say("Perfect!", [f.x, y + 2.8, 1], "#7dff9a"); if (e.stack.length >= e.need) nextLevel();
+  },
+  block(o) {
+    let c = (list => neon ? GLOWS[Math.floor(o.tone * 5)] : list[Math.floor(o.tone * list.length)]), w = o.w, h = o.h; if (o.look == "container") { let t = c(["#e4572e", "#2e86ab", "#3fa34d", "#f3a712"]); part("tile", 0, h / 2, 0, w, h, 2.1, t); for (let i = 0; i < 9; i++) part("box", (i - 4) * w / 9.6, h / 2, 1.06, 0.1, h * 0.8, 0.08, blend(t, "#000000", 0.2)); }
+    else if (o.look == "crate") { part("tile", 0, h / 2, 0, w, h, 2, "#c98a4b"); [[0, h - 0.13, w, 0.24], [0, 0.13, w, 0.24], [-w / 2 + 0.13, h / 2, 0.24, h], [w / 2 - 0.13, h / 2, 0.24, h]].forEach(([x, y, a, b]) => part("box", x, y, 1.02, a, b, 0.12, "#a56c35")); part("box", 0, h / 2, 1.01, 0.2, Math.hypot(w, h) * 0.86, 0.08, "#a56c35", { rz: Math.atan2(w, h) }); }
+    else if (o.look == "floor") { part("tile", 0, h * 0.42, 0, w, h * 0.84, 2.2, c(["#b8c4d6", "#e8d5b5", "#c7b8d6"])); part("box", 0, h * 0.92, 0, w * 1.03, h * 0.16, 2.35, "#7b8699"); for (let i = 0; i < 4; i++) part("box", (i - 1.5) * w / 4.4, h * 0.42, 1.11, w * 0.15, h * 0.42, 0.05, "#4aa8d8", { glow: dark ? 0.7 : 0.1 }); }
+    else if (o.look == "pipes") { for (let i = 0; i < 3; i++) [-1, 0, 1].forEach(k => { part("pipe", 0, h / 4 + (Math.abs(k) == 1 ? 0 : h / 2) - 0, k * 0.64 + (i - 1) * 0, w * (i ? 0 : 1) + 0.0001, h * 0.5, h * 0.5, "#9fb0c4", { rz: 0 }); }); part("box", 0, h * 0.25, 0, w, h * 0.46, 1.9, c(["#8fa3bb", "#b98b6a"])); part("box", 0, h * 0.75, 0, w * 0.96, h * 0.46, 1.5, c(["#a9bace", "#cda07f"])); [-0.32, 0.32].forEach(x => part("box", x * w, h * 0.5, 0, 0.16, h * 1.02, 2, "#f3a712")); }
+    else { let t = c(["#ff8a65", "#64b5f6", "#ffd54f", "#81c784"]); part("tile", 0, h / 2, 0, w, h, 2.2, t); part("box", 0, h - 0.08, 0, w * 1.05, 0.16, 2.35, "#ffffff"); part("box", -w * 0.22, h * 0.42, 1.11, 0.55, h * 0.72, 0.06, "#6d4c41"); part("box", w * 0.2, h * 0.55, 1.11, 0.85, 0.7, 0.06, "#bfe9ff", { glow: dark ? 0.8 : 0.15 }); }
+  },
+  draw() {
+    let e = extra, r = this.rail(); bend = [0, 0]; haze = 0.0055; plainSky = false; ground(0, 0); if (state != "play") shine([0, this.top(), 0], 17); still("site", () => { part("tile", 0, 0.3, 0, 7, 0.6, 4, "#8d95a5"); for (let i = 0; i < 46; i++) { let a = Math.PI + chanceOf(i, 1) * Math.PI * 1.0, d = 17 + chanceOf(i, 2) * 50, x = Math.cos(a) * d, z = Math.sin(a) * d - 4; put(x, 0, z, PROPS[0] == "tower" ? 0 : i, 1.35, () => prop(PROPS[i % PROPS.length], chanceOf(i, 3))); } [-1, 1].forEach(k => { part("cone", k * 5.5, 0.6, 4, 0.7, 1.2, 0.7, "#ff7b2c"); part("pipe", k * 5.5, 0.62, 4, 0.42, 0.18, 0.42, "#ffffff"); }); });
+    for (let y = 0; y < r + 1; y += 2) { part("box", -9.4, y + 1, -1, 0.22, 2, 0.22, "#f3a712"); part("box", -8.2, y + 1, -1, 0.22, 2, 0.22, "#f3a712"); part("box", -8.8, y + 1, -1, 0.14, 2.35, 0.14, "#d98e04", { rz: y % 4 ? 0.55 : -0.55 }); } part("box", -0.4, r + 0.5, -0.4, 19, 0.3, 0.5, "#f3a712"); part("box", -0.4, r + 1.5, -0.4, 19, 0.16, 0.16, "#f3a712"); for (let x = -9; x < 9; x += 1.5) part("box", x, r + 1, -0.4, 0.12, 1.4, 0.12, "#d98e04", { rz: x % 3 ? 0.8 : -0.8 }); put(-8.8, r + 0.4, 0.3, 0, 1.6, () => { part("soft", 0, 0.1, 0, 1, 1.2, 1, "#e4572e"); move(0, -0.2, 0.42); grow(0.75); if (HERO) model(HERO); });
+    let h = this.hook(); part("soft", e.x, r + 0.2, -0.1, 1.4, 0.4, 0.9, "#4a5160"); let mx = (e.x + h.x) / 2, my = (r + h.y) / 2; [-0.12, 0.12].forEach(d => part("box", mx + d, my, 0, 0.05, this.long, 0.05, "#23252e", { rz: e.swing })); part("soft", h.x, h.y, 0, 0.55, 0.4, 0.4, "#ffcc33"); if (e.load) { let w = e.load.w * 0.38; [-1, 1].forEach(k => part("box", h.x + k * w / 2, h.y - 0.28, 0, 0.05, Math.hypot(w, 0.55), 0.05, "#23252e", { rz: k * Math.atan2(w, 0.55) })); inside(() => { move(h.x, h.y - 0.5, 0); roll(e.swing * 0.5); move(0, -e.load.h, 0); this.block(e.load); }); }
+    let y = 0.6; e.stack.forEach(o => { put(o.x, y, 0, 0, 1, () => this.block(o)); y += o.h; }); if (e.falling) put(e.falling.x, e.falling.y, 0, 0, 1, () => this.block(e.falling)); e.lost.forEach(o => put(o.x, o.y, o.z, 0, 1, () => { move(0, o.h / 2, 0); roll(o.a); move(0, -o.h / 2, 0); this.block(o); }));
+    let w = e.wind * 0.4; put(6.6, r - 0.4, 0, 0, 1, () => { part("pipe", 0, 0, 0, 0.1, 2, 0.1, "#dfe6ee"); [0, 1, 2, 3].forEach(i => part("soft", Math.sign(w || 1) * (0.25 + i * 0.42) * Math.min(1, 0.3 + Math.abs(w)), 0.75 - (1 - Math.min(1, Math.abs(w))) * i * 0.32, 0, 0.46, 0.5 - i * 0.07, 0.4 - i * 0.05, i % 2 ? "#ffffff" : "#e53935")); });
+  },
+  hud() { let e = extra, w = e.wind; words(`${e.stack.length} / ${e.need} loads`, 26, 122, 34, "#fff", "left"); let x = W - 150, y = 124; box(x - 115, y - 26, 230, 52, "rgba(10,12,30,0.5)", 26); words("Wind", x - 60, y + 1, 24, "#fff"); let l = clamp(w * 28, -44, 44), c = Math.abs(w) > 1.1 ? "#ff8a80" : "#80d8ff"; ctx.strokeStyle = c; ctx.lineWidth = 9; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(x + 48 - l, y); ctx.lineTo(x + 48 + l, y); ctx.lineTo(x + 48 + l - Math.sign(l) * 13, y - 11); ctx.moveTo(x + 48 + l, y); ctx.lineTo(x + 48 + l - Math.sign(l) * 13, y + 11); ctx.stroke(); if (e.load && e.time < 5) outlined(Math.ceil(e.time), W / 2, 150, 60, "#ff8a80"); },
+  bot() { let e = extra, under = e.stack[e.stack.length - 1] || { x: 0 }; if (!e.load) return; let h = this.hook(), fall = Math.max(0.1, h.y - e.load.h - 0.5 - this.top()), t = Math.sqrt(2 * fall / 16), to = h.x + h.vx * 0.8 * t + e.wind * 0.35 * t * t / 2, base = e.stack.reduce((s, o) => s + o.x, 0) / Math.max(1, e.stack.length), want = under.x - clamp(under.x - base * 0.3, -0.35, 0.35), d = want - e.x - Math.sin(e.swing) * 1.5 - e.vx * 0.35; input.left = d < -0.25; input.right = d > 0.25; if (Math.abs(to - want) < 0.3 + (16 - e.time) * 0.025 && e.time < 14.5) input.press = "fire"; }
+};
+
+KINDS.island = {
+  help: "Place the tiles so that good neighbours lie side by side. Each number shows the points you get there.", touchHelp: "Tap a free place.",
+  TILES: { forest: ["Forest", "+10 for each forest beside it", { forest: 10 }], field: ["Field", "+10 for each field, +5 for water", { field: 10, water: 5 }], water: ["Lake", "+15 for each lake, +5 for forest", { water: 15, forest: 5 }], house: ["House", "+10 beside field, forest or lake", { field: 10, forest: 10, water: 10 }], mill: ["Windmill", "+20 for each field, -10 for forest", { field: 20, forest: -10 }], market: ["Market", "+20 for each house beside it", { house: 20 }] },
+  init() {
+    if (level == 1) extra = { tiles: new Map(), got: 0, goal: 0 }; let e = extra; if (level == 1) { e.tiles.set("0,0", { q: 0, r: 0, kind: "forest", age: 9 }); hero = { q: 0, r: 0 }; } things = []; let bag = ["forest", "forest", "field", "field", "field", "water", "water", "house", "house", "mill", "market"]; e.deck = shuffle([...bag, ...bag]).slice(0, 7 + level * 2); e.cursor = 0; let copy = new Map(e.tiles), sum = 0; e.deck.forEach(kind => { let best = this.places(copy).map(p => [p, this.points(copy, p, kind)]).sort((a, b) => b[1] - a[1])[0]; if (!best) return; copy.set(best[0].join(), { q: best[0][0], r: best[0][1], kind }); sum += Math.max(0, best[1]); }); e.start = e.got; e.goal = e.got + Math.max(20, Math.round(sum * ({ easy: 0.55, medium: 0.7, hard: 0.82 }[game.difficulty] || 0.6) / 5) * 5); this.camera(1);
+  },
+  size: 4, near(q, r) { return [[1, 0], [-1, 0], [0, 1], [0, -1], [1, -1], [-1, 1]].map(([a, b]) => [q + a, r + b]); },
+  places(tiles) { let found = new Map(); tiles.forEach(t => this.near(t.q, t.r).forEach(([q, r]) => { if (!tiles.has(`${q},${r}`) && Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) <= this.size) found.set(`${q},${r}`, [q, r]); })); return [...found.values()].sort((a, b) => a[0] * 1.5 - b[0] * 1.5 || a[1] - b[1]); },
+  points(tiles, [q, r], kind) { return this.near(q, r).reduce((s, p) => { let t = tiles.get(p.join()); return s + (t ? this.TILES[kind][2][t.kind] || 0 : 0); }, 0); },
+  at(q, r) { return [1.5 * q * 1.02, Math.sqrt(3) * (r + q / 2) * 1.02]; },
+  camera() { let far = 1; extra.tiles.forEach(t => { far = Math.max(far, Math.abs(t.q), Math.abs(t.r), Math.abs(t.q + t.r)); }); let k = 0.58 + 0.42 * Math.min(1, far / this.size); extra.zoom = mix(extra.zoom || k, k, 0.04); k = extra.zoom; cam.at = wide ? [0, 12.5 * k, 11.5 * k] : [0, 20 * k, 13.5 * k]; cam.to = [wide ? 0.6 : 0, 0, wide ? 0.7 : 0.6]; cam.up = [0, 1, 0]; },
+  step(dt) {
+    let e = extra; this.camera(); e.tiles.forEach(t => { t.age += dt; }); let free = this.places(e.tiles), kind = e.deck[0]; if (!kind || !free.length) { if (e.got >= e.goal) return nextLevel(); safe = 0; shield = false; hurt([0, 2, 0]); if (state == "play") { e.deck = shuffle(["forest", "field", "water", "house", "market"]).slice(0, 4); say("4 more tiles", [0, 3, 0], "#80d8ff"); if (free.length < 4) { e.goal = e.got; } } return; }
+    if (e.got >= e.goal && e.deck.length <= Math.max(0, 3 - level)) return nextLevel(); e.cursor = clamp(e.cursor, 0, free.length - 1); let go = null; if (["left", "up"].includes(input.press)) e.cursor = (e.cursor + free.length - 1) % free.length; if (["right", "down"].includes(input.press)) e.cursor = (e.cursor + 1) % free.length; if (input.press == "fire") go = free[e.cursor];
+    let p = input.tap || (input.x !== null ? input : null), g = p && onGround(p.x, p.y, 0.2); if (g) { let close = free.map((f, i) => { let [x, z] = this.at(...f); return [Math.hypot(x - g[0], z - g[2]), i]; }).sort((a, b) => a[0] - b[0])[0]; if (close[0] < 1) { e.cursor = close[1]; if (input.tap) go = free[close[1]]; } }
+    if (go) { let n = this.points(e.tiles, go, kind), [x, z] = this.at(...go); e.tiles.set(go.join(), { q: go[0], r: go[1], kind, age: 0 }); e.deck.shift(); hero = { q: go[0], r: go[1] }; if (n > 0) { e.got += n; gain(n, [x, 1.4, z]); } else { say(n < 0 ? String(n) : "0", [x, 1.4, z], "#ff8a80"); e.got += n; sounds.tap(); } if (n >= 30) say("Great!", [x, 2.6, z], "#7dff9a"); sounds.thud(); }
+  }, hover: true,
+  tile(kind, k) {
+    let base = { forest: "#5fae4e", field: "#e8c552", water: "#d9c48f", house: "#9ccc65", mill: "#c5d86d", market: "#d7b98a" }[kind]; part("hex", 0, -0.35, 0, 2, 0.7, 2, "#a9794f"); part("hex", 0, 0.02, 0, 1.98, 0.16, 1.98, base); if (kind == "water") { part("hex", 0, 0.08, 0, 1.72, 0.1, 1.72, "#36a9e0", { kind: 2 }); part("stone", 0.6, 0.16, 0.35, 0.22, 0.2, 0.22, "#a5adbb"); }
+    if (kind == "forest") [[0, 0, 1], [0.48, 0.25, 0.75], [-0.42, 0.35, 0.8], [0.15, -0.5, 0.7], [-0.45, -0.3, 0.65]].forEach(([x, z, s], i) => put(x, 0.1, z, i, 0.33 * s, () => prop(game.place == "snow" ? "snowpine" : (i + Math.floor(k * 2)) % 2 ? "pine" : "tree", (k * 7 + i * 0.3) % 1)));
+    if (kind == "field") for (let i = 0; i < 5; i++) { let z = (i - 2) * 0.32, w = 1.45 - Math.abs(i - 2) * 0.22; part("soft", 0, 0.17, z, w, 0.18, 0.2, i % 2 ? "#d7a93b" : "#f2d16b"); }
+    if (kind == "house") [[-0.3, -0.15, 0.36, 0.3], [0.42, 0.3, 0.28, -0.4]].forEach(([x, z, s, a], i) => put(x, 0.1, z, a, s, () => prop("house", (k * 3 + i * 0.4) % 1)));
+    if (kind == "mill") { part("cup", 0, 0.7, 0, 0.75, 1.2, 0.75, "#f5efe0", { rx: Math.PI }); part("cone", 0, 1.48, 0, 0.72, 0.42, 0.72, "#c8553d"); inside(() => { move(0, 1.22, 0.42); roll(clock * 0.9 + k * 6); part("dot", 0, 0, 0, 0.16, 0.16, 0.16, "#6d4c41"); [0, 1, 2, 3].forEach(i => inside(() => { roll(i * TAU / 4); part("box", 0.05, 0.42, 0.03, 0.2, 0.7, 0.03, "#ffffff"); })); }); }
+    if (kind == "market") { [[-0.38, -0.1, "#e53935"], [0.38, 0.1, "#1e88e5"]].forEach(([x, z, c]) => { part("soft", x, 0.26, z, 0.55, 0.34, 0.45, "#a9774a"); [-1, 0, 1].forEach(i => part("box", x + i * 0.2, 0.74, z + 0.05, 0.2, 0.06, 0.66, i ? c : "#ffffff", { rx: 0.25 })); [-1, 1].forEach(i => part("pipe", x + i * 0.26, 0.5, z + 0.25, 0.04, 0.5, 0.04, "#6d4c41")); [-0.15, 0, 0.15].forEach((d, i) => part("dot", x + d, 0.47, z + 0.05, 0.14, 0.14, 0.14, ["#ff7043", "#8bc34a", "#ffca28"][i])); }); }
+  },
+  draw() {
+    let e = extra; bend = [0, 0]; haze = 0.004; plainSky = true; sunlight.from = unit([0.5, 0.75, 0.35]); shine([0, 0, 0], 13); part("box", 0, -0.75, 0, 400, 0.2, 400, neon ? "#0a3a6a" : "#2f9fd8", { kind: 2 }); let free = this.places(e.tiles), pulse = Math.sin(clock * 4) * 0.04;
+    e.tiles.forEach(t => { let [x, z] = this.at(t.q, t.r), k = Math.min(1, t.age * 4), bounce = 1 + Math.sin(k * Math.PI) * 0.15; put(x, (1 - k) * 1.6 + Math.sin(clock * 1.2 + x) * 0.02, z, 0, bounce, () => this.tile(t.kind, chanceOf(t.q * 7 + t.r, 3))); });
+    if (state == "play") free.forEach((f, i) => { let [x, z] = this.at(...f), on = i == e.cursor; part("hex", x, -0.3 + (on ? 0.2 + pulse : 0), z, 1.86, 0.12, 1.86, on ? "#ffe082" : "#ffffff", { see: on ? 0.75 : 0.28 }); if (on && e.deck[0]) { seeThrough = 0.6; put(x, 0.3 + pulse, z, 0, 0.92, () => this.tile(e.deck[0], 0.4)); seeThrough = 1; } });
+    let [x, z] = this.at(hero.q, hero.r); if (HERO) put(x + 0.45, 0.1, z + 0.62, 0.3, 0.62, () => { walk = 0; move(0, Math.abs(Math.sin(clock * 4)) * 0.12, 0); model(HERO); }); for (let i = 0; i < 9; i++) { let a = i * 0.7 + clock * 0.02, d = 13 + chanceOf(i, 1) * 9; put(Math.cos(a) * d, 3.5, Math.sin(a) * d - 6, 0, 0.9, () => prop("cloud", 0)); }
+  },
+  hud() {
+    let e = extra; if (state != "play") return; this.places(e.tiles).forEach((f, i) => { let [x, z] = this.at(...f), p = onScreen([x, 0.35, z]), n = this.points(e.tiles, f, e.deck[0] || "forest"); if (p) outlined(n > 0 ? "+" + n : String(n), p.x, p.y, i == e.cursor ? 34 : 24, n > 15 ? "#7dff9a" : n > 0 ? "#fff" : n < 0 ? "#ff8a80" : "rgba(255,255,255,0.65)"); });
+    let kind = e.deck[0], w = wide ? 372 : W - 40, x = wide ? 22 : 20, y = wide ? 104 : H - 236; if (kind) { let t = this.TILES[kind]; box(x, y, w, 118, "rgba(10,12,30,0.62)", 20); words("Your tile: " + t[0], x + 20, y + 30, 28, "#ffe082", "left", w - 40); words(t[1], x + 20, y + 62, 21, "#fff", "left", w - 40); words(`Next: ${e.deck[1] ? this.TILES[e.deck[1]][0] : "-"}   Tiles left: ${e.deck.length}`, x + 20, y + 94, 20, "rgba(255,255,255,0.75)", "left", w - 40); }
+    let k = clamp((e.got - e.start) / Math.max(1, e.goal - e.start), 0, 1), bx = wide ? W - 332 : 20, by = wide ? 104 : 104, bw = wide ? 310 : W - 40; box(bx, by, bw, 60, "rgba(10,12,30,0.62)", 20); box(bx + 16, by + 38, (bw - 32), 10, "rgba(255,255,255,0.2)", 5); box(bx + 16, by + 38, (bw - 32) * k, 10, "#7dff9a", 5); words(`Goal: ${e.got - e.start} / ${e.goal - e.start} points`, bx + bw / 2, by + 21, 22, "#fff", "center", bw - 30);
+  },
+  bot() { if (this.wait > clock) return; this.wait = clock + 0.35; let e = extra, free = this.places(e.tiles), kind = e.deck[0]; if (!kind || !free.length) return; let best = 0; free.forEach((f, i) => { if (this.points(e.tiles, f, kind) > this.points(e.tiles, free[best], kind)) best = i; }); e.cursor = best; input.press = "fire"; }
+};
+
+let SHAPES = {
+  cat: "#........#|##......##|##########|##########|##.####.##|##########|####..####|.########.|..######..", heart: ".###..###.|##########|##########|##########|.########.|..######..|...####...|....##....", house: "....##....|...####...|..######..|.########.|##########|.########.|.##....##.|.##....##.|.##....###", tree: "....##....|...####...|..######..|...####...|..######..|.########.|##########|....##....|....##....",
+  key: ".####.....|##..##....|##..######|##..######|.####..#.#|.......#.#", rocket: "....##....|...####...|...####...|...#..#...|...####...|...####...|..######..|.########.|##.####.##|#...##...#", fish: "#....###..|##.######.|########.#|##########|########..|##.######.|#....###..", star: "....##....|....##....|...####...|##########|.########.|..######..|..######..|.###..###.|.##....##.",
+  duck: ".###......|#.###.....|#####....#|.###....##|..########|..########|...######.|....####..", mug: "########..|########..|##########|#######..#|#######..#|##########|########..|.######...", crown: "#...##...#|##..##..##|###.##.###|##########|##########|##########|##########", boat: "....#.....|....##....|....###...|....####..|....#####.|....#.....|##########|.########.|..######..",
+  plane: "....##....|....##....|...####...|##########|##########|....##....|....##....|...####...|..######..", mushroom: "..######..|.########.|###.##.###|##########|####..####|...####...|...####...|...####...|..######..", dino: ".....#####|.....##.##|.....#####|#....###..|##..#####.|########..|.#######..|..#####...|..##.##...|..#...#...", umbrella: "....##....|..######..|.########.|##########|#..##..#..|....##....|....##....|.#..##....|.####.....", rabbit: "..##..##..|..##..##..|..##..##..|..######..|.########.|.##.##.##.|.########.|.###..###.|..######..", ghost: "..######..|.########.|##..##..##|##..##..##|##########|##########|##########|##.####.##|#...##...#", moon: "...####...|.####.....|####......|###.......|###.......|####......|.####...#.|..#######.|....###...", car: "...#####..|..##.#.##.|.###.#.###|##########|##########|.##....##.|.##....##."
+};
+KINDS.shadow = {
+  help: "Turn the strange object until its shadow is the same as the small picture.", touchHelp: "Drag your finger to turn the object.", SIZE: 26, U: 0.42,
+  init() { let names = (game.shapes || []).filter(s => SHAPES[s]); if (extra === undefined || level == 1 || !extra.order) extra = { order: [...names, ...shuffle(Object.keys(SHAPES).filter(s => !names.includes(s)))] }; let e = extra, name = e.order[(level - 1) % e.order.length], rows = SHAPES[name].split("|"), w = rows[0].length, h = rows.length, a = between(0, 6), b = between(0, 6), c = between(0.6, 1.1), d = between(0.6, 1.1), deep = 1.5 + hard * 0.5; things = []; hero = {}; e.name = name; e.rows = rows; e.cubes = []; rows.forEach((row, y) => [...row].forEach((k, x) => { if (k == "#") e.cubes.push([(x - (w - 1) / 2) * this.U, ((h - 1) / 2 - y) * this.U, (Math.sin(x * c + a) + Math.sin(y * d + b)) * deep * 0.75]); }));
+    e.goal = this.mask(0, 0); let n = 0; do { e.yaw = between(0.9, 2.3) * (random() < 0.5 ? -1 : 1); e.pitch = between(0.35, 1.15) * (random() < 0.5 ? -1 : 1); } while (this.same() > 0.62 && ++n < 40); e.vy = e.vp = 0; e.hold = 0; e.done = 0; e.time = e.all = 75 / hard; this.camera(); },
+  place([x, y, z], yaw, pitch) { let a = x * Math.cos(yaw) + z * Math.sin(yaw), b = z * Math.cos(yaw) - x * Math.sin(yaw); return [a, y * Math.cos(pitch) - b * Math.sin(pitch), y * Math.sin(pitch) + b * Math.cos(pitch)]; },
+  mask(yaw, pitch) { let n = this.SIZE, u = this.U * 0.8, grid = new Uint8Array(n * n), r = Math.ceil(0.6 * this.U / u); extra.cubes.forEach(c => { let [x, y] = this.place(c, yaw, pitch), gx = x / u + n / 2, gy = y / u + n / 2; for (let i = Math.floor(gx) - r; i <= gx + r; i++) for (let j = Math.floor(gy) - r; j <= gy + r; j++) if (i >= 0 && j >= 0 && i < n && j < n && Math.abs(i + 0.5 - gx) < 0.72 && Math.abs(j + 0.5 - gy) < 0.72) grid[j * n + i] = 1; }); return grid; },
+  same() { let a = this.mask(extra.yaw, extra.pitch), b = extra.goal, both = 0, any = 0; for (let i = 0; i < a.length; i++) { both += a[i] & b[i]; any += a[i] | b[i]; } return both / any; },
+  camera() { cam.at = wide ? [7.4, 3.4, 11.5] : [2.6, 8.4, 17]; cam.to = wide ? [0.35, -0.1, -3.2] : [0, 0.3, -3.4]; cam.up = [0, 1, 0]; },
+  step(dt) {
+    let e = extra; if (e.done > 0) { let k = Math.min(1, dt * 7); e.yaw -= turnTo(e.home[0], e.yaw) * k; e.pitch = mix(e.pitch, e.home[1], k); e.done -= dt; if (e.done <= 0) nextLevel(); return; } let quick = 1.5, want = (input.right - input.left) * quick, wantP = (input.down - input.up) * quick; e.vy = mix(e.vy, want, Math.min(1, dt * 8)); e.vp = mix(e.vp, wantP, Math.min(1, dt * 8)); e.yaw += e.vy * dt; e.pitch += e.vp * dt; if (input.drag) { e.yaw += input.drag.dx * 0.008; e.pitch += input.drag.dy * 0.008; } e.pitch = clamp(e.pitch, -1.5, 1.5);
+    e.like = this.same(); e.hold = e.like > { easy: 0.74, medium: 0.79, hard: 0.83 }[game.difficulty || "easy"] ? e.hold + dt : 0; if (e.hold > 0.3) { let mirror = Math.abs(turnTo(0, e.yaw)) > 1.6; e.home = [mirror ? Math.PI : 0, 0]; e.done = 1.7; gain(30 + Math.round(e.time), [0, 1, -5]); say(`It's a ${e.name}!`, [0, 3, -5], "#7dff9a"); sounds.win(); return; }
+    e.time -= dt; if (e.time <= 0) { safe = 0; shield = false; hurt([0, 0, 0]); if (state == "play") { e.time = e.all; say("More time", [0, 2, 0], "#80d8ff"); } }
+  },
+  draw() {
+    let e = extra; bend = [0, 0]; haze = 0.004; plainSky = true; sunlight.from = [0, 0, 1]; shine([0, 0, 0], 7); dim = 0.5; let back = neon ? "#2a1d55" : "#f4ead8", wall = neon ? "#c4aaff" : "#f7efe0"; part("box", 0, 0, -7, 60, 40, 0.4, wall); part("box", 0, -4.4, -2, 60, 0.4, 24, neon ? "#1a1238" : "#b98a5e"); part("box", 0, -4.05, -6.65, 60, 0.6, 0.2, neon ? glow[0] : "#ffffff", { glow: neon ? 0.7 : 0 }); let c = neon ? glow[1] : "#ff8a5c", c2 = neon ? glow[0] : "#ffb347";
+    inside(() => { tilt(e.pitch); turn(e.yaw); e.cubes.forEach(([x, y, z]) => part("soft", x, y, z, this.U * 1.02, this.U * 1.02, this.U * 1.5, blend(c, c2, clamp(z / 3 + 0.5, 0, 1)), { glow: e.done > 0 ? 0.35 : 0 })); }); part("pipe", 0, -4.1, 0, 2.4, 0.3, 2.4, neon ? "#4a3a8a" : "#8a5a3b"); [-6.5, 6.8].forEach((x, i) => put(x, -4.2, -4.6, 0, 1, () => prop(["lamp", "ballprop"][i], 0.4))); if (HERO) put(wide ? -4.2 : -2.9, -4.2, 0.2, 0.6, 1.9, () => model(HERO));
+  },
+  hud() { let e = extra, w = e.rows[0].length, h = e.rows.length, s = wide ? 15 : 14, x = W - w * s - 48, y = wide ? 128 : 172, like = Math.round(clamp(((e.like || 0) - 0.25) / 0.58, 0, 1) * 100); box(x - 22, y - 26, w * s + 44, h * s + 92, "rgba(10,12,30,0.62)", 20); e.rows.forEach((row, j) => [...row].forEach((k, i) => { if (k == "#") box(x + i * s, y + j * s, s + 0.5, s + 0.5, "#ffe082"); })); words(`${e.done > 0 ? 100 : like}% the same`, x + w * s / 2, y + h * s + 36, 22, like > 85 || e.done > 0 ? "#7dff9a" : "#fff"); let k = clamp(e.time / e.all, 0, 1); box(W / 2 - 200, 100, 400, 22, "rgba(10,12,30,0.55)", 11); box(W / 2 - 196, 104, 392 * k, 14, k < 0.25 ? "#ff5252" : "#7dff9a", 7); },
+  bot() { let e = extra, y = turnTo(0, e.yaw), p = e.pitch; y += e.vy * 0.1; p += e.vp * 0.1; input.left = y > 0.02; input.right = y < -0.02; input.up = p > 0.02; input.down = p < -0.02; }
+};
+if (game.kind == "drift" && !LEVELS) LEVELS = 3;
+
+// ===== Keys, mouse and touch =====
+let KEYS = { ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", ArrowUp: "up", KeyW: "up", ArrowDown: "down", KeyS: "down", Space: "fire", Enter: "fire" };
+function wake() { try { audio = audio || new AudioContext(); audio.resume(); } catch (e) { audio = null; } }
+function ghostButton(x, y) { return game.kind == "drift" && Math.abs(x - W / 2) < 190 && Math.abs(y - (H - (wide ? 62 : 150))) < 36; }
+function click(x, y) { // Buttons that are always there. True when one was hit.
+  if (x > W - 90 && y < 90) { quiet = !quiet; return true; }
+  if (x > W - 170 && y < 90 && (state == "play" || state == "pause")) { state = state == "play" ? "pause" : "play"; return true; }
+  if ((state == "menu" || state == "over") && ghostButton(x, y)) { ghosts(); return true; }
+  if (state == "menu" || (state == "over" && clock - clock0 > 0.7)) { begin(); return true; } if (state == "pause") { state = "play"; return true; } return state != "play";
+}
+let note = "";
+async function ghosts() { // Send the own ghost to a friend, or race against the ghost of a friend.
+  if (window.testing) return; if (state == "menu") { let text = prompt("Paste the ghost code of your friend:"); if (text) note = KINDS.drift.read(text) ? "Ghost ready: press Play!" : "This code does not fit this game."; return; }
+  let text = KINDS.drift.code(); try { await navigator.clipboard.writeText(text); note = "Copied! Send it to a friend who has this game."; } catch (e) { prompt("Copy this code and send it to a friend:", text); }
+}
+addEventListener("keydown", e => { let key = KEYS[e.code]; if (e.metaKey || e.ctrlKey) return; if (key || e.code == "KeyP" || e.code == "KeyM") e.preventDefault(); if (e.repeat) return; wake(); if (e.code == "KeyM") quiet = !quiet; if (e.code == "KeyP" || e.code == "Escape") { if (state == "play") state = "pause"; else if (state == "pause") state = "play"; return; } if (state != "play") { if (key == "fire" || key == "up") click(W / 2, H / 2); return; } if (key) { input[key] = true; input.press = key; input.x = null; } });
+addEventListener("keyup", e => { let key = KEYS[e.code]; if (key) input[key] = false; });
+addEventListener("blur", () => { ["left", "right", "up", "down", "fire"].forEach(k => { input[k] = false; }); if (state == "play" && !window.testing) state = "pause"; });
+let PADS = { left: [100, H - 110], right: [260, H - 110], fire: [W - 120, H - 110], up: [W - 120, H - 110] }, fingers = new Map(), touch = false;
+function padAt(p) { return touch && mode && mode.pads && Object.keys(mode.pads).find(k => Math.hypot(p.x - PADS[k][0], p.y - PADS[k][1]) < 88); }
+function point(e) { let r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; }
+function held() { let all = [...fingers.values()], on = mode.pads ? all.map(padAt) : []; if (mode.pads) for (let k in mode.pads) { let now = on.includes(k); if (now && !input[k]) input.press = k; input[k] = now; } if (mode.sides) { input.left = all.some(p => p.x < W / 2); input.right = all.some(p => p.x >= W / 2); } }
+canvas.addEventListener("pointerdown", e => { e.preventDefault(); wake(); touch = touch || e.pointerType == "touch"; let p = point(e); if (click(p.x, p.y)) return; try { canvas.setPointerCapture(e.pointerId); } catch (x) { /* already gone */ } fingers.set(e.pointerId, p); if (mode.sides || padAt(p)) return held(); input.down_at = p; input.swiped = false; input.finger = e.pointerId; input.tap = p; input.x = p.x; input.y = p.y; });
+canvas.addEventListener("pointermove", e => {
+  let p = point(e); if (!fingers.has(e.pointerId)) { if (mode && mode.hover && e.pointerType == "mouse" && state == "play") { input.x = p.x; input.y = p.y; } return; } let was = fingers.get(e.pointerId); fingers.set(e.pointerId, p); if (mode.sides) return held(); if (e.pointerId != input.finger) return mode.pads && held();
+  input.x = p.x; input.y = p.y; input.drag = { dx: (input.drag ? input.drag.dx : 0) + p.x - was.x, dy: (input.drag ? input.drag.dy : 0) + p.y - was.y }; let from = input.down_at; if (from && !input.swiped && Math.hypot(p.x - from.x, p.y - from.y) > 38) { let dx = p.x - from.x, dy = p.y - from.y; input.swipe = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up"; input.swiped = true; }
+});
+function up(e) { if (!fingers.has(e.pointerId)) return; fingers.delete(e.pointerId); if (mode && (mode.pads || mode.sides)) held(); if (e.pointerId == input.finger) { input.x = input.y = input.down_at = null; input.finger = null; } }
+canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
+
+// ===== The game loop =====
+function step(dt) {
+  clock += dt; if (state == "play") { [safe, slow, twice, magnet, banner] = [safe, slow, twice, magnet, banner].map(t => Math.max(0, t - dt)); mode.step(dt); input.press = input.tap = input.swipe = input.release = input.drag = input.want = null; }
+  shake = Math.max(0, shake - dt); sparks.forEach(s => { for (let i = 0; i < 3; i++) s.p[i] += s.v[i] * dt; if (game.kind != "planet" && game.kind != "fighter") s.v[1] -= 13 * dt; s.t -= dt; }); sparks = sparks.filter(s => s.t > 0); floats.forEach(f => { f.t -= dt; }); floats = floats.filter(f => f.t > 0); paper.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.a += dt * 5; }); paper = paper.filter(p => p.y < H + 20);
+}
+function button(x, y, w, h, text, colour, size) { box(x - w / 2, y - h / 2 + 5, w, h, "rgba(0,0,0,0.3)", h / 2); box(x - w / 2, y - h / 2, w, h, colour, h / 2); words(text, x, y + 2, size, "#fff", "center", w - 30); }
+function panel(title, text, label) {
+  let g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "rgba(8,10,28,0.82)"); g.addColorStop(0.42, "rgba(8,10,28,0.35)"); g.addColorStop(0.62, "rgba(8,10,28,0.2)"); g.addColorStop(1, "rgba(8,10,28,0.8)"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  let y = wide ? 150 : 210, size = wide ? 76 : 68; ctx.font = `bold ${size}px system-ui, sans-serif`; if (neon) { ctx.shadowColor = glow[0]; ctx.shadowBlur = 30; } let rows = lines(title, W / 2, y, size, W - 80, neon ? "#ffffff" : "#ffe082"); ctx.shadowBlur = 0; lines(text, W / 2, y + rows * size * 1.2 + 4, wide ? 27 : 30, Math.min(W - 80, 900), "#fff");
+  let b = wide ? H - 160 : H - 270; button(W / 2, b, 340, 84, label, neon ? "#7a3dff" : "#43a047", 38); if (game.kind == "drift" && state != "pause") button(W / 2, H - (wide ? 62 : 150), 380, 54, note || (state == "menu" ? "Race a friend's ghost" : "Copy my ghost for a friend"), "rgba(255,255,255,0.18)", 23); else words("Best: " + best, W / 2, b + 78, 26, "rgba(255,255,255,0.75)");
+}
+function draw() {
+  plainSky = false; if (!mode) { mode = KINDS[game.kind]; level = 1; mode.init(); } let was = cam.at; if (shake > 0) cam.at = cam.at.map((v, i) => v + Math.sin(clock * (80 + i * 13)) * shake * 0.5); cam.up = game.kind == "planet" ? cam.up : [0, 1, 0]; aim(); hand = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
+  mode.draw(); sparks.forEach(s => { let k = 0.17 * clamp(s.t * 2, 0, 1); part("box", ...s.p, k, k, k, s.colour, { glow: 0.85, rx: s.t * 9, ry: s.t * 7 }); }); render(); cam.at = was;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.clearRect(0, 0, W, H); if (state == "play" && mode.hud) mode.hud();
+  floats.forEach(f => { let p = onScreen(f.p); if (!p) return; ctx.globalAlpha = clamp(f.t * 2, 0, 1); outlined(f.text, clamp(p.x, 90, W - 90), clamp(p.y - (1.1 - f.t) * 80, 130, H - 40), 38, f.colour); }); ctx.globalAlpha = 1;
+  box(0, 0, W, 84, "rgba(10,12,30,0.5)"); if (state != "menu") { words("⭐ " + score, 24, 44, 38, "#fff", "left"); words("❤️".repeat(Math.max(0, Math.min(lives, 6))), wide ? 260 : 210, 44, 28, "#fff", "left", 200); if (LEVELS > 1) words("Level " + level, W / 2 + (wide ? 0 : 110), 44, 30, "#ffe082"); if (state == "play" || state == "pause") words(state == "play" ? "⏸" : "▶", W - 125, 44, 36); }
+  words(quiet ? "🔇" : "🔊", W - 50, 44, 36); let active = [slow > 0 && "Slow " + Math.ceil(slow), twice > 0 && "Double " + Math.ceil(twice), magnet > 0 && "Magnet " + Math.ceil(magnet)].filter(Boolean); if (active.length && state == "play") outlined(active.join("   "), W / 2, H - 40, 26, "#80d8ff");
+  if (mode.pads && touch && state == "play") for (let k in mode.pads) { circle(PADS[k][0], PADS[k][1], 68, input[k] ? "rgba(255,255,255,0.55)" : "rgba(10,12,30,0.45)"); words(mode.pads[k], PADS[k][0], PADS[k][1] + 2, mode.pads[k].length > 1 ? 32 : 50); }
+  if (state == "play" && banner > 0 && LEVELS > 1) { ctx.globalAlpha = clamp(banner * 1.5, 0, 1); outlined(game.kind == "fighter" && extra.boss ? "Boss fight!" : "Level " + level, W / 2, H * 0.4, 84, "#ffe082"); ctx.globalAlpha = 1; } paper.forEach(p => { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.colour; ctx.fillRect(-7, -4, 14, 8 * Math.cos(p.a * 1.7)); ctx.restore(); });
+  let m = KINDS[game.kind], phone = touch || !wide; if (state == "menu") panel(game.title, (game.story ? game.story + " " : "") + m.help + (phone && m.touchHelp ? " " + m.touchHelp : ""), "Play"); if (state == "pause") panel("Pause", "Tap to go on. P: pause, M: sound.", "Continue"); if (state == "over") panel(won ? "You win!" : "Game over", "Score: " + score, "Play again");
+}
+document.title = game.title;
+let last = 0, slowFrames = 0, frames = 0;
+function frame(now) {
+  let real = (now - last) / 1000 || 0, dt = Math.min(0.04, real); last = now; if (state != "pause") step(dt); draw(); frames++; if (real > 0.038 && real < 0.3) slowFrames++;
+  if (frames >= 90) { if (slowFrames > 55) { if (sharp > 0.65) { sharp -= 0.2; fit(); } else if (quality > 0) { quality--; targets.w = -1; sharp = 0.8; fit(); } } frames = slowFrames = 0; } requestAnimationFrame(frame); // Smoother on slow phones
+}
+let ready = Promise.all(waiting); if (!window.testing) ready.then(() => requestAnimationFrame(frame));
+</script></body></html>

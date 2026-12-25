@@ -1,10 +1,10 @@
 # /// script
 # requires-python = ">=3.12"
 # ///
-"""Turn an idea into a tested 2D game in one HTML file.
+"""Turn an idea into a tested 2D or 3D game in one HTML file.
 
 uv run game.py start                    tells Claude which questions to ask you
-uv run game.py plan maze easy phone     tells Claude how to write game.json
+uv run game.py plan 2d maze easy phone  tells Claude how to write game.json
 uv run game.py build                    makes the game, plays it and saves it
 
 Claude only describes the game: the hero, the enemies, the items and the rules. A
@@ -93,6 +93,46 @@ KINDS = {
         "slingshot angry catapult throw aim cannon physics knock knocks",
     ),
 }
+# The same for 3D. These run in engine3d.html.
+KINDS_3D = {
+    "planet": (
+        "run around a small round planet, bring things to houses and get away from"
+        " enemies. Also the best choice when nothing else fits",
+        "planet globe world parcel courier deliver delivery post mail bring steal explore",
+    ),
+    "sprint": (
+        "run by yourself on three lanes, jump, slide and change lanes",
+        "run running runner endless subway jump slide lane lanes escape flee",
+    ),
+    "traffic": (
+        "drive on a busy road and overtake",
+        "traffic taxi highway overtake road truck bus drive driving car",
+    ),
+    "drift": (
+        "race on a track against the clock, your own ghost or a friend",
+        "race racer racing drift drifting track lap ghost trial clock rally kart",
+    ),
+    "fighter": (
+        "fly through space and shoot, boss at the end",
+        "fly flying shoot shooter shooting space spaceship alien galaxy plane laser boss",
+    ),
+    "marble": (
+        "turn the whole level to roll a marble through a maze",
+        "marble ball roll rolling gravity rotate maze labyrinth tilt",
+    ),
+    "crane": (
+        "stack loads with a crane while the wind blows",
+        "crane stack stacking load loads construction build building wind skyscraper",
+    ),
+    "island": (
+        "place tiles and grow an island, points for good neighbours",
+        "island tile tiles builder village place grow relaxing calm farm town",
+    ),
+    "shadow": (
+        "turn strange objects until their shadow is the right picture",
+        "shadow shadows shape shapes object objects light puzzle silhouette",
+    ),
+}
 # Points that finish a game of these kinds. The others end by themselves.
 TARGETS = {
     "runner": 450,
@@ -102,7 +142,14 @@ TARGETS = {
     "catcher": 360,
     "racer": 450,
     "clicker": 420,
+    "sprint": 2000,
+    "traffic": 800,
+    "fighter": 520,
 }
+SHAPES = (
+    "cat, heart, house, tree, key, rocket, fish, star, duck, mug, crown, boat, plane,"
+    " mushroom, dino, umbrella, rabbit, ghost, moon, car"
+)
 PLACES = (
     "forest, space, sea, city, desert, snow, candy, night, volcano, farm, home, sky"
 )
@@ -116,32 +163,39 @@ GIFTS = {
 CARDS = ["🍎", "🍌", "🍇", "🍓", "🍋", "🥝", "🍒", "🍍", "🥕", "🌽", "🍄", "🌻"]
 SWEETS = ["🍬", "🍭", "🍩", "🧁", "🍫", "🍪", "🍓", "🍰", "🍒", "🍦", "🍯", "🍇"]
 
-QUESTIONS = """NEXT STEP: send the user this message with all 5 questions, word for word. Then stop.
+QUESTIONS = """NEXT STEP: send the user this message with all 6 questions, word for word. Then stop.
 ---
-To make your game, I need five answers:
+To make your game, I need six answers:
 
-1. What is your game about? Who is the hero, what does the hero collect, and who are the
-   enemies? One sentence is enough. (I make 2D games, not 3D worlds, online multiplayer
-   or very big games.)
-2. Characters: shall I draw them, or do you want your own pictures? For your own, copy
+1. 2D or 3D?
+2. What is your game about? Who is the hero, what does the hero collect, and who are the
+   enemies? One sentence is enough. In 3D I can make: a runner, traffic racing, drifting
+   on a race track, a space shooter, parcels on a tiny planet, a marble maze, stacking
+   with a crane, building an island and shadow puzzles. (No online multiplayer and no
+   very big games.)
+3. Characters: shall I draw them, or do you want your own pictures? For your own, copy
    them into this folder before you answer: hero.png, enemy1.png, enemy2.png, item1.png,
    item2.png. {photos}
-3. How difficult: easy, medium or hard?
-4. Where will you play it: phone or computer?
-5. Which style: cartoon (bright and friendly) or neon (glowing lines in the dark)?
+4. How difficult: easy, medium or hard?
+5. Where will you play it: phone or computer?
+6. Which style: cartoon (bright and friendly) or neon (glowing lines in the dark)?
 
 Please answer everything in one message.
 ---
 FOR CLAUDE ONLY: never answer these questions yourself. Later, when the user has answered,
 choose the ONE kind of game that fits the idea best and run this with the Bash tool:
-  {command} plan KIND DIFFICULTY DEVICE STYLE IDEA
-KIND is one of these words:
+  {command} plan 2D_OR_3D KIND DIFFICULTY DEVICE STYLE IDEA
+2D_OR_3D is 2d or 3d, as the user said. If the user did not say it, write 2d.
+KIND is one of these words. For 2d:
 {kinds}
+KIND for 3d:
+{kinds3d}
 DIFFICULTY is easy, medium or hard. DEVICE is phone or computer. STYLE is cartoon or
 neon. IDEA is the idea of the user in one sentence, without quotation marks or apostrophes.
-Example: {command} plan maze easy phone neon a mouse looks for cheese
-If the idea needs 3D, online multiplayer or a huge world, tell the user in one sentence
-that this skill makes smaller 2D games, and choose the kind that comes closest."""
+Example: {command} plan 2d maze easy phone neon a mouse looks for cheese
+Example: {command} plan 3d sprint easy computer cartoon a fox runs through the city
+If the idea needs online multiplayer or a huge world, tell the user in one sentence that
+this skill makes smaller games, and choose the kind that comes closest."""
 PLAN = """NEXT STEP: describe the game. Use the Write tool once to save this file:
 "{target}"
 It is JSON in exactly this format. Replace every word in capitals:
@@ -183,7 +237,21 @@ QUIZ_MORE = """  "questions": [
 QUIZ_HELP = """place     {places}
 questions exactly 9, from easy to difficult. Only facts that you are completely sure of.
           Answers have at most 5 words. Exactly one answer is right"""
+HERO_HELP = """place     {places}"""
+PLANET_HELP = THINGS_HELP + "\n          The hero also carries parcels to the houses"
+SHADOW_MORE = '  "shapes": [ "SHAPE", "SHAPE", "SHAPE", "SHAPE" ]'
+SHADOW_HELP = (
+    """place     {places}
+shapes    4 to 6 different names from this list only, easy ones first:
+          """
+    + SHAPES
+)
+TRACK_MORE = '  "good": [ { "look": "THING", "points": 10 } ]'
+TRACK_HELP = """place     {places}
+hero      a car, or a character that sits in the car
+good      1 to 3 things to collect on the track, points 5 to 20"""
 MOVE = ("the arrow keys or the mouse", "a finger that you drag")
+SIDES = ("the left and right arrow keys", "the left and right side of the screen")
 TAP = ("Space, or a click", "a tap")
 CLICK = ("a click", "a tap")
 CONTROLS = {
@@ -224,31 +292,68 @@ CONTROLS = {
         CLICK,
     ),
     "slingshot": ("Pull back, aim and let go with {}.", ("the mouse", "a finger")),
+    "sprint": (
+        "Change lanes, jump over what is low and slide under the signs with {}.",
+        ("the arrow keys", "swipes to the left, right, up and down"),
+    ),
+    "traffic": ("Steer with {}. Passing other cars closely gives extra points.", SIDES),
+    "drift": (
+        "Steer with {}. Do two laps before the ghost car. A long drift gives a turbo. "
+        "After a game, the button under Play again copies your ghost for a friend with "
+        "the same file.",
+        (
+            "the arrow keys, and drift with the Down key or Space",
+            "the left and right side of the screen, and drift by holding both",
+        ),
+    ),
+    "fighter": ("Fly with {}. Shooting works by itself.", MOVE),
+    "planet": (
+        "Run with {}. Take every parcel to the house with the green light.",
+        ("the arrow keys and jump with Space", "a finger that you drag, and tap Jump"),
+    ),
+    "marble": ("Turn the whole level with {} until the marble is in the ring.", SIDES),
+    "crane": (
+        "Move the crane and drop the load with {}. Watch the wind.",
+        ("the arrow keys and Space", "the buttons on the screen"),
+    ),
+    "island": (
+        "Place the tiles with {}. The numbers show the points of each place.",
+        ("a click", "a tap"),
+    ),
+    "shadow": (
+        "Turn the object with {} until its shadow is the small picture.",
+        ("the mouse or the arrow keys", "a finger that you drag"),
+    ),
 }
 DONE = """
 FOR CLAUDE ONLY: tell the user the name of the file, that a double-click opens it, and
 this: {how} {extra}Then ask what to change.
-For a change, edit "{target}" with the Edit tool and run {command} build again. It can
-also have: "lives": 1 to 6, "levels": 1 to 6, "difficulty", "screen": "tall" or "wide",
-"style": "neon" or "cartoon", "shoots": true (runner, dodger, platformer), "boss": "CHARACTER" (shooter).
+If the user wants another style, difficulty or screen, change no file. Run one of these:
+  {command} build neon
+  {command} build cartoon
+  {command} build hard
+The words easy, medium, phone and computer work in the same way.
+For any other change, edit "{target}" with the Edit tool and run {command} build again. It can
+also have: "lives": 1 to 6, "levels": 1 to 6, "shoots": true (runner, dodger, platformer), "boss": "CHARACTER" (shooter, fighter).
 New pictures in the folder (hero.png, enemy1.png, item1.png) are used by the next build.
-For another kind of game, run {command} plan KIND."""
+For another kind of game, or for 3D instead of 2D, run {command} plan 2D_OR_3D KIND."""
 
 TESTER = """<script>
 (async () => {
-  let report = { errors: [], runs: [], pictures: [] };
+  let report = { errors: [], runs: [], pictures: [] }, deep = Boolean(window.is3D);
+  let photo = () => report.pictures.push(deep ? snapshot() : canvas.toDataURL("image/jpeg", 0.8));
   function play(robot, seconds, start, pictures) {
     seed = start; begin(); let steps = 0;
     while (state == "play" && steps < seconds * 60) {
       if (robot) { input.left = input.right = input.up = input.down = false; mode.bot(); }
       else if (steps % 20 == 0) { ["left", "right", "up", "down"].forEach(k => { input[k] = random() < 0.35; }); input.press = pick(["up", "left", "right", "down"]); input.tap = { x: between(0, W), y: between(100, H) }; input.release = { dx: between(-200, 60), dy: between(-60, 200) }; }
-      step(1 / 60); if (steps % 30 == 0) draw(); steps++;
-      if (pictures && [150, 900, 2400].includes(steps)) report.pictures.push(canvas.toDataURL("image/jpeg", 0.8));
+      step(1 / 60); if (steps % (deep ? 240 : 30) == 0) draw(); steps++;
+      if (pictures && [150, 900, 2400].includes(steps)) photo();
     }
     draw(); return { won: state == "over" && won, over: state == "over", score, level, seconds: Math.round(steps / 60) };
   }
   try {
-    draw(); report.pictures.push(canvas.toDataURL("image/jpeg", 0.8));
+    draw(); photo();
     for (let n = 1; n <= 4; n++) report.runs.push(play(true, 420, n * 7919, n == 1));
     report.careless = [1, 2, 3].map(n => play(false, 240, n * 104729));
     // Losing, starting again and real keys have to work in every game.
@@ -317,41 +422,67 @@ def read_choices(folder: Path) -> list[str]:
     return note.read_text(encoding="utf-8").split() if note.is_file() else []
 
 
-def kind_of(words: list[str]) -> str:
+def kind_of(words: list[str], deep: bool = False) -> str:
     """The kind that was named, unless the idea clearly says something else."""
-    named = next((word for word in words if word in KINDS), "")
+    kinds = KINDS_3D if deep else KINDS
+    named = next((word for word in words if word in kinds), "")
     idea = {word.removesuffix("s") for word in words if word != named}
     points = {
         kind: len(idea & {hint.removesuffix("s") for hint in hints.split()})
-        for kind, (_, hints) in KINDS.items()
+        for kind, (_, hints) in kinds.items()
     }
     best = max(points, key=lambda kind: points[kind])
     # Small models like the first names in the list, whatever the idea is.
     if named and points[named] >= points[best]:
         return named
-    return best if points[best] else "dodger"
+    return best if points[best] else next(iter(kinds))
+
+
+def is_deep(words: list[str], old: list[str]) -> bool:
+    """3D or not: what the user says now, the named kind, or else the last game."""
+    if said := next((word for word in words if word in ("2d", "3d")), ""):
+        return said == "3d"
+    named = next((w for w in (*words, *old) if w in KINDS or w in KINDS_3D), "")
+    return named in KINDS_3D
+
+
+def settings(words: list[str]) -> tuple[str, str, str]:
+    """Difficulty, screen and style. The first word that fits counts."""
+    level = next((w for w in words if w in ("easy", "medium", "hard")), "easy")
+    phone = {"phone", "mobile", "tall", "portrait", "android", "iphone"}
+    desk = {"computer", "desktop", "wide", "laptop", "pc", "landscape", "browser"}
+    screen = next(
+        ("tall" if w in phone else "wide" for w in words if w in phone | desk),
+        "wide",
+    )
+    glowing = {"neon", "glow", "glowing", "cyberpunk", "synthwave"}
+    style = next(
+        ("neon" if w in glowing else w for w in words if w in glowing | {"cartoon"}),
+        "cartoon",
+    )
+    return level, screen, style
+
+
+def remember(folder: Path, said: list[str]) -> None:
+    """Keep what "build neon" or "build hard phone" changes."""
+    words, old, source = words_in(" ".join(said)), read_choices(folder), "game.json"
+    if not words or not old or not (folder / source).is_file():
+        return
+    given = parse((folder / source).read_text(encoding="utf-8-sig"))
+    # Older choices in the file move to the note, so the newest wish always counts.
+    names = ("difficulty", "screen", "style")
+    written = words_in(" ".join(str(given.pop(name, "")) for name in names))
+    level, screen, style = settings([*words, *written, *old[1:]])
+    note_path(folder).write_text(f"{old[0]} {level} {screen} {style}", encoding="utf-8")
+    text = json.dumps(given, ensure_ascii=False, indent=2)
+    (folder / source).write_text(text, encoding="utf-8")
 
 
 def plan(folder: Path, said: list[str]) -> None:
     words = words_in(" ".join(said))
     old = read_choices(folder)
-    level = next((w for w in (*words, *old) if w in ("easy", "medium", "hard")), "easy")
-    phone = {"phone", "mobile", "tall", "portrait", "android", "iphone"}
-    desk = {"computer", "desktop", "wide", "laptop", "pc", "landscape", "browser"}
-    screen = next(
-        ("tall" if w in phone else "wide" for w in (*words, *old) if w in phone | desk),
-        "wide",
-    )
-    glowing = {"neon", "glow", "glowing", "cyberpunk", "synthwave"}
-    style = next(
-        (
-            "neon" if w in glowing else w
-            for w in (*words, *old)
-            if w in glowing | {"cartoon"}
-        ),
-        "cartoon",
-    )
-    kind = kind_of(words)
+    level, screen, style = settings([*words, *old])
+    kind = kind_of(words, is_deep(words, old))
     note = note_path(folder)
     note.parent.mkdir(parents=True, exist_ok=True)
     note.write_text(f"{kind} {level} {screen} {style}", encoding="utf-8")
@@ -360,14 +491,24 @@ def plan(folder: Path, said: list[str]) -> None:
         more, text = CARDS_MORE, CARDS_HELP
     elif kind == "quiz":
         more, text = QUIZ_MORE, QUIZ_HELP
-    elif kind == "shooter":
+    elif kind == "shadow":
+        more, text = SHADOW_MORE, SHADOW_HELP
+    elif kind == "drift":
+        more, text = TRACK_MORE, TRACK_HELP
+    elif kind in ("crane", "island"):
+        more, text = "", HERO_HELP
+    elif kind == "planet":
+        text = PLANET_HELP
+    elif kind in ("shooter", "fighter"):
         more += ',\n  "boss": "CHARACTER"'
         text += "\nboss      the big enemy at the end"
     photos = find_photos(folder)
     print(
         PLAN.format(
             target=folder / "game.json",
-            format=COMMON.format(more=more),
+            format=COMMON.format(more=more)
+            if more
+            else COMMON.format(more="").replace('",\n\n}', '"\n}'),
             help=text.format(places=PLACES),
             drawn=", ".join(DRAWN),
             own=OWN_PICTURES.format(names=", ".join(photos)) if photos else "",
@@ -425,6 +566,12 @@ ALSO = {
     "house": "🏠",
     "trash": "🗑️",
     "bottle": "🍾",
+    "parcel": "📦",
+    "package": "📦",
+    "box": "📦",
+    "gift": "🎁",
+    "letter": "✉️",
+    "candy": "🍬",
     "wave": "🌊",
     "cloud": "☁️",
     "asteroid": "☄️",
@@ -730,7 +877,7 @@ def tell_apart(
     if not both:
         return good, bad
     # What you jump over or fly around is bad. Elsewhere, a rotten apple is a problem.
-    if kind in ("runner", "flyer", "platformer"):
+    if kind in ("runner", "flyer", "platformer", "sprint", "traffic", "marble"):
         kept = [t for t in good if isinstance(t, dict) and t["emoji"] not in both]
         coin: dict[str, Json] = {"emoji": "coin", "points": 10}
         return list[Json](kept or [coin]), bad
@@ -747,7 +894,8 @@ def load(folder: Path) -> dict[str, Json]:
     given = parse(source.read_text(encoding="utf-8-sig"))
     choices = [*read_choices(folder), "", "", "", ""]
     kind = str(given.get("kind") or choices[0] or "dodger").lower()
-    kind = kind if kind in KINDS else kind_of(words_in(kind))
+    if kind not in KINDS and kind not in KINDS_3D:
+        kind = kind_of(words_in(kind), is_deep(words_in(kind), choices))
     level = str(given.get("difficulty") or choices[1]).lower()
     screen = str(given.get("screen") or choices[2]).lower()
     style = str(given.get("style") or "").lower()
@@ -793,11 +941,20 @@ def load(folder: Path) -> dict[str, Json]:
         # Small models often repeat the same few: fill up instead of asking again.
         more = [c for c in (SWEETS if place == "candy" else CARDS) if c not in unique]
         game["cards"] = list[Json]((unique + more)[: max(10, min(16, len(unique)))])
+    elif kind == "shadow":
+        shapes = given.get("shapes")
+        named = [str(s).lower() for s in shapes] if isinstance(shapes, list) else []
+        game["shapes"] = [s for s in dict.fromkeys(named) if s in SHAPES.split(", ")]
+        game["levels"] = number(given.get("levels"), 1, 9, max(3, len(game["shapes"])))
+    elif kind in ("crane", "island", "drift"):
+        pass
     elif not bad or not (good or kind in ("tower", "slingshot")):
         raise GameError('game.json needs "good" and "bad" things, each with an emoji')
     good, bad = tell_apart(kind, good, bad)
     cars = ("bluecar", "greencar", "yellowcar", "car")
-    if kind == "racer" and all(t["emoji"] in cars for t in bad if isinstance(t, dict)):
+    if kind in ("racer", "traffic") and all(
+        t["emoji"] in cars for t in bad if isinstance(t, dict)
+    ):
         bad.clear()
         for car in cars:
             if car != hero:
@@ -810,7 +967,7 @@ def load(folder: Path) -> dict[str, Json]:
     if kind in TARGETS:
         points = [t["points"] for t in good if isinstance(t, dict)]
         usual = sum(p for p in points if isinstance(p, int)) / max(1, len(points))
-        if kind == "shooter":
+        if kind in ("shooter", "fighter"):
             usual = 10
         game["target"] = round(TARGETS[kind] * (0.4 + 0.6 * usual / 10))
     return game
@@ -857,7 +1014,10 @@ def calm(text: str) -> str:
 
 
 def page_of(game: dict[str, Json], test: bool = False) -> str:
-    text = (HERE / "engine.html").read_text(encoding="utf-8")
+    engine = "engine3d.html" if game["kind"] in KINDS_3D else "engine.html"
+    if not (HERE / engine).is_file():
+        sys.exit(f"STOP. {engine} is missing. Install the skill again.")
+    text = (HERE / engine).read_text(encoding="utf-8")
     code = json.dumps(game, ensure_ascii=False).replace("</", "<\\/")
     page = text.replace(SLOT, f"let game = {code};")
     title = str(game["title"]).replace("&", "&amp;").replace("<", "&lt;")
@@ -939,6 +1099,7 @@ def in_browser(page: str, files: dict[str, bytes] | None = None) -> bytes:
                 browser,
                 "--headless=new",
                 "--no-first-run",
+                "--enable-unsafe-swiftshader",  # 3D on computers without a graphics card
                 f"--user-data-dir={profile}",
                 f"http://127.0.0.1:{server.server_port}/",
             ],
@@ -996,7 +1157,8 @@ def tune(game: dict[str, Json], report: Report) -> str:
     return "more lives"
 
 
-def build(folder: Path) -> Report:
+def build(folder: Path, said: list[str]) -> Report:
+    remember(folder, said)
     game = load(folder)
     shown = add_pictures(game, find_photos(folder))
     print("The robot is playing your game...", flush=True)
@@ -1048,15 +1210,27 @@ def main() -> None:
             f"folder of the user. Do not use cd. Run exactly this: {COMMAND} start"
         )
     if step == "start":
-        kinds = "\n".join(f"  {kind:<11} {text}" for kind, (text, _) in KINDS.items())
+
+        def listed(kinds: dict[str, tuple[str, str]]) -> str:
+            return "\n".join(
+                f"  {kind:<11} {text}" for kind, (text, _) in kinds.items()
+            )
+
         names = ", ".join(find_photos(folder))
         found = f"I found {names}." if names else "I found no pictures yet."
-        print(QUESTIONS.format(command=COMMAND, kinds=kinds, photos=found))
+        print(
+            QUESTIONS.format(
+                command=COMMAND,
+                kinds=listed(KINDS),
+                kinds3d=listed(KINDS_3D),
+                photos=found,
+            )
+        )
     elif step == "plan":
         plan(folder, words)
     elif step == "build":
         try:
-            build(folder)
+            build(folder, words)
         except GameError as error:
             print(
                 f"NEXT STEP: {error}.\nCorrect only that in "
