@@ -175,9 +175,10 @@ Claude Code to check.
 slot by role (planning, coding, vision), ends each chain with Cloudflare, and sets
 up long autonomous runs.
 
-**Try it:** [make an animated video with a voice](examples/animated-video/README.md),
+**Try it:** [turn an idea into a playable game](examples/html-game/README.md),
+[make an animated video with a voice](examples/animated-video/README.md),
 turn [your own script and images into a narrated video](examples/narrated-video/README.md),
-or [make a short video from one idea](examples/video-maker/README.md). All three work
+or [make a short video from one idea](examples/video-maker/README.md). All of them work
 with a free model.
 
 **Claude Desktop still shows 200K?** Connect it from Admin, then start a *new*
