@@ -139,12 +139,9 @@ passed. It sets the Default, Opus, Fable, Sonnet and GPT slots and leaves Haiku 
 Vision alone. Each test is up to seven requests, which count toward your free limits.
 **Undo auto-set** puts your earlier model settings back.
 
-The button sets models only. To let Claude Code work in Roblox Studio, open a place,
-turn on **Enable Studio as MCP server** in Studio, then run this once on a Mac:
-
-```bash
-claude mcp add --transport stdio --scope user Roblox_Studio -- /Applications/RobloxStudio.app/Contents/MacOS/StudioMCP
-```
+The button sets models only. To connect Claude Code to Roblox Studio, follow the
+**[Roblox Studio guide](docs/roblox-studio.md)**. It has the setup for the Terminal and
+the Claude desktop app, a first prompt, and 8 prompts that build a small game.
 
 AnyRoute is not affiliated with Roblox.
 
