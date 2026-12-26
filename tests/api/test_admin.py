@@ -2713,6 +2713,51 @@ def test_admin_recommend_tests_models_and_drops_failures(
     )
 
 
+def test_admin_recommend_for_tools_tests_tool_use_and_stops_when_it_has_enough(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from anyroute.api import admin_routes
+    from anyroute.application.model_recommendation import Health
+
+    settings = settings_from_env(
+        {"OPENROUTER_API_KEY": normalize_api_keys("open-router-key")}
+    )
+    app = create_test_app(settings)
+    names = [f"vendor/large-{index}:free" for index in range(9)]
+    best = "nvidia/nemotron-3.5-super-vl:free"
+    provider_manager_for_app(app).cache_model_infos(
+        "open_router",
+        {
+            ProviderModelInfo(name, context_window_tokens=1_000_000, free=True)
+            for name in (*names, best)
+        },
+    )
+    rounds: list[list[str]] = []
+
+    async def fake_probe(
+        refs: Iterable[str], _lease: object
+    ) -> dict[str, tuple[Health, str]]:
+        rounds.append(list(refs))
+        return dict.fromkeys(rounds[-1], (Health.OK, "passed the tool test"))
+
+    async def never(*_args: object) -> None:
+        raise AssertionError("the quick test says nothing about tools")
+
+    monkeypatch.setattr(admin_routes, "probe_tool_use", fake_probe)
+    monkeypatch.setattr(admin_routes, "probe_models", never)
+    response = _local_client(app).post(
+        "/admin/api/models/recommend", json={"purpose": "tools", "probe": False}
+    )
+
+    assert response.status_code == 200
+    body = response_object(response)
+    assert body["tested"] is True
+    assert [len(refs) for refs in rounds] == [2, 2]
+    values = object_payload(body["values"])
+    assert values["MODEL"] == f"open_router/{best}"
+    assert "MODEL_HAIKU" not in values
+
+
 def test_admin_recommend_can_skip_testing(monkeypatch: pytest.MonkeyPatch) -> None:
     from anyroute.api import admin_routes
 

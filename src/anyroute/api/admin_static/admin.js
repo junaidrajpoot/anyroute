@@ -358,7 +358,64 @@ function applyProviderSearch() {
   byId("providerSearchEmpty").hidden = !(terms.length && shown === 0);
 }
 
-const autoSet = { values: null, busy: false };
+const autoSet = { values: null, busy: false, purpose: "general" };
+const AUTO_SET_UNDO_KEY = "anyroute.autoSetUndo";
+const AUTO_SET_TEXT = {
+  general: {
+    title: "Auto-set best models",
+    description: "Picks a model, effort and fallback chain for every slot from the providers you added, after sending each candidate one tiny test request. Nothing is saved until you apply.",
+    testing: "Testing models from your providers with one tiny request each. This takes up to a minute…",
+    applied: "Auto-set applied: every slot now has a tested model and fallback chain.",
+  },
+  tools: {
+    title: "Auto-set for Roblox",
+    description: "Finds the models that really finish a job with tools, for Roblox Studio and other MCP servers, and builds the fallback chain from those only. Haiku and Vision stay as they are. Nothing is saved until you apply. This sets models only: connect Roblox Studio to Claude Code separately.",
+    testing: "Giving each model a small practice job with tools. This takes one to three minutes…",
+    applied: "Auto-set for Roblox applied: your main slots now use models that passed the tool test.",
+  },
+};
+
+function readAutoSetUndo() {
+  try {
+    return JSON.parse(localStorage.getItem(AUTO_SET_UNDO_KEY) || "null");
+  } catch {
+    return null;
+  }
+}
+
+function saveAutoSetUndo(values) {
+  try {
+    if (values) localStorage.setItem(AUTO_SET_UNDO_KEY, JSON.stringify(values));
+    else localStorage.removeItem(AUTO_SET_UNDO_KEY);
+  } catch {
+    // Undo is a convenience; a browser without storage still applies the plan.
+  }
+}
+
+function currentAutoSetValues() {
+  return Object.fromEntries(Object.keys(autoSet.values)
+    .filter((key) => state.fields.has(key))
+    .map((key) => {
+      const field = state.fields.get(key);
+      return [key, field.nullable && !field.value ? null : field.value];
+    }));
+}
+
+async function undoAutoSet(button) {
+  const values = readAutoSetUndo();
+  if (!values) return;
+  button.disabled = true;
+  try {
+    const result = await api("/admin/api/config/apply", { method: "POST", body: JSON.stringify({ values }) });
+    if (!result.applied) throw new Error((result.errors || []).join("; ") || "the settings were rejected");
+    saveAutoSetUndo(null);
+    await load();
+    showMessage("Undone: your model settings from before the last auto-set are back.", "ok");
+  } catch (error) {
+    button.disabled = false;
+    showMessage(`Could not undo: ${error.message}`, "error");
+  }
+}
 
 function autoSetChip(result) {
   const chip = document.createElement("span");
@@ -370,7 +427,8 @@ function autoSetChip(result) {
     : slow ? (seconds ? `slow · ${Math.round(Number(seconds))}s` : "slow to start")
     : result.status === "refused" ? "no answer"
     : result.status === "busy" ? "busy now"
-    : result.reason === "needs payment" ? "needs payment" : "failed";
+    : result.reason === "needs payment" ? "needs payment"
+    : (result.reason || "").startsWith("tool test") ? "failed tool test" : "failed";
   if (result?.reason) chip.title = result.reason;
   return chip;
 }
@@ -387,9 +445,13 @@ function autoSetModel(ref, results) {
 function renderAutoSetPlan(plan) {
   const container = byId("autoSetPlan");
   container.replaceChildren();
+  renderAutoSetSkipped(plan);
   const rows = plan.slots.filter((slot) => slot.model);
   if (!rows.length) {
-    byId("autoSetStatus").textContent = "No usable models found. Add a provider key under Providers first, then try again.";
+    const tried = Object.keys(plan.results).length;
+    byId("autoSetStatus").textContent = tried && autoSet.purpose === "tools"
+      ? `None of the ${tried} models tested finished the job. Free models are sometimes busy: try again later, or add another provider under Providers.`
+      : "No usable models found. Add a provider key under Providers first, then try again.";
     byId("autoSetStatus").className = "message-area error";
     return false;
   }
@@ -410,7 +472,8 @@ function renderAutoSetPlan(plan) {
     const model = document.createElement("td");
     model.appendChild(autoSetModel(slot.model, plan.results));
     const effort = document.createElement("td");
-    effort.textContent = slot.effort ? slot.effort[0].toUpperCase() + slot.effort.slice(1) : "From client";
+    effort.textContent = slot.effort ? slot.effort[0].toUpperCase() + slot.effort.slice(1)
+      : autoSet.purpose === "tools" ? "Unchanged" : "From client";
     const chain = document.createElement("td");
     const list = document.createElement("ol");
     slot.fallbacks.forEach((ref) => {
@@ -423,39 +486,56 @@ function renderAutoSetPlan(plan) {
     table.appendChild(row);
   }
   container.appendChild(table);
-  const skipped = Object.entries(plan.results).filter(([, result]) => result.status === "broken");
+  const providers = plan.providers.length;
+  byId("autoSetStatus").textContent = `Built from ${providers} provider${providers === 1 ? "" : "s"}: ${plan.providers.join(", ")}.` + (plan.tested ? " Every model shown was tested just now." : "");
+  byId("autoSetStatus").className = "message-area ok";
+  if (autoSet.purpose === "tools" && !rows[0].fallbacks.length) {
+    byId("autoSetStatus").textContent += " Only one model passed, so there is no backup. Add another free provider for one.";
+    byId("autoSetStatus").className = "message-area warn";
+  }
+  return true;
+}
+
+function renderAutoSetSkipped(plan) {
+  const tools = autoSet.purpose === "tools";
+  const skipped = Object.entries(plan.results).filter(([, result]) =>
+    result.status === "broken" || (tools && result.status === "refused"));
   const details = byId("autoSetSkipped");
   details.hidden = !skipped.length;
-  details.querySelector("summary").textContent = `${skipped.length} model${skipped.length === 1 ? "" : "s"} skipped because they failed the test`;
+  details.querySelector("summary").textContent = `${skipped.length} model${skipped.length === 1 ? "" : "s"} skipped because they ${tools ? "did not pass" : "failed"} the test`;
   details.querySelector("ul").replaceChildren(...skipped.map(([ref, result]) => {
     const item = document.createElement("li");
     item.textContent = `${ref}: ${result.reason || "failed"}`;
     return item;
   }));
-  const providers = plan.providers.length;
-  byId("autoSetStatus").textContent = `Built from ${providers} provider${providers === 1 ? "" : "s"}: ${plan.providers.join(", ")}.` + (plan.tested ? " Every model shown was tested just now." : "");
-  byId("autoSetStatus").className = "message-area ok";
-  return true;
 }
 
-async function openAutoSet() {
+async function openAutoSet(purpose = "general") {
   const dialog = byId("autoSetDialog");
-  if (autoSet.busy) return;
+  if (autoSet.busy) {
+    // A closed dialog keeps testing; show that run instead of nothing.
+    if (!dialog.open) dialog.showModal();
+    return;
+  }
+  const text = AUTO_SET_TEXT[purpose];
   autoSet.busy = true;
+  autoSet.purpose = purpose;
+  byId("autoSetTitle").textContent = text.title;
+  byId("autoSetDescription").textContent = text.description;
   autoSet.values = null;
   byId("autoSetPlan").replaceChildren();
   byId("autoSetSkipped").hidden = true;
   byId("applyAutoSet").disabled = true;
   byId("autoSetDirty").hidden = Object.keys(changedValues()).length === 0;
-  byId("autoSetStatus").textContent = "Testing models from your providers with one tiny request each. This takes up to a minute…";
+  byId("autoSetStatus").textContent = text.testing;
   byId("autoSetStatus").className = "message-area";
   dialog.showModal();
   try {
-    const plan = await api("/admin/api/models/recommend", { method: "POST", body: JSON.stringify({ probe: true }) });
+    const plan = await api("/admin/api/models/recommend", { method: "POST", body: JSON.stringify({ probe: true, purpose }) });
     if (renderAutoSetPlan(plan)) {
       autoSet.values = plan.values;
       byId("applyAutoSet").disabled = false;
-      byId("applyAutoSet").focus();
+      if (dialog.open) byId("applyAutoSet").focus();
     }
   } catch (error) {
     byId("autoSetStatus").textContent = `Could not build a recommendation: ${error.message}`;
@@ -471,6 +551,7 @@ async function applyAutoSet() {
   button.disabled = true;
   byId("autoSetStatus").textContent = "Applying…";
   byId("autoSetStatus").className = "message-area";
+  const before = currentAutoSetValues();
   try {
     const result = await api("/admin/api/config/apply", { method: "POST", body: JSON.stringify({ values: autoSet.values }) });
     if (!result.applied) {
@@ -479,9 +560,10 @@ async function applyAutoSet() {
       button.disabled = false;
       return;
     }
+    saveAutoSetUndo(before);
     byId("autoSetDialog").close();
     await load();
-    showMessage("Auto-set applied: every slot now has a tested model and fallback chain.", "ok");
+    showMessage(AUTO_SET_TEXT[autoSet.purpose].applied, "ok");
   } catch (error) {
     byId("autoSetStatus").textContent = `Could not apply: ${error.message}`;
     byId("autoSetStatus").className = "message-area error";
@@ -1011,7 +1093,7 @@ function renderSections(sections, fields) {
       sectionEl.id = `section-${section.id}`;
 
       const heading = document.createElement("div");
-      heading.className = "section-heading";
+      heading.className = section.id === "models" ? "section-heading models-heading" : "section-heading";
       heading.innerHTML = `<div><h3>${section.label}</h3><p>${section.description}</p></div>`;
       if (section.id === "models") {
         const autoSetButton = document.createElement("button");
@@ -1019,8 +1101,26 @@ function renderSections(sections, fields) {
         autoSetButton.id = "openAutoSet";
         autoSetButton.className = "primary-button";
         autoSetButton.textContent = "Auto-set best models";
-        autoSetButton.addEventListener("click", openAutoSet);
+        autoSetButton.addEventListener("click", () => openAutoSet());
         heading.appendChild(autoSetButton);
+        const toolsButton = document.createElement("button");
+        toolsButton.type = "button";
+        toolsButton.id = "openAutoSetTools";
+        toolsButton.className = "primary-button";
+        toolsButton.textContent = "Auto-set for Roblox";
+        toolsButton.title = "Pick models that can really use tools, for Roblox Studio and other MCP servers";
+        toolsButton.addEventListener("click", () => openAutoSet("tools"));
+        heading.appendChild(toolsButton);
+        if (readAutoSetUndo()) {
+          const undoButton = document.createElement("button");
+          undoButton.type = "button";
+          undoButton.id = "undoAutoSet";
+          undoButton.className = "secondary-button";
+          undoButton.textContent = "Undo auto-set";
+          undoButton.title = "Put back the model settings from before the last auto-set";
+          undoButton.addEventListener("click", () => undoAutoSet(undoButton));
+          heading.appendChild(undoButton);
+        }
         const refreshButton = document.createElement("button");
         refreshButton.type = "button";
         refreshButton.className = "secondary-button";

@@ -578,6 +578,16 @@ kbd {
   display: none;
 }
 
+/* Several buttons share this heading: wrap them instead of widening the page. */
+.models-heading {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.models-heading > div {
+  flex: 1 1 280px;
+}
+
 /* Auto-set dialog */
 .auto-set-dialog {
   width: min(1040px, calc(100vw - 32px));
