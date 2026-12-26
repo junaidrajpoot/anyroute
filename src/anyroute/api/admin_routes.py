@@ -3,6 +3,7 @@
 from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from time import perf_counter
+from typing import Literal
 
 import httpx
 from fastapi import (
@@ -26,6 +27,8 @@ from anyroute.application.model_recommendation import (
     Health,
     offered_from_infos,
     recommend,
+    recommend_for_tools,
+    tool_candidates,
 )
 from anyroute.config.admin.custom_providers import CustomProviderMutation
 from anyroute.config.admin.manifest import FIELD_BY_KEY
@@ -41,6 +44,7 @@ from .admin_security import require_loopback_admin
 from .dependencies import get_services
 from .model_probe import probe_models
 from .ports import ApiServices
+from .tool_probe import probe_tool_use
 
 router = APIRouter()
 
@@ -387,10 +391,19 @@ async def _integration_response(
         )
 
 
+# Every tool test is several requests, and free tiers count them per day.
+TOOL_TEST_ROUNDS = 3
+ENOUGH_TOOL_MODELS = 3
+# Slow providers must not keep the dialog waiting: start no new round after this.
+TOOL_TEST_SECONDS = 90.0
+
+
 class RecommendPayload(BaseModel):
-    """Whether to test each candidate with a tiny request first."""
+    """Whether to test each candidate first, and what the models are for."""
 
     probe: bool = True
+    # "tools" tests real tool use (Roblox Studio and other MCP servers).
+    purpose: Literal["general", "tools"] = "general"
 
 
 @router.post("/admin/api/models/recommend")
@@ -413,8 +426,29 @@ async def recommend_models(
     )
     health: dict[str, Health] = {}
     reasons: dict[str, str] = {}
-    plan = recommend(offered)
-    if probe and plan.values:
+    tools = payload is not None and payload.purpose == "tools"
+    plan = recommend_for_tools(offered, {}) if tools else recommend(offered)
+    if tools:
+        # Nothing is suggested here without a passed test, so always test.
+        probe = True
+        started = perf_counter()
+        lease = await services.requests.acquire()
+        try:
+            for _attempt in range(TOOL_TEST_ROUNDS):
+                pending = tool_candidates(offered, health)
+                if not pending or perf_counter() - started > TOOL_TEST_SECONDS:
+                    break
+                for ref, (state, reason) in (
+                    await probe_tool_use(pending, lease)
+                ).items():
+                    health[ref] = state
+                    reasons[ref] = reason
+                plan = recommend_for_tools(offered, health)
+                if len(plan.refs()) >= ENOUGH_TOOL_MODELS:
+                    break
+        finally:
+            await lease.release()
+    elif probe and plan.values:
         lease = await services.requests.acquire()
         try:
             tested: set[str] = set()

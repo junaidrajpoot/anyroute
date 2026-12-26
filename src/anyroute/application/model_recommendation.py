@@ -10,10 +10,10 @@ probed them, which ones failed.
 
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
-from anyroute.core.json_types import JsonObject
+from anyroute.core.json_types import JsonObject, JsonValue
 from anyroute.core.model_capabilities import ModelInputModality
 
 
@@ -23,6 +23,7 @@ class Role(StrEnum):
     FAST = "fast"
     LONG = "long"
     VISION = "vision"
+    TOOLS = "tools"  # Many exact tool calls, such as Roblox Studio over MCP.
 
 
 class Health(StrEnum):
@@ -197,6 +198,26 @@ _ROLE_FAMILIES: Mapping[Role, tuple[str, ...]] = {
         r"kimi-k3",
         r"deepseek-v4",
     ),
+    # First: built a whole Roblox game through MCP in real tests. The rest is only
+    # the order to test them in; every pick has to pass the tool test.
+    Role.TOOLS: (
+        r"nemotron-3\.5-super-vl",
+        r"glm-5(\.\d+)?(?!.*flash)",
+        r"kimi-k3",
+        r"mistral-medium|devstral|mistral-vibe-cli-(latest|with-tools)",
+        r"qwen.*coder|qwen4(?!.*a3b)",
+        r"deepseek-v4(?!.*flash)",
+        r"gemini-(flash|pro)-latest|gemini-\d(\.\d)?-flash(?!-lite)",
+        r"nemotron-3-ultra",
+        r"intellect-4|minimax-m3|step-5",
+        r"glm-5.*flash|deepseek-v4.*flash",
+        r"gemini-.*flash-lite",
+        r"gpt-oss-120b",
+        r"gemma-4-31b",
+        r"mistral-small|codestral",
+        r"inkling",
+        r"llama-3\.3-70b|llama-4",
+    ),
     Role.VISION: (
         r"nemotron-3\.5-super-vl|super-vl",
         r"gemma-4-31b",
@@ -313,7 +334,9 @@ def ranked_for(
 
 
 def _known_anywhere(model: OfferedModel) -> bool:
-    return any(_family_rank(model, role) is not None for role in Role)
+    return any(
+        _family_rank(model, role) is not None for role in Role if role is not Role.TOOLS
+    )
 
 
 def _pick_varied(
@@ -411,6 +434,18 @@ def _chain(
     return primary.ref, tuple(fallbacks)
 
 
+_CHAIN_SETTINGS: JsonObject = {
+    "MODEL_STALL_TIMEOUT_SECONDS": 20,
+    "MODEL_THINKING_TIMEOUT_SECONDS": 90,
+    "MODEL_FALLBACK_COOLDOWN_SECONDS": 60,
+    "MODEL_FALLBACK_RETRY_ROUNDS": 3,
+}
+
+
+def _fallback_values(refs: Iterable[str]) -> list[JsonValue]:
+    return [{"model": ref, "reasoning": "inherit", "api_key_number": 1} for ref in refs]
+
+
 def recommend(
     models: Iterable[OfferedModel], health: Mapping[str, Health] | None = None
 ) -> Recommendation:
@@ -432,24 +467,85 @@ def recommend(
         values[slot.model_env] = model
         if slot.reasoning_env:
             values[slot.reasoning_env] = slot.effort
-        values[slot.fallbacks_env] = [
-            {"model": ref, "reasoning": "inherit", "api_key_number": 1}
-            for ref in fallbacks
-        ]
+        values[slot.fallbacks_env] = _fallback_values(fallbacks)
     if values:
-        values.update(
-            {
-                "MODEL_STALL_TIMEOUT_SECONDS": 20,
-                "MODEL_THINKING_TIMEOUT_SECONDS": 90,
-                "MODEL_FALLBACK_COOLDOWN_SECONDS": 60,
-                "MODEL_FALLBACK_RETRY_ROUNDS": 3,
-            }
-        )
+        values.update(_CHAIN_SETTINGS)
     providers = tuple(sorted({m.provider for m in offered}))
     skipped = {
         ref: str(state) for ref, state in health.items() if state is not Health.OK
     }
     return Recommendation(tuple(plans), values, providers, skipped)
+
+
+# Quick background work and pictures do not use the tools; both stay as they are.
+# They keep the Default effort, which is the one the tool test runs with.
+_TOOL_SLOTS = tuple(
+    replace(slot, effort="inherit" if slot.reasoning_env else "")
+    for slot in SLOTS
+    if slot.role not in {Role.FAST, Role.VISION}
+)
+# Claude Code's own request with a few MCP tools is already about 28K tokens.
+_TOOL_CONTEXT = 64_000
+
+
+def tool_candidates(
+    models: Iterable[OfferedModel],
+    tested: Mapping[str, Health],
+    *,
+    per_provider: int = 2,
+) -> tuple[str, ...]:
+    """The next models worth a tool test: the best few of every provider."""
+    count: dict[str, int] = {}
+    chosen: list[str] = []
+    for model in _ranked_for_tools(models, {}):
+        taken = count.get(model.provider, 0)
+        if model.ref in tested or taken >= per_provider:
+            continue
+        count[model.provider] = taken + 1
+        chosen.append(model.ref)
+    return tuple(chosen)
+
+
+def _ranked_for_tools(
+    models: Iterable[OfferedModel], health: Mapping[str, Health]
+) -> list[OfferedModel]:
+    ranked = [
+        model
+        for model in ranked_for(Role.TOOLS, models, health)
+        if not model.context_window or model.context_window >= _TOOL_CONTEXT
+    ]
+    # A small model can pass once and still be unreliable: keep it last.
+    return sorted(ranked, key=lambda model: bool(_SMALL.search(model.name)))
+
+
+def recommend_for_tools(
+    models: Iterable[OfferedModel], health: Mapping[str, Health]
+) -> Recommendation:
+    """One tested chain for every slot that uses tools; failed models never join."""
+    offered = [m for m in models if "/" in m.ref]
+    passed = [
+        m
+        for m in _ranked_for_tools(offered, health)
+        if health.get(m.ref) in {Health.OK, Health.BUSY}
+    ]
+    chosen = passed[:1]
+    _pick_varied(passed[1:], chosen, _CHAIN_LENGTH + 1)
+    model = chosen[0].ref if chosen else None
+    fallbacks = tuple(m.ref for m in chosen[1:])
+    values: JsonObject = {}
+    if model is not None:
+        for slot in _TOOL_SLOTS:
+            values[slot.model_env] = model
+            if slot.reasoning_env:
+                values[slot.reasoning_env] = slot.effort
+            values[slot.fallbacks_env] = _fallback_values(fallbacks)
+        values.update(_CHAIN_SETTINGS)
+    return Recommendation(
+        tuple(SlotPlan(slot, model, fallbacks) for slot in _TOOL_SLOTS),
+        values,
+        tuple(sorted({m.provider for m in offered})),
+        {ref: str(state) for ref, state in health.items() if state is not Health.OK},
+    )
 
 
 def offered_from_infos(infos: Iterable[object]) -> list[OfferedModel]:

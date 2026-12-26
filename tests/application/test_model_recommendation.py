@@ -6,6 +6,8 @@ from anyroute.application.model_recommendation import (
     Health,
     OfferedModel,
     recommend,
+    recommend_for_tools,
+    tool_candidates,
 )
 from anyroute.config.loader import settings_from_env
 
@@ -221,3 +223,67 @@ def test_model_that_rejects_claude_code_sized_prompts_is_never_suggested() -> No
     models = [*GEMINI, OfferedModel("clod/clod/qwen3p5-9b", 262_144, True, True)]
     rec, _plans = _plan(models)
     assert "clod/clod/qwen3p5-9b" not in rec.refs()
+
+
+SUPER_VL = "nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b"
+SUPER_VL_FREE = "open_router/nvidia/nemotron-3.5-super-vl:free"
+
+
+def test_tool_plan_uses_only_models_that_passed() -> None:
+    offered = [*NIM, *OPENROUTER, OfferedModel(SUPER_VL_FREE, 1_000_000)]
+    health = {
+        SUPER_VL: Health.OK,
+        SUPER_VL_FREE: Health.OK,
+        "nvidia_nim/moonshotai/kimi-k3.1-pro": Health.REFUSED,
+        "nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b": Health.BROKEN,
+        "nvidia_nim/z-ai/glm-5.3-flash": Health.BUSY,
+    }
+    rec = recommend_for_tools(offered, health)
+    assert set(rec.refs()) == {
+        SUPER_VL,
+        SUPER_VL_FREE,
+        "nvidia_nim/z-ai/glm-5.3-flash",
+    }
+    assert rec.values["MODEL"] == rec.values["MODEL_OPUS"] == SUPER_VL
+    # The first backup is at another provider, so one outage cannot stop a job.
+    assert rec.slots[0].fallbacks[0] == SUPER_VL_FREE
+    # The effort that was tested is the effort that is saved.
+    assert rec.values["REASONING_OPUS"] == "inherit"
+    assert "MODEL_HAIKU" not in rec.values
+    assert "MODEL_VISION" not in rec.values
+    settings_from_env(
+        {
+            key: json.dumps(value) if isinstance(value, list) else value
+            for key, value in rec.values.items()
+        }
+    )
+
+
+def test_tool_plan_without_a_passed_model_changes_nothing() -> None:
+    rec = recommend_for_tools(NIM, {SUPER_VL: Health.REFUSED})
+    assert rec.values == {}
+    assert rec.refs() == ()
+
+
+def test_a_small_model_that_passed_stays_behind_bigger_ones() -> None:
+    small = "nvidia_nim/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
+    unknown = "nvidia_nim/vendor/brand-new-large"
+    offered = [OfferedModel(small), OfferedModel(unknown)]
+    health = {small: Health.OK, unknown: Health.BUSY}
+    assert recommend_for_tools(offered, health).slots[0].model == unknown
+
+
+def test_tool_candidates_come_from_every_provider_and_are_not_repeated() -> None:
+    offered = [
+        *NIM,
+        *OPENROUTER,
+        *GEMINI,
+        OfferedModel("cloudflare/@cf/tiny-context", 32_000),
+    ]
+    first = tool_candidates(offered, {})
+    assert first[0] == SUPER_VL
+    assert {_provider(ref) for ref in first} == {"nvidia_nim", "open_router", "gemini"}
+    assert len(first) == 6
+    second = tool_candidates(offered, dict.fromkeys(first, Health.BROKEN))
+    assert second
+    assert not set(first) & set(second)

@@ -18,7 +18,11 @@ from anyroute.application.errors import ApplicationError
 from anyroute.application.execution import ProviderExecutor
 from anyroute.application.model_recommendation import Health
 from anyroute.application.ports import RequestRuntimeLease
-from anyroute.application.routing import ModelRouter, supports_native_messages
+from anyroute.application.routing import (
+    ModelRouter,
+    RoutedMessagesRequest,
+    supports_native_messages,
+)
 from anyroute.core.anthropic import MessagesRequest, get_token_count
 from anyroute.core.failures import ExecutionFailure, FailureKind
 from anyroute.core.fallback_scope import with_next_model
@@ -61,6 +65,33 @@ def _probe_request(ref: str) -> MessagesRequest:
     )
 
 
+def tested_alone(routed: RoutedMessagesRequest) -> RoutedMessagesRequest:
+    """Turn off fallbacks, retry rounds and stall hand-over for a test request."""
+    return replace(
+        routed,
+        resolved=replace(
+            routed.resolved,
+            fallbacks=(),
+            retry_rounds=0,
+            stall_timeout_seconds=0,
+            thinking_timeout_seconds=0,
+        ),
+    )
+
+
+def failure_health(error: ExecutionFailure | ApplicationError) -> tuple[Health, str]:
+    """Tell a model that is only busy from one that cannot be used."""
+    if not isinstance(error, ExecutionFailure):
+        return Health.BROKEN, error.message
+    if error.status_code == 402 or _NEEDS_PAYMENT.search(error.message):
+        return Health.BROKEN, "needs payment"
+    busy = error.retryable or error.kind in _BUSY_KINDS
+    return (
+        Health.REFUSED if busy else Health.BROKEN,
+        error.kind.value.replace("_", " "),
+    )
+
+
 async def _probe_one(
     ref: str, lease: RequestRuntimeLease, router: ModelRouter
 ) -> tuple[Health, str]:
@@ -72,18 +103,7 @@ async def _probe_one(
         generation_id=lease.generation_id,
         model_info_lookup=lease.model_info,
     )
-    routed = router.resolve_messages_request(_probe_request(ref))
-    # Test this model alone: no fallbacks, retry rounds or stall hand-over.
-    routed = replace(
-        routed,
-        resolved=replace(
-            routed.resolved,
-            fallbacks=(),
-            retry_rounds=0,
-            stall_timeout_seconds=0,
-            thinking_timeout_seconds=0,
-        ),
-    )
+    routed = tested_alone(router.resolve_messages_request(_probe_request(ref)))
     started = asyncio.get_running_loop().time()
     try:
         with bind_stream_delivery(StreamDeliveryState()):
@@ -116,17 +136,8 @@ async def _probe_one(
         return Health.BROKEN, "returned nothing"
     except TimeoutError:
         return Health.REFUSED, f"no answer within {PROBE_TIMEOUT_SECONDS:.0f}s"
-    except ExecutionFailure as failure:
-        if failure.status_code == 402 or _NEEDS_PAYMENT.search(failure.message):
-            return Health.BROKEN, "needs payment"
-        state = (
-            Health.REFUSED
-            if failure.retryable or failure.kind in _BUSY_KINDS
-            else Health.BROKEN
-        )
-        return state, failure.kind.value.replace("_", " ")
-    except ApplicationError as error:
-        return Health.BROKEN, error.message
+    except (ExecutionFailure, ApplicationError) as error:
+        return failure_health(error)
     except Exception as exc:  # A probe must never break the recommendation.
         logger.warning("Model probe failed: ref={} error={}", ref, type(exc).__name__)
         return Health.BROKEN, type(exc).__name__

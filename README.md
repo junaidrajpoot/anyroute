@@ -128,6 +128,23 @@ models that were slow or busy move further back. You see the full plan with a
 status for each model before anything is saved, and **Apply these settings**
 saves it in one click. Run it again whenever free tiers change.
 
+### Auto-set for Roblox and other tool jobs
+
+A model can answer a test message and still be unable to use tools. For Roblox Studio
+and other MCP servers, open **Model Config** and click **Auto-set for Roblox**.
+AnyRoute gives the best models of each provider a small practice job in memory: find
+the right tool among many, change two values and report the result. Only models that
+really finish it are used, with the first fallback from another provider when one
+passed. It sets the Default, Opus, Fable, Sonnet and GPT slots and leaves Haiku and
+Vision alone. Each test is up to seven requests, which count toward your free limits.
+**Undo auto-set** puts your earlier model settings back.
+
+The button sets models only. To connect Claude Code to Roblox Studio, follow the
+**[Roblox Studio guide](docs/roblox-studio.md)**. It has the setup for the Terminal and
+the Claude desktop app, a first prompt, and 8 prompts that build a small game.
+
+AnyRoute is not affiliated with Roblox.
+
 ### Free models only, by default
 
 OpenRouter lists hundreds of models, and most are paid. In each provider's
