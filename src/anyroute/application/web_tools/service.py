@@ -33,6 +33,7 @@ from anyroute.core.anthropic.server_tool_sse import (
 from anyroute.core.anthropic.sse import SSEEvent
 from anyroute.core.anthropic.streaming import format_sse_event
 from anyroute.core.anthropic.streaming.decoder import AnthropicSSEDecoder
+from anyroute.core.async_iterators import GeneratorTaskGroup
 from anyroute.core.failures import ExecutionFailure, FailureKind
 from anyroute.core.gemini.web_search_replay import signed_gemini_turn
 from anyroute.core.json_types import JsonObject
@@ -269,7 +270,7 @@ class WebToolService:
                 return await self._search_result(context, plan.domains)
 
         summaries: list[str] = []
-        async with asyncio.TaskGroup() as group:
+        async with GeneratorTaskGroup() as group:
             tasks = [
                 group.create_task(search_one(context))
                 for context in contexts[:executed]

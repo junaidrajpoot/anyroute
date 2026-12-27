@@ -20,6 +20,7 @@ from anyroute.core.anthropic.streaming import (
     ANTHROPIC_SSE_RESPONSE_HEADERS,
     anthropic_terminal_error_frame,
     anthropic_terminal_failure_frame,
+    format_sse_event,
 )
 from anyroute.core.async_iterators import try_close_async_iterator
 from anyroute.core.chat_completions.response import chat_frame
@@ -42,6 +43,12 @@ from anyroute.core.stream_output import StreamOutput
 from anyroute.core.trace import close_stream_input, trace_event
 
 from .stream_delivery import DeliveryObservedStream, PublicResponseStream
+from .stream_keepalive import KeepaliveStream, cancel_and_settle
+
+# Clients give up on a silent gateway while a slow model loads or AnyRoute moves
+# to the next one. Shorter waits still end in a plain HTTP error if all fail.
+KEEPALIVE_SECONDS = 10.0
+ANTHROPIC_PING_FRAME = format_sse_event("ping", {"type": "ping"})
 
 TERMINAL_EXECUTION_ERROR_HEADERS = {"x-should-retry": "false"}
 
@@ -245,11 +252,50 @@ async def _first_chunk_streaming_response(
     terminal_frame: TerminalFrameEmitter | None,
     terminal_failure_observer: TerminalFailureObserver | None,
     hide_reasoning: bool = False,
+    keepalive_seconds: float | None = None,
 ) -> Response:
     state = StreamDeliveryState()
     body = DeliveryObservedStream(body, state)
+
+    def publish(first_chunk: StreamOutput) -> PublicResponseStream:
+        return PublicResponseStream(
+            _PrefetchedStream(first_chunk, body),
+            state,
+            wire_api=wire_api,
+            first_chunk=first_chunk,
+            terminal_frame=terminal_frame,
+            terminal_failure_observer=terminal_failure_observer,
+            hide_reasoning=hide_reasoning,
+        )
+
+    def respond(content: AsyncIterator[str]) -> ManagedStreamingResponse:
+        if keepalive_seconds is not None:
+            content = KeepaliveStream(
+                content, keepalive=ANTHROPIC_PING_FRAME, interval=keepalive_seconds
+            )
+        return ManagedStreamingResponse(
+            content, media_type="text/event-stream", headers=dict(headers)
+        )
+
     try:
-        first_chunk = await anext(body)
+        if keepalive_seconds is None:
+            first_chunk = await anext(body)
+        else:
+            first_read = asyncio.create_task(
+                _read_first(body), name="ar-api-first-chunk"
+            )
+            try:
+                done, _ = await asyncio.wait((first_read,), timeout=keepalive_seconds)
+            except asyncio.CancelledError:
+                await cancel_and_settle(first_read)
+                raise
+            if not done:
+                return respond(
+                    _LateStartStream(
+                        first_read, body, publish, pre_start_error_response
+                    )
+                )
+            first_chunk = first_read.result()
     except StopAsyncIteration:
         error = EmptyStreamError("Stream ended before emitting a response.")
         await _close_pre_start_body(body, preserved_error=error)
@@ -267,19 +313,71 @@ async def _first_chunk_streaming_response(
         await _close_pre_start_body(body, preserved_error=exc)
         return pre_start_error_response(exc)
 
-    return ManagedStreamingResponse(
-        PublicResponseStream(
-            _PrefetchedStream(first_chunk, body),
-            state,
-            wire_api=wire_api,
-            first_chunk=first_chunk,
-            terminal_frame=terminal_frame,
-            terminal_failure_observer=terminal_failure_observer,
-            hide_reasoning=hide_reasoning,
-        ),
-        media_type="text/event-stream",
-        headers=dict(headers),
-    )
+    return respond(publish(first_chunk))
+
+
+async def _read_first(body: AsyncIterator[StreamOutput]) -> StreamOutput:
+    return await anext(body)
+
+
+class _LateStartStream(AsyncIterator[str]):
+    """Publish a response whose headers were sent before its first chunk arrived.
+
+    The HTTP status is already 200, so a failure to start becomes the same error
+    as an SSE event.
+    """
+
+    def __init__(
+        self,
+        first_read: asyncio.Task[StreamOutput],
+        body: AsyncIterator[StreamOutput],
+        publish: Callable[[StreamOutput], PublicResponseStream],
+        error_response: PreStartErrorResponse,
+    ) -> None:
+        self._first_read = first_read
+        self._body = body
+        self._publish = publish
+        self._error_response = error_response
+        self._public: PublicResponseStream | None = None
+        self._opened = False
+        self._closed = False
+
+    def __aiter__(self) -> _LateStartStream:
+        return self
+
+    async def __anext__(self) -> str:
+        if self._closed:
+            raise StopAsyncIteration
+        if not self._opened:
+            self._opened = True
+            # The headers alone may not reach a client that counts bytes.
+            return ANTHROPIC_PING_FRAME
+        if self._public is None:
+            try:
+                first_chunk = await self._first_read
+            except StopAsyncIteration:
+                return await self._fail(
+                    EmptyStreamError("Stream ended before emitting a response.")
+                )
+            except (Exception, BaseExceptionGroup) as exc:
+                return await self._fail(exc)
+            self._public = self._publish(first_chunk)
+        return await anext(self._public)
+
+    async def _fail(self, error: BaseException) -> str:
+        self._closed = True
+        await _close_pre_start_body(self._body, preserved_error=error)
+        payload = bytes(self._error_response(error).body).decode()
+        return f"event: error\ndata: {payload}\n\n"
+
+    async def aclose(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        await cancel_and_settle(self._first_read)
+        close_error = await try_close_async_iterator(self._public or self._body)
+        if close_error is not None:
+            raise close_error
 
 
 async def _close_pre_start_body(
@@ -335,12 +433,14 @@ async def anthropic_sse_streaming_response(
     pre_start_error_response: PreStartErrorResponse,
     request_id: str,
     hide_reasoning: bool = False,
+    keepalive_seconds: float = KEEPALIVE_SECONDS,
 ) -> Response:
     """Return a streaming response for Anthropic-style SSE streams."""
     return await _first_chunk_streaming_response(
         body,
         wire_api="messages",
         headers=ANTHROPIC_SSE_RESPONSE_HEADERS,
+        keepalive_seconds=keepalive_seconds,
         hide_reasoning=hide_reasoning,
         pre_start_error_response=pre_start_error_response,
         terminal_frame=_anthropic_terminal_frame,

@@ -1,6 +1,8 @@
 """Minimal lifecycle helpers for composed asynchronous iterators."""
 
-from typing import Protocol, runtime_checkable
+import asyncio
+from types import TracebackType
+from typing import Protocol, override, runtime_checkable
 
 
 @runtime_checkable
@@ -24,3 +26,25 @@ async def try_close_async_iterator(value: object) -> Exception | None:
     except Exception as exc:
         return exc
     return None
+
+
+class GeneratorTaskGroup(asyncio.TaskGroup):
+    """A task group that an async generator can hold open across ``yield``.
+
+    Closing such a generator early raises GeneratorExit inside the group. A plain
+    TaskGroup wraps it in an exception group, which makes ``aclose()`` fail.
+    """
+
+    @override
+    async def __aexit__(
+        self,
+        et: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        try:
+            await super().__aexit__(et, exc, tb)
+        except BaseExceptionGroup as group:
+            if group.exceptions != (exc,) or not isinstance(exc, GeneratorExit):
+                raise
+            # Children are stopped; let the original GeneratorExit continue.

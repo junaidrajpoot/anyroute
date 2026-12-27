@@ -102,6 +102,9 @@ once it is mapped. Each slot has its own effort setting.
   100K prompt tokens so huge prompts get time to load), the next model takes
   over and the stalled one cools down. The last model in a chain is never cut
   off.
+- **Slow replies stay connected.** When a model is silent for 10 seconds,
+  AnyRoute tells Claude it is still working, so Claude does not report a dead
+  gateway while a slow model loads or the next one takes over.
 - **No endless "Thinking".** A model still only thinking
   `MODEL_THINKING_TIMEOUT_SECONDS` after it started (default 90, no answer or
   tool call yet) hands the reply to the next model, which continues from the

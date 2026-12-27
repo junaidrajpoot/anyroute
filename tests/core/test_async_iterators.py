@@ -1,11 +1,13 @@
 """Async iterator lifecycle helper contracts."""
 
 import asyncio
+from collections.abc import AsyncGenerator
 
 import pytest
 
 from anyroute.core.async_iterators import (
     AsyncCloseable,
+    GeneratorTaskGroup,
     try_close_async_iterator,
 )
 
@@ -52,3 +54,37 @@ async def test_try_close_async_iterator_propagates_cancellation() -> None:
         await try_close_async_iterator(value)
 
     assert value.close_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_generator_task_group_closes_cleanly_at_a_yield() -> None:
+    stopped = asyncio.Event()
+
+    async def child() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    async def stream() -> AsyncGenerator[int]:
+        async with GeneratorTaskGroup() as group:
+            group.create_task(child())
+            await asyncio.sleep(0)
+            yield 1
+
+    body = stream()
+    assert await anext(body) == 1
+    await body.aclose()
+
+    assert stopped.is_set()
+
+
+@pytest.mark.asyncio
+async def test_generator_task_group_still_reports_child_failures() -> None:
+    async def child() -> None:
+        raise ValueError("search failed")
+
+    with pytest.raises(ExceptionGroup) as caught:
+        async with GeneratorTaskGroup() as group:
+            group.create_task(child())
+    assert isinstance(caught.value.exceptions[0], ValueError)

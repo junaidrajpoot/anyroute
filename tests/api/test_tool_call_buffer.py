@@ -13,6 +13,7 @@ from anyroute.api.response_streams import (
     openai_responses_sse_streaming_response,
 )
 from anyroute.api.stream_delivery import PublicResponseStream
+from anyroute.api.stream_keepalive import KeepaliveStream
 from anyroute.api.stream_publication import PacketPublication
 from anyroute.core.json_types import JsonObject, JsonValue
 from anyroute.core.stream_output import StreamOutput, completed_output
@@ -167,6 +168,14 @@ async def _response(
     return response
 
 
+def _public_stream(response: ManagedStreamingResponse) -> PublicResponseStream:
+    stream = response.body_iterator
+    if isinstance(stream, KeepaliveStream):
+        stream = stream.body
+    assert isinstance(stream, PublicResponseStream)
+    return stream
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("wire", ["messages", "responses"])
 async def test_complete_packet_is_released_before_response_terminal(wire: str) -> None:
@@ -183,13 +192,13 @@ async def test_complete_packet_is_released_before_response_terminal(wire: str) -
             closed.append(True)
 
     response = await _response(wire, body())
-    assert isinstance(response.body_iterator, PublicResponseStream)
+    public = _public_stream(response)
     try:
         seen = ""
         while "call_0" not in seen:
-            seen += await anext(response.body_iterator)
-        assert response.body_iterator.state.prefix is not None
-        assert response.body_iterator.state.prefix.has_calls
+            seen += await anext(public)
+        assert public.state.prefix is not None
+        assert public.state.prefix.has_calls
         assert (
             "content_block_stop" if wire == "messages" else "response.output_item.done"
         ) in seen
@@ -225,11 +234,11 @@ async def test_late_packet_projection_failure_releases_no_call(
         yield completed_output(_frames(wire, _call(wire)))
 
     response = await _response(wire, body())
-    assert isinstance(response.body_iterator, PublicResponseStream)
+    public = _public_stream(response)
     try:
-        output = "".join([chunk async for chunk in response.body_iterator])
+        output = "".join([chunk async for chunk in public])
         assert "call_0" not in output
-        prefix = response.body_iterator.state.prefix
+        prefix = public.state.prefix
         assert prefix is not None
         assert not prefix.has_calls
         assert prefix.continuation is not None
@@ -246,11 +255,11 @@ async def test_wire_stop_alone_is_not_source_completion_evidence(wire: str) -> N
         yield StreamOutput(tuple(_frames(wire, _call(wire))))
 
     response = await _response(wire, body())
-    assert isinstance(response.body_iterator, PublicResponseStream)
+    public = _public_stream(response)
     try:
         async for _ in response.body_iterator:
             pass
-        assert response.body_iterator.state.prefix is not None
-        assert not response.body_iterator.state.prefix.has_calls
+        assert public.state.prefix is not None
+        assert not public.state.prefix.has_calls
     finally:
         await response.aclose()
