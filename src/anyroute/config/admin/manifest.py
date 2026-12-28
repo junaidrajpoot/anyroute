@@ -175,8 +175,20 @@ _NON_PROVIDER_FIELDS: tuple[ConfigFieldSpec, ...] = (
         description=(
             "If a model sends nothing for this long, the next model in the chain "
             "takes over and the stalled one cools down. Long prompts get 15 extra "
-            "seconds per 100K tokens. The last model in a chain is never cut off. "
-            "0 disables."
+            "seconds per 100K tokens. The last model in a chain uses Last Model "
+            "Timeout instead. 0 disables."
+        ),
+    ),
+    ConfigFieldSpec(
+        "MODEL_LAST_TIMEOUT_SECONDS",
+        "Last Model Timeout (seconds)",
+        "models",
+        "number",
+        description=(
+            "If the last model in a chain (or your only model) sends nothing for "
+            "this long, stop and say so instead of waiting forever. Long prompts "
+            "get 15 extra seconds per 100K tokens. LM Studio, llama.cpp and Ollama "
+            "are never cut off. 0 disables."
         ),
     ),
     ConfigFieldSpec(

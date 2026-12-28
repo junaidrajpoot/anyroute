@@ -100,8 +100,13 @@ once it is mapped. Each slot has its own effort setting.
 - **Stalled models hand over.** Free endpoints often hang before answering. If a
   model sends nothing for `MODEL_STALL_TIMEOUT_SECONDS` (default 20, plus 15 per
   100K prompt tokens so huge prompts get time to load), the next model takes
-  over and the stalled one cools down. The last model in a chain is never cut
-  off.
+  over and the stalled one cools down.
+- **A stuck last model says so.** When the last model in a chain, or your only
+  model, sends nothing for `MODEL_LAST_TIMEOUT_SECONDS` (default 180, plus 15 per
+  100K prompt tokens), the request ends with a message saying what to do. Claude
+  may retry once first. LM Studio, llama.cpp and Ollama are exempt because loading
+  a local model can take minutes. For a slow custom endpoint, raise the limit or
+  set 0 to turn it off.
 - **Slow replies stay connected.** When a model is silent for 10 seconds,
   AnyRoute tells Claude it is still working, so Claude does not report a dead
   gateway while a slow model loads or the next one takes over.
@@ -529,6 +534,47 @@ in VS Code also completes onboarding.
 
 Run AnyRoute on the same computer and in the same user environment as the client you
 are configuring.
+
+<a id="add-tools-and-connectors"></a>
+
+### Add tools and connectors
+
+While Claude Desktop is connected to AnyRoute, it does not use your claude.ai
+account, so that account's connectors and plugins are missing. You may see
+"Your organization hasn't provided plugins". Add the tool to Claude Code as an
+MCP server instead. This needs the `claude` command.
+
+1. Fully quit Claude Desktop, then run one of these in a terminal:
+
+   ```bash
+   # A tool that gives you a link
+   claude mcp add --transport http --scope user NAME https://example.com/mcp
+
+   # A tool that runs on your computer, on macOS or Linux
+   claude mcp add --scope user NAME -- COMMAND
+
+   # The same on Windows, for tools started with npx or uvx
+   claude mcp add --scope user NAME -- cmd /c COMMAND
+   ```
+
+   `--scope user` makes the tool available in every project.
+
+2. Run `claude mcp list` and check that the tool is connected.
+3. Open Claude Desktop, go to the **Code** tab and start a **new** session. If the
+   tool needs you to sign in, run `ar-claude` in a terminal and type `/mcp`.
+
+If a tool does not work:
+
+- **Not in the list**: add it again with `--scope user`.
+- **Failed**: run the tool's own command by itself to see its error.
+- **The app it controls must be open**: tools for apps such as Blender or DaVinci
+  Resolve usually need the app running, often with an add-on turned on inside it.
+- **Connected, but the model ignores it**: name the tool in your request, or pick a
+  stronger model. Not every free model is good at using tools.
+
+Only add tools you trust: they run with your own access. To use your claude.ai
+connectors again, click **Disconnect** on the Claude Desktop card and reopen
+Claude.
 
 <a id="use-the-api-directly"></a>
 

@@ -5,6 +5,7 @@ import sys
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import aclosing
 
+from anyroute.config.provider_catalog import PROVIDER_CATALOG
 from anyroute.core.failures import ExecutionFailure, FailureKind
 from anyroute.core.fallback_scope import with_next_model
 from anyroute.core.json_types import load_json_value
@@ -47,6 +48,7 @@ async def stream_model_candidates(
     cooldown_seconds: float = 0.0,
     stall_timeout: float = 0.0,
     thinking_timeout: float = 0.0,
+    last_model_timeout: float = 0.0,
     health: CandidateHealth = CANDIDATE_HEALTH,
     sleep: Callable[[float], Awaitable[object]] = asyncio.sleep,
 ) -> AsyncGenerator[StreamOutput]:
@@ -61,7 +63,10 @@ async def stream_model_candidates(
     more times, so a long job rides out a short outage instead of stopping.
 
     A candidate that sends no output within ``stall_timeout`` seconds is
-    abandoned for the next one; the last candidate of a round is never cut off.
+    abandoned for the next one. The last candidate of a round has nobody to hand
+    over to, so it gets the longer ``last_model_timeout`` instead. Then the
+    request ends with advice for the user, and the chain does not run again.
+    Local models are exempt: loading one can take minutes.
 
     A candidate still only thinking ``thinking_timeout`` seconds after it
     started is cut off too, when the next one can safely continue the reply
@@ -86,6 +91,7 @@ async def stream_model_candidates(
                     cooldown_seconds=cooldown_seconds,
                     stall_timeout=stall_timeout,
                     thinking_timeout=thinking_timeout,
+                    last_model_timeout=last_model_timeout,
                     health=health,
                     first_round=round_number == 0,
                 )
@@ -133,6 +139,7 @@ async def _stream_round(
     cooldown_seconds: float,
     stall_timeout: float,
     thinking_timeout: float,
+    last_model_timeout: float,
     health: CandidateHealth,
     first_round: bool,
 ) -> AsyncGenerator[StreamOutput]:
@@ -164,6 +171,13 @@ async def _stream_round(
             and position + 1 < len(ordered)
             else None
         )
+        last_limit = (
+            _LastModelLimit(delivery, last_model_timeout)
+            if last_model_timeout > 0
+            and position + 1 == len(ordered)
+            and not _is_local(candidate)
+            else None
+        )
         candidate_failure: ExecutionFailure | None = None
         # A candidate may reject a request it cannot represent (for example a
         # history another provider wrote). That is local to this candidate, so
@@ -178,9 +192,14 @@ async def _stream_round(
                     with_next_model(
                         has_next, open_candidate(index, candidate, continuation)
                     ),
+                    last_limit,
                 )
             except _Stalled:
-                candidate_failure = _stalled_failure(stall_timeout)
+                candidate_failure = (
+                    _stalled_failure(stall_timeout)
+                    if last_limit is None
+                    else _unanswered_failure(last_model_timeout)
+                )
             except ExecutionFailure as failure:
                 candidate_failure = failure
             except ApplicationError as error:
@@ -201,9 +220,14 @@ async def _stream_round(
                             anext(provider_stream),
                             reply_started=candidate_committed,
                         ),
+                        None if candidate_committed else last_limit,
                     )
                 except _Stalled:
-                    candidate_failure = _stalled_failure(stall_timeout)
+                    candidate_failure = (
+                        _stalled_failure(stall_timeout)
+                        if last_limit is None
+                        else _unanswered_failure(last_model_timeout)
+                    )
                     break
                 except StopAsyncIteration:
                     break
@@ -359,7 +383,62 @@ class _Stalled(Exception):
     """A candidate produced no output before its deadline."""
 
 
-async def _before[T](deadline: float | None, awaitable: Awaitable[T]) -> T:
+def _is_local(candidate: ProviderModelCandidate) -> bool:
+    descriptor = PROVIDER_CATALOG.get(candidate.target.provider_id)
+    return descriptor is not None and descriptor.local
+
+
+class _LastModelLimit:
+    """A time limit that starts when the provider starts its first attempt.
+
+    Parallel requests may queue for a provider slot; that wait says nothing
+    about whether the model answers, so it does not count.
+    """
+
+    def __init__(self, delivery: StreamDeliveryState, seconds: float) -> None:
+        self._delivery = delivery
+        self._seconds = seconds
+        self._queued_revision = delivery.attempt_revision
+        self._deadline: float | None = None
+
+    async def wait[T](self, awaitable: Awaitable[T]) -> T:
+        loop = asyncio.get_running_loop()
+        timer: asyncio.TimerHandle | None = None
+        scope = asyncio.timeout(None)
+
+        def check() -> None:
+            nonlocal timer
+            if (
+                self._deadline is None
+                and self._delivery.attempt_revision != self._queued_revision
+            ):
+                self._deadline = loop.time() + self._seconds
+            if self._deadline is None:
+                timer = loop.call_later(min(1.0, self._seconds), check)
+            else:
+                scope.reschedule(self._deadline)
+
+        try:
+            async with scope:
+                check()
+                try:
+                    return await awaitable
+                finally:
+                    if timer is not None:
+                        timer.cancel()
+        except TimeoutError:
+            if scope.expired():
+                raise _Stalled from None
+            raise
+
+
+async def _before[T](
+    deadline: float | None,
+    awaitable: Awaitable[T],
+    last_limit: _LastModelLimit | None = None,
+) -> T:
+    if last_limit is not None:
+        return await last_limit.wait(awaitable)
     if deadline is None:
         return await awaitable
     scope = asyncio.timeout_at(deadline)
@@ -379,4 +458,19 @@ def _stalled_failure(seconds: float) -> ExecutionFailure:
         status_code=504,
         message=f"The model sent nothing within {seconds:.0f} seconds.",
         retryable=True,
+    )
+
+
+def _unanswered_failure(seconds: float) -> ExecutionFailure:
+    """Nobody is left to take over: tell the user what to do instead of retrying."""
+    return ExecutionFailure(
+        kind=FailureKind.TIMEOUT,
+        status_code=504,
+        message=(
+            f"The model did not answer within {seconds:.0f} seconds and no other "
+            "model is left to try. In the AnyRoute Admin page, add another "
+            "provider or click Auto-set best models in Model Config, then try "
+            "again."
+        ),
+        retryable=False,
     )
