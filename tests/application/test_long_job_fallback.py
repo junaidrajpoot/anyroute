@@ -12,7 +12,10 @@ import pytest
 from anyroute.application.errors import InvalidRequestError
 from anyroute.application.execution import stall_timeout as first_timeout
 from anyroute.application.model_fallback import stream_model_candidates
-from anyroute.application.model_fallback.health import CandidateHealth
+from anyroute.application.model_fallback.health import (
+    CandidateHealth,
+    UnansweredRequests,
+)
 from anyroute.application.model_fallback.types import CandidateStreamOpener
 from anyroute.application.routing import (
     ProviderModelCandidate,
@@ -60,6 +63,8 @@ async def _collect(
     last_model_timeout: float = 0.0,
     candidates: tuple[ProviderModelCandidate, ...] = CANDIDATES,
     sleeps: list[float] | None = None,
+    request_key: str = "conversation",
+    unanswered: UnansweredRequests | None = None,
 ) -> list[tuple[object, ...]]:
     async def sleep(seconds: float) -> None:
         if sleeps is not None:
@@ -79,6 +84,8 @@ async def _collect(
                 stall_timeout=stall_timeout,
                 last_model_timeout=last_model_timeout,
                 health=health,
+                request_key=lambda: request_key,
+                unanswered=unanswered or UnansweredRequests(),
                 sleep=sleep,
             )
         ]
@@ -368,8 +375,45 @@ async def test_silent_only_model_ends_with_advice_and_no_more_rounds() -> None:
             sleeps=sleeps,
         )
     assert not caught.value.retryable
+    # Claude Desktop shows a refusal's text; it hides a server error's.
+    assert caught.value.status_code == 403
     assert sleeps == []
     assert health.cooling(PRIMARY)
+
+
+@pytest.mark.asyncio
+async def test_automatic_repeat_gets_the_advice_at_once() -> None:
+    clock = Clock()
+    unanswered = UnansweredRequests(clock=clock)
+    opened: list[str] = []
+
+    async def open_candidate(
+        index: int,
+        candidate: ProviderModelCandidate,
+        continuation: ContinuationSeed | None,
+    ) -> AsyncIterator[StreamOutput]:
+        opened.append(candidate.target.provider_id)
+        return await _attempting("too late", 5)(index, candidate, continuation)
+
+    async def ask(request_key: str) -> None:
+        with pytest.raises(ExecutionFailure, match="did not answer"):
+            await _collect(
+                open_candidate,
+                health=CandidateHealth(clock=clock),
+                candidates=(PRIMARY,),
+                last_model_timeout=0.05,
+                request_key=request_key,
+                unanswered=unanswered,
+            )
+
+    await ask("conversation")
+    await ask("conversation")
+    assert opened == ["gemini"]
+    await ask("another conversation")
+    assert opened == ["gemini", "gemini"]
+    clock.now += 21
+    await ask("conversation")
+    assert opened == ["gemini", "gemini", "gemini"]
 
 
 @pytest.mark.asyncio

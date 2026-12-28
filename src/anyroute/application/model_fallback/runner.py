@@ -24,7 +24,13 @@ from anyroute.core.trace import close_stream_input
 from ..errors import ApplicationError
 from ..routing import ProviderModelCandidate
 from .decision import CandidateFailure, Fail, Fallback, Handoff, next_step
-from .health import CANDIDATE_HEALTH, CandidateHealth, worth_another_round
+from .health import (
+    CANDIDATE_HEALTH,
+    UNANSWERED_REQUESTS,
+    CandidateHealth,
+    UnansweredRequests,
+    worth_another_round,
+)
 from .traces import (
     trace_fallback_round,
     trace_fallback_selected,
@@ -49,7 +55,9 @@ async def stream_model_candidates(
     stall_timeout: float = 0.0,
     thinking_timeout: float = 0.0,
     last_model_timeout: float = 0.0,
+    request_key: Callable[[], str] | None = None,
     health: CandidateHealth = CANDIDATE_HEALTH,
+    unanswered: UnansweredRequests = UNANSWERED_REQUESTS,
     sleep: Callable[[float], Awaitable[object]] = asyncio.sleep,
 ) -> AsyncGenerator[StreamOutput]:
     """Run candidates sequentially, closing each before a safe model transition.
@@ -66,7 +74,9 @@ async def stream_model_candidates(
     abandoned for the next one. The last candidate of a round has nobody to hand
     over to, so it gets the longer ``last_model_timeout`` instead. Then the
     request ends with advice for the user, and the chain does not run again.
-    Local models are exempt: loading one can take minutes.
+    Local models are exempt: loading one can take minutes. Clients repeat a
+    failed request by themselves; while the same ``request_key`` comes back for
+    the same models soon after, it gets the same advice at once.
 
     A candidate still only thinking ``thinking_timeout`` seconds after it
     started is cut off too, when the next one can safely continue the reply
@@ -75,6 +85,13 @@ async def stream_model_candidates(
     delivery = get_delivery()
     if delivery is None:
         raise RuntimeError("Generation requires a response delivery context")
+    # Hashing a long conversation takes time, so only do it when needed.
+    if (
+        request_key is not None
+        and unanswered.any()
+        and (advice := unanswered.recent((candidates, request_key()))) is not None
+    ):
+        raise advice
     round_number = 0
     while True:
         try:
@@ -92,6 +109,8 @@ async def stream_model_candidates(
                     stall_timeout=stall_timeout,
                     thinking_timeout=thinking_timeout,
                     last_model_timeout=last_model_timeout,
+                    repeats=unanswered,
+                    request_key=request_key,
                     health=health,
                     first_round=round_number == 0,
                 )
@@ -140,6 +159,8 @@ async def _stream_round(
     stall_timeout: float,
     thinking_timeout: float,
     last_model_timeout: float,
+    repeats: UnansweredRequests,
+    request_key: Callable[[], str] | None,
     health: CandidateHealth,
     first_round: bool,
 ) -> AsyncGenerator[StreamOutput]:
@@ -178,6 +199,7 @@ async def _stream_round(
             and not _is_local(candidate)
             else None
         )
+        unanswered = False
         candidate_failure: ExecutionFailure | None = None
         # A candidate may reject a request it cannot represent (for example a
         # history another provider wrote). That is local to this candidate, so
@@ -195,11 +217,10 @@ async def _stream_round(
                     last_limit,
                 )
             except _Stalled:
-                candidate_failure = (
-                    _stalled_failure(stall_timeout)
-                    if last_limit is None
-                    else _unanswered_failure(last_model_timeout)
+                candidate_failure = _stalled_failure(
+                    stall_timeout if last_limit is None else last_model_timeout
                 )
+                unanswered = last_limit is not None
             except ExecutionFailure as failure:
                 candidate_failure = failure
             except ApplicationError as error:
@@ -223,11 +244,10 @@ async def _stream_round(
                         None if candidate_committed else last_limit,
                     )
                 except _Stalled:
-                    candidate_failure = (
-                        _stalled_failure(stall_timeout)
-                        if last_limit is None
-                        else _unanswered_failure(last_model_timeout)
+                    candidate_failure = _stalled_failure(
+                        stall_timeout if last_limit is None else last_model_timeout
                     )
+                    unanswered = last_limit is not None
                     break
                 except StopAsyncIteration:
                     break
@@ -300,6 +320,11 @@ async def _stream_round(
             case Fail():
                 if rejection is not None:
                     raise rejection
+                if unanswered:
+                    advice = _unanswered_failure(last_model_timeout, wire_api)
+                    if request_key is not None:
+                        repeats.record((candidates, request_key()), advice)
+                    raise advice
                 raise candidate_failure
             case Handoff():
                 delivery.begin_continuation(handoff=True)
@@ -461,11 +486,20 @@ def _stalled_failure(seconds: float) -> ExecutionFailure:
     )
 
 
-def _unanswered_failure(seconds: float) -> ExecutionFailure:
-    """Nobody is left to take over: tell the user what to do instead of retrying."""
+def _unanswered_failure(seconds: float, wire_api: WireApi) -> ExecutionFailure:
+    """Nobody is left to take over: tell the user what to do instead of retrying.
+
+    Claude Desktop hides the text of 5xx and 429 errors behind "View details" but
+    shows a refusal's text, so Anthropic clients get the advice as a refusal.
+    """
+    kind, status_code = (
+        (FailureKind.PERMISSION, 403)
+        if wire_api == "messages"
+        else (FailureKind.TIMEOUT, 504)
+    )
     return ExecutionFailure(
-        kind=FailureKind.TIMEOUT,
-        status_code=504,
+        kind=kind,
+        status_code=status_code,
         message=(
             f"The model did not answer within {seconds:.0f} seconds and no other "
             "model is left to try. In the AnyRoute Admin page, add another "

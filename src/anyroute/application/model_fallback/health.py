@@ -121,3 +121,46 @@ class CandidateHealth:
 
 
 CANDIDATE_HEALTH = CandidateHealth()
+
+
+# Clients repeat a failed request within seconds; a person who changed a
+# setting first takes longer.
+_REPEAT_SECONDS = 20.0
+
+type RequestKey = tuple[tuple[ProviderModelCandidate, ...], str]
+
+
+@dataclass
+class UnansweredRequests:
+    """Requests no model answered, so automatic repeats need not wait again."""
+
+    clock: Callable[[], float] = time.monotonic
+    _failed: dict[RequestKey, tuple[float, ExecutionFailure]] = field(
+        default_factory=dict
+    )
+
+    def any(self) -> bool:
+        """Whether some request went unanswered recently."""
+        now = self.clock()
+        self._failed = {k: v for k, v in self._failed.items() if v[0] > now}
+        return bool(self._failed)
+
+    def record(self, key: RequestKey, failure: ExecutionFailure) -> None:
+        now = self.clock()
+        self._failed[key] = (now + _REPEAT_SECONDS, failure)
+
+    def recent(self, key: RequestKey) -> ExecutionFailure | None:
+        """Return a fresh copy of the failure, or None once it is old."""
+        entry = self._failed.get(key)
+        if entry is None or entry[0] <= self.clock():
+            return None
+        failure = entry[1]
+        return ExecutionFailure(
+            failure.kind, failure.status_code, failure.message, failure.retryable
+        )
+
+    def clear(self) -> None:
+        self._failed.clear()
+
+
+UNANSWERED_REQUESTS = UnansweredRequests()

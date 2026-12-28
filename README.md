@@ -103,8 +103,8 @@ once it is mapped. Each slot has its own effort setting.
   over and the stalled one cools down.
 - **A stuck last model says so.** When the last model in a chain, or your only
   model, sends nothing for `MODEL_LAST_TIMEOUT_SECONDS` (default 180, plus 15 per
-  100K prompt tokens), the request ends with a message saying what to do. Claude
-  may retry once first. LM Studio, llama.cpp and Ollama are exempt because loading
+  100K prompt tokens), the request ends with a message saying what to do, and
+  automatic repeats of it get the same message at once. LM Studio, llama.cpp and Ollama are exempt because loading
   a local model can take minutes. For a slow custom endpoint, raise the limit or
   set 0 to turn it off.
 - **Slow replies stay connected.** When a model is silent for 10 seconds,
