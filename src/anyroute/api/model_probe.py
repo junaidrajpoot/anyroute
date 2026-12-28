@@ -75,6 +75,7 @@ def tested_alone(routed: RoutedMessagesRequest) -> RoutedMessagesRequest:
             retry_rounds=0,
             stall_timeout_seconds=0,
             thinking_timeout_seconds=0,
+            last_model_timeout_seconds=0,
         ),
     )
 

@@ -92,6 +92,8 @@ class ResolvedModelRoute:
     stall_timeout_seconds: float = 0.0
     # How long a candidate may only think before the next one continues.
     thinking_timeout_seconds: float = 0.0
+    # Base wait for the last candidate, which has nobody to hand over to.
+    last_model_timeout_seconds: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -246,6 +248,7 @@ class ModelRouter:
             cooldown_seconds=self._settings.model_fallback_cooldown_seconds,
             stall_timeout_seconds=self._settings.model_stall_timeout_seconds,
             thinking_timeout_seconds=self._settings.model_thinking_timeout_seconds,
+            last_model_timeout_seconds=self._settings.model_last_timeout_seconds,
         )
 
     def _target_from_ref(

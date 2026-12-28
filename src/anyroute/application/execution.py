@@ -1,5 +1,6 @@
 """Provider execution shared by inbound API adapters."""
 
+import hashlib
 import json
 from collections.abc import AsyncIterator, Callable, Mapping
 from types import MappingProxyType
@@ -205,6 +206,9 @@ class ProviderExecutor:
             request_id=request_id,
             open_candidate=open_candidate,
             input_tokens=input_tokens,
+            request_key=lambda: _messages_key(
+                [message.model_dump() for message in routed.request.messages]
+            ),
         )
 
     def stream_responses(
@@ -435,6 +439,7 @@ class ProviderExecutor:
         request_id: str,
         open_candidate: CandidateStreamOpener,
         input_tokens: int = 0,
+        request_key: Callable[[], str] | None = None,
     ) -> AsyncIterator[StreamOutput]:
         """Compose request observations and the candidate response stream."""
 
@@ -505,6 +510,10 @@ class ProviderExecutor:
                     resolved.stall_timeout_seconds, input_tokens
                 ),
                 thinking_timeout=resolved.thinking_timeout_seconds,
+                last_model_timeout=stall_timeout(
+                    resolved.last_model_timeout_seconds, input_tokens
+                ),
+                request_key=request_key,
             ),
             stage="egress",
             source="api",
@@ -521,6 +530,12 @@ class ProviderExecutor:
             chunk_event=None,
             extra=stream_trace,
         )
+
+
+def _messages_key(messages: object) -> str:
+    """Identify a conversation, so an automatic repeat of it is recognized."""
+    encoded = json.dumps(messages, sort_keys=True, default=str).encode()
+    return hashlib.sha256(encoded).hexdigest()
 
 
 # Providers need longer to start answering very long prompts.

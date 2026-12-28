@@ -328,7 +328,7 @@ class Settings(BaseModel):
         default=60.0, ge=0, le=3600, validation_alias="MODEL_FALLBACK_COOLDOWN_SECONDS"
     )
     # Fail over when a model sends nothing for this long (plus 15 seconds per
-    # 100K prompt tokens). The last model in a chain is never cut off. 0 = off.
+    # 100K prompt tokens). The last model in a chain has its own limit. 0 = off.
     model_stall_timeout_seconds: float = Field(
         default=20.0,
         ge=0,
@@ -343,6 +343,15 @@ class Settings(BaseModel):
         ge=0,
         le=3600,
         validation_alias="MODEL_THINKING_TIMEOUT_SECONDS",
+    )
+    # End the request with advice when the last model in a chain, which has
+    # nobody to hand over to, sends nothing for this long (plus 15 seconds per
+    # 100K prompt tokens). Local providers are exempt. 0 = off.
+    model_last_timeout_seconds: float = Field(
+        default=180.0,
+        ge=0,
+        le=3600,
+        validation_alias="MODEL_LAST_TIMEOUT_SECONDS",
     )
 
     # Context window Claude Code plans for (auto-compact threshold).

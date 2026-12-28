@@ -195,11 +195,16 @@ def _propagate_loguru_to_caplog(caplog: pytest.LogCaptureFixture):
 @pytest.fixture(autouse=True)
 def _fresh_candidate_health():
     """Model cooldowns are process-wide; no test may see another's failures."""
-    from anyroute.application.model_fallback.health import CANDIDATE_HEALTH
+    from anyroute.application.model_fallback.health import (
+        CANDIDATE_HEALTH,
+        UNANSWERED_REQUESTS,
+    )
 
     CANDIDATE_HEALTH.clear()
+    UNANSWERED_REQUESTS.clear()
     yield
     CANDIDATE_HEALTH.clear()
+    UNANSWERED_REQUESTS.clear()
 
 
 @pytest.fixture(autouse=True)

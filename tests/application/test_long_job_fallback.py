@@ -12,7 +12,10 @@ import pytest
 from anyroute.application.errors import InvalidRequestError
 from anyroute.application.execution import stall_timeout as first_timeout
 from anyroute.application.model_fallback import stream_model_candidates
-from anyroute.application.model_fallback.health import CandidateHealth
+from anyroute.application.model_fallback.health import (
+    CandidateHealth,
+    UnansweredRequests,
+)
 from anyroute.application.model_fallback.types import CandidateStreamOpener
 from anyroute.application.routing import (
     ProviderModelCandidate,
@@ -57,7 +60,11 @@ async def _collect(
     retry_rounds: int = 0,
     cooldown_seconds: float = 60.0,
     stall_timeout: float = 0.0,
+    last_model_timeout: float = 0.0,
+    candidates: tuple[ProviderModelCandidate, ...] = CANDIDATES,
     sleeps: list[float] | None = None,
+    request_key: str = "conversation",
+    unanswered: UnansweredRequests | None = None,
 ) -> list[tuple[object, ...]]:
     async def sleep(seconds: float) -> None:
         if sleeps is not None:
@@ -67,7 +74,7 @@ async def _collect(
         return [
             chunk.frames
             async for chunk in stream_model_candidates(
-                CANDIDATES,
+                candidates,
                 open_candidate,
                 get_delivery=current_stream_delivery,
                 request_id="long-job",
@@ -75,7 +82,10 @@ async def _collect(
                 retry_rounds=retry_rounds,
                 cooldown_seconds=cooldown_seconds,
                 stall_timeout=stall_timeout,
+                last_model_timeout=last_model_timeout,
                 health=health,
+                request_key=lambda: request_key,
+                unanswered=unanswered or UnansweredRequests(),
                 sleep=sleep,
             )
         ]
@@ -294,7 +304,7 @@ async def test_stalled_connection_hands_over() -> None:
 
 
 @pytest.mark.asyncio
-async def test_last_model_is_never_cut_off() -> None:
+async def test_last_model_ignores_the_stall_timeout() -> None:
     async def open_candidate(
         index: int,
         candidate: ProviderModelCandidate,
@@ -328,6 +338,105 @@ async def test_output_already_flowing_is_never_cut_off() -> None:
         open_candidate, health=CandidateHealth(clock=Clock()), stall_timeout=0.05
     )
     assert frames == [("first",), ("second",)]
+
+
+def _attempting(text: str, seconds: float, queued: float = 0) -> CandidateStreamOpener:
+    """Open a model that queues, starts one provider attempt, then stays silent."""
+
+    async def stream() -> AsyncIterator[StreamOutput]:
+        await asyncio.sleep(queued)
+        delivery = current_stream_delivery()
+        assert delivery is not None
+        delivery.begin_attempt()
+        await asyncio.sleep(seconds)
+        yield StreamOutput((text,))
+
+    async def open_candidate(
+        index: int,
+        candidate: ProviderModelCandidate,
+        continuation: ContinuationSeed | None,
+    ) -> AsyncIterator[StreamOutput]:
+        return stream()
+
+    return open_candidate
+
+
+@pytest.mark.asyncio
+async def test_silent_only_model_ends_with_advice_and_no_more_rounds() -> None:
+    health = CandidateHealth(clock=Clock())
+    sleeps: list[float] = []
+    with pytest.raises(ExecutionFailure, match="Auto-set best models") as caught:
+        await _collect(
+            _attempting("too late", 5),
+            health=health,
+            candidates=(PRIMARY,),
+            retry_rounds=2,
+            last_model_timeout=0.05,
+            sleeps=sleeps,
+        )
+    assert not caught.value.retryable
+    # Claude Desktop shows a refusal's text; it hides a server error's.
+    assert caught.value.status_code == 403
+    assert sleeps == []
+    assert health.cooling(PRIMARY)
+
+
+@pytest.mark.asyncio
+async def test_automatic_repeat_gets_the_advice_at_once() -> None:
+    clock = Clock()
+    unanswered = UnansweredRequests(clock=clock)
+    opened: list[str] = []
+
+    async def open_candidate(
+        index: int,
+        candidate: ProviderModelCandidate,
+        continuation: ContinuationSeed | None,
+    ) -> AsyncIterator[StreamOutput]:
+        opened.append(candidate.target.provider_id)
+        return await _attempting("too late", 5)(index, candidate, continuation)
+
+    async def ask(request_key: str) -> None:
+        with pytest.raises(ExecutionFailure, match="did not answer"):
+            await _collect(
+                open_candidate,
+                health=CandidateHealth(clock=clock),
+                candidates=(PRIMARY,),
+                last_model_timeout=0.05,
+                request_key=request_key,
+                unanswered=unanswered,
+            )
+
+    await ask("conversation")
+    await ask("conversation")
+    assert opened == ["gemini"]
+    await ask("another conversation")
+    assert opened == ["gemini", "gemini"]
+    clock.now += 21
+    await ask("conversation")
+    assert opened == ["gemini", "gemini", "gemini"]
+
+
+@pytest.mark.asyncio
+async def test_queueing_does_not_count_towards_the_last_model_timeout() -> None:
+    frames = await _collect(
+        _attempting("answer", 0.05, queued=0.5),
+        health=CandidateHealth(clock=Clock()),
+        candidates=(PRIMARY,),
+        last_model_timeout=0.3,
+    )
+    assert frames == [("answer",)]
+
+
+@pytest.mark.asyncio
+async def test_local_model_may_load_for_as_long_as_it_needs() -> None:
+    local = ProviderModelCandidate(ProviderModelTarget("ollama", "q", "ollama/q"))
+    frames = await _collect(
+        _attempting("loaded", 0.3),
+        health=CandidateHealth(clock=Clock()),
+        candidates=(local,),
+        last_model_timeout=0.05,
+    )
+    assert frames == [("loaded",)]
 
 
 def test_stall_timeout_grows_with_prompt_size() -> None:
