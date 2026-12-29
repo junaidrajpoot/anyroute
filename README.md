@@ -641,13 +641,15 @@ Run `ar-server --version` to check the installed version without starting AnyRou
 
 ### Update
 
-Stop all running AnyRoute commands, then run:
+Close any terminal running `ar-claude`, then run:
 
 ```sh
 ar-update
 ```
 
-`ar-update` installs the latest AnyRoute release unless you already have it.
+`ar-update` installs the latest AnyRoute release unless you already have it. It
+closes a running AnyRoute first and reopens the desktop app afterwards. The
+install command does the same. If you started `ar-server` yourself, start it again.
 
 If `ar-update` is unavailable or fails, try running the [install command](#install) again.
 
