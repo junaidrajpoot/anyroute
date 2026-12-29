@@ -12,6 +12,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from anyroute.core.json_types import JsonObject, JsonValue
+from anyroute.harnesses import mcp_probe
 from anyroute.harnesses.claude_extension_apps import (
     APPS_BY_ID,
     EXTENSION_APPS,
@@ -248,8 +249,11 @@ class ClaudeExtensions:
             )
 
     def check_tool(self, name: str) -> str:
-        """Start one tool the way Claude Code does; the first start may download it."""
+        """Reach one tool now; the first start may download it."""
         self._require_tool(name)
+        entry = self._tools()[name]
+        if not entry.get("url"):
+            return "connected" if self._local_tool_answers(entry) else "failed"
         output = self._claude("mcp", "get", name, seconds=120.0, online=True)
         status = re.search(r"^\s*Status:\s*(.+)$", output, re.MULTILINE)
         text = status[1].lower() if status else ""
@@ -257,6 +261,28 @@ class ClaudeExtensions:
             return "sign_in"
         # "Failed to connect" also contains "connect".
         return "connected" if "connected" in text else "failed"
+
+    def _local_tool_answers(self, entry: JsonObject) -> bool:
+        # Claude Code itself starts no local tools in a folder nobody has trusted.
+        environment = _tool_environment()
+        arguments = entry.get("args")
+        variables = entry.get("env")
+        command = [
+            str(entry.get("command") or ""),
+            *(map(str, arguments) if isinstance(arguments, list) else ()),
+        ]
+        added = {
+            name: mcp_probe.expand(str(value), environment)
+            for name, value in (
+                variables.items() if isinstance(variables, dict) else ()
+            )
+        }
+        self._work_dir.mkdir(parents=True, exist_ok=True)
+        return mcp_probe.answers(
+            [mcp_probe.expand(part, environment) for part in command],
+            {**environment, **added},
+            folder=self._work_dir,
+        )
 
     def remove_tool(self, name: str) -> None:
         self._require_tool(name)
@@ -304,6 +330,8 @@ class ClaudeExtensions:
             if isinstance(plugin, dict)
             and "id" in plugin
             and plugin.get("scope") == "user"
+            # Claude Code's own parts; it lists them next to real plugins.
+            and not str(plugin["id"]).endswith("@builtin")
         ]
 
     def _list_available(self, *, online: bool) -> list[JsonValue]:

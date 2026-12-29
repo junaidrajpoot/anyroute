@@ -85,6 +85,7 @@ class Cli:
                 [
                     {"id": f"design@{OFFICIAL}", "scope": "user", "enabled": True},
                     {"id": f"other@{OFFICIAL}", "scope": "project", "enabled": True},
+                    {"id": "part@builtin", "scope": "user", "enabled": True},
                 ]
             )
         elif command[1:3] == ("mcp", "get"):
@@ -190,16 +191,26 @@ def test_claude_errors_are_shown_without_the_progress_text(
         ("! Needs authentication", "sign_in"),
     ],
 )
+def test_claude_checks_online_tools(
+    extensions: ClaudeExtensions, cli: Cli, tmp_path: Path, status: str, expected: str
+) -> None:
+    _save_tools(tmp_path, site={"url": "https://x.example"})
+    cli.status = status
+    assert extensions.check_tool("site") == expected
+
+
+@pytest.mark.parametrize(
+    ("works", "expected"), [(True, "connected"), (False, "failed")]
+)
 def test_blender_adds_its_add_on_then_connects(
     extensions: ClaudeExtensions,
     cli: Cli,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    status: str,
+    works: bool,
     expected: str,
 ) -> None:
-    cli.status = status
-    run = cli.__call__
+    started: list[tuple[list[str], str | None]] = []
 
     def add_tool(
         command: Sequence[str],
@@ -208,12 +219,22 @@ def test_blender_adds_its_add_on_then_connects(
         system_certificates: bool = True,
     ) -> subprocess.CompletedProcess[str]:
         if command[1:3] == ("mcp", "add"):
-            _save_tools(tmp_path, blender={"command": "uvx"})
-        return run(command, seconds=seconds)
+            _save_tools(
+                tmp_path, blender={"command": "uvx", "args": ["x"], "env": {"A": "b"}}
+            )
+        return cli(command, seconds=seconds)
+
+    def answers(
+        command: Sequence[str], environment: Mapping[str, str], *, folder: Path
+    ) -> bool:
+        started.append((list(command), environment.get("A")))
+        return works
 
     monkeypatch.setattr(extensions, "_run", add_tool)
+    monkeypatch.setattr(claude_extensions.mcp_probe, "answers", answers)
     assert extensions.connect_app("blender") == expected
-    prepare, add, _check = cli.commands
+    assert started == [(["uvx", "x"], "b")]
+    prepare, add = cli.commands
     assert (prepare[0], prepare[-1]) == ("uvx", "install-addon")
     assert add[:8] == (
         "claude",
@@ -255,6 +276,9 @@ def test_overview_never_shows_keys(
         local={"command": "tool", "args": ["sk-3"], "env": {"KEY": "sk-4"}},
     )
     overview = extensions.overview()
+    assert overview["plugins"] == [
+        {"id": f"design@{OFFICIAL}", "version": "", "enabled": True}
+    ]
     assert overview["tools"] == [
         {"name": "local", "kind": "computer"},
         {"name": "site", "kind": "website"},
