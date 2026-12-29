@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol
 
 from anyroute.application.connected_accounts import (
     ConnectedAccountLoginMode,
@@ -46,6 +46,29 @@ class AdminIntegrationsPort(Protocol):
     async def disconnect_claude_desktop(self) -> JsonObject: ...
 
     async def refresh_claude_desktop(self) -> JsonObject: ...
+
+
+type ExtensionPluginAction = Literal["install", "enable", "disable", "uninstall"]
+
+
+class AdminExtensionsPort(Protocol):
+    """Claude Code plugin and tool actions exposed by the local Admin API."""
+
+    async def overview(self) -> JsonObject: ...
+
+    async def search(self, query: str) -> JsonObject: ...
+
+    async def add_marketplace(self) -> JsonObject: ...
+
+    async def change_plugin(
+        self, action: ExtensionPluginAction, plugin_id: str
+    ) -> JsonObject: ...
+
+    async def connect_app(self, app_id: str) -> JsonObject: ...
+
+    async def check_tool(self, name: str) -> JsonObject: ...
+
+    async def remove_tool(self, name: str) -> JsonObject: ...
 
 
 class AdminRuntimePort(Protocol):
@@ -96,3 +119,4 @@ class ApiServices:
     admin: AdminRuntimePort
     web_tools: WebToolsPort
     integrations: AdminIntegrationsPort
+    extensions: AdminExtensionsPort

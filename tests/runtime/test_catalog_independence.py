@@ -90,6 +90,7 @@ async def test_http_catalog_exposes_ready_models_while_another_provider_waits(
             runtime,
             web_tools=StubWebToolsClient(),
             integrations=runtime.integrations,
+            extensions=runtime.extensions,
         )
     )
     async with httpx.AsyncClient(

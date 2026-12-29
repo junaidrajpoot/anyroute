@@ -10,6 +10,7 @@ from fastapi import (
     APIRouter,
     Depends,
     HTTPException,
+    Query,
     Request,
     Response,
 )
@@ -40,10 +41,10 @@ from anyroute.config.provider_catalog import (
 from anyroute.core.json_types import JsonObject, JsonValue
 from anyroute.core.version import package_version
 
-from .admin_security import require_loopback_admin
+from .admin_security import require_admin_page, require_loopback_admin
 from .dependencies import get_services
 from .model_probe import probe_models
-from .ports import ApiServices
+from .ports import ApiServices, ExtensionPluginAction
 from .tool_probe import probe_tool_use
 
 router = APIRouter()
@@ -66,6 +67,8 @@ _ADMIN_ASSET_FILENAMES = frozenset(
         "app-icon.svg",
         "model_combobox.js",
         "api_key_editor.js",
+        "extensions.js",
+        "extensions.css",
         *(
             f"providers/{provider.logo_filename}"
             for provider in PROVIDER_CATALOG.values()
@@ -113,6 +116,7 @@ def admin_page_response() -> HTMLResponse:
 @router.get("/admin", include_in_schema=False)
 @router.get("/admin/model_config", include_in_schema=False)
 @router.get("/admin/integrations", include_in_schema=False)
+@router.get("/admin/extensions", include_in_schema=False)
 def admin_page(request: Request):
     require_loopback_admin(request)
     return admin_page_response()
@@ -376,6 +380,87 @@ async def refresh_jetbrains_acp(
 ):
     require_loopback_admin(request)
     return await _integration_response(services.integrations.refresh_jetbrains_acp)
+
+
+class ExtensionPayload(BaseModel):
+    """The plugin, tool or app that one Admin button acts on."""
+
+    id: str = Field(max_length=300)
+
+
+@router.get("/admin/api/extensions")
+async def extensions_overview(
+    request: Request, services: ApiServices = Depends(get_services)
+):
+    require_loopback_admin(request)
+    return await _integration_response(services.extensions.overview)
+
+
+@router.get("/admin/api/extensions/search")
+async def search_extensions(
+    request: Request,
+    q: str = Query(default="", max_length=200),
+    services: ApiServices = Depends(get_services),
+):
+    require_loopback_admin(request)
+    return await _integration_response(lambda: services.extensions.search(q))
+
+
+@router.post("/admin/api/extensions/marketplace")
+async def add_extension_marketplace(
+    request: Request, services: ApiServices = Depends(get_services)
+):
+    require_admin_page(request)
+    return await _integration_response(services.extensions.add_marketplace)
+
+
+@router.post("/admin/api/extensions/apps/connect")
+async def connect_extension_app(
+    payload: ExtensionPayload,
+    request: Request,
+    services: ApiServices = Depends(get_services),
+):
+    require_admin_page(request)
+    return await _integration_response(
+        lambda: services.extensions.connect_app(payload.id)
+    )
+
+
+@router.post("/admin/api/extensions/tools/check")
+async def check_extension_tool(
+    payload: ExtensionPayload,
+    request: Request,
+    services: ApiServices = Depends(get_services),
+):
+    require_admin_page(request)
+    return await _integration_response(
+        lambda: services.extensions.check_tool(payload.id)
+    )
+
+
+@router.post("/admin/api/extensions/tools/remove")
+async def remove_extension_tool(
+    payload: ExtensionPayload,
+    request: Request,
+    services: ApiServices = Depends(get_services),
+):
+    require_admin_page(request)
+    return await _integration_response(
+        lambda: services.extensions.remove_tool(payload.id)
+    )
+
+
+@router.post("/admin/api/extensions/plugins/{action}")
+async def change_extension_plugin(
+    action: ExtensionPluginAction,
+    payload: ExtensionPayload,
+    request: Request,
+    services: ApiServices = Depends(get_services),
+):
+    require_admin_page(request)
+    return await _integration_response(
+        lambda: services.extensions.change_plugin(action, payload.id)
+    )
 
 
 async def _integration_response(

@@ -65,3 +65,12 @@ def require_loopback_admin(request: Request) -> None:
         raise HTTPException(status_code=403, detail="Admin UI is local-only")
     if not _origin_is_local(request.headers.get("origin")):
         raise HTTPException(status_code=403, detail="Admin UI is local-only")
+
+
+def require_admin_page(request: Request) -> None:
+    """Allow installs only from the Admin page itself, not another local website."""
+
+    require_loopback_admin(request)
+    origin = urlsplit(request.headers.get("origin") or "")
+    if origin.netloc.lower() != (request.headers.get("host") or "").lower():
+        raise HTTPException(status_code=403, detail="Use the Admin page for this")

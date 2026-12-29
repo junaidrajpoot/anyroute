@@ -75,6 +75,7 @@ def test_harness_waits_through_owner_apply_restart(
                     requests=manager,
                     admin=runtime,
                     integrations=runtime.integrations,
+                    extensions=runtime.extensions,
                     web_tools=StubWebToolsClient(),
                 )
             ),
@@ -249,6 +250,7 @@ def test_supervised_http_apply_finishes_and_reconnects(
                     requests=manager,
                     admin=runtime,
                     integrations=runtime.integrations,
+                    extensions=runtime.extensions,
                     web_tools=StubWebToolsClient(),
                 )
             ),

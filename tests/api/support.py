@@ -128,6 +128,7 @@ def create_test_app(
             requests=manager,
             admin=runtime,
             integrations=runtime.integrations,
+            extensions=runtime.extensions,
             web_tools=StubWebToolsClient(),
         )
     )
