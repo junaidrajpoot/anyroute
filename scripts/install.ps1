@@ -401,12 +401,12 @@ function Add-KnownBinDirectories {
     }
 }
 
-# An update stops AnyRoute's own background server first (Claude sessions,
-# which ar-claude runs, are left alone) and reopens the desktop app afterwards.
+# Installing or updating stops AnyRoute's own background server first (Claude
+# sessions, which ar-claude runs, are left alone) and reopens the app afterwards.
 $script:RestartArDesktop = $false
 
-function Stop-ArServersForUpdate {
-    if ($DryRun -or -not $Update) { return }
+function Stop-ArServers {
+    if ($DryRun) { return }
     $stopped = @()
     foreach ($commandName in @("ar-desktop", "ar-server")) {
         foreach ($process in @(Get-Process -Name $commandName -ErrorAction SilentlyContinue)) {
@@ -415,7 +415,7 @@ function Stop-ArServersForUpdate {
         }
     }
     if ($stopped.Count -eq 0) { return }
-    Write-Step "Stopping the running AnyRoute CC so it can be updated"
+    Write-Step "Stopping the running AnyRoute CC so it can be replaced"
     foreach ($process in $stopped) {
         try { $process.CloseMainWindow() | Out-Null } catch { }
     }
@@ -427,7 +427,7 @@ function Stop-ArServersForUpdate {
     }
 }
 
-function Start-ArDesktopAfterUpdate {
+function Restart-ArDesktop {
     if (-not $script:RestartArDesktop) { return }
     $desktop = Get-Command "ar-desktop" -ErrorAction SilentlyContinue
     if ($null -ne $desktop) {
@@ -1253,7 +1253,7 @@ try {
     Start-InstallStep "Preflight"
     Add-KnownBinDirectories
     Write-Step "Checking for running AnyRoute CC processes"
-    Stop-ArServersForUpdate
+    Stop-ArServers
     Assert-NoArProcessesRunning
 
     if (Test-InteractiveInstaller) {
@@ -1302,7 +1302,6 @@ try {
     }
     Complete-InstallStep
     $installSucceeded = $true
-    Start-ArDesktopAfterUpdate
 }
 catch {
     $installError = $_
@@ -1315,6 +1314,8 @@ finally {
     elseif (-not $installSucceeded) { Complete-InstallStep "Failed" }
     Show-InstallReport -Succeeded $installSucceeded -Cancelled $cancelled
     if ($script:ArVerified) { Show-InstallerNextSteps }
+    # Also after a failed or cancelled run: the previous version may still work.
+    Restart-ArDesktop
 }
 
 if ($DryRun) { Write-Host "Dry run complete. No changes were made." }

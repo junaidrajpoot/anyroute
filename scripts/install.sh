@@ -33,6 +33,7 @@ install_step_outcome=Completed
 install_stage_number=0
 install_stage_count=0
 install_cancelled=0
+reopen_desktop=0
 ar_verified=0
 desktop_ready=0
 installer_path=$0
@@ -173,6 +174,8 @@ finish_install() {
         [ -z "$install_log" ] || printf 'Installer log: %s\n' "$install_log"
         if [ "$ar_verified" -eq 1 ]; then show_installer_next_steps; fi
     fi
+    # Also after a failed or cancelled run: the previous version may still work.
+    [ "$reopen_desktop" -eq 0 ] || reopen_desktop_app
     cleanup
     exit "$install_exit_code"
 }
@@ -363,23 +366,21 @@ ar_process_ids() {
         ' || true
 }
 
-# An update stops AnyRoute's own background server first (Claude sessions,
-# which ar-claude runs, are left alone) and reopens the app afterwards.
+# Installing or updating stops AnyRoute's own background server first (Claude
+# sessions, which ar-claude runs, are left alone) and reopens the app afterwards.
 AR_SERVER_COMMANDS="ar-desktop ar-server"
-restart_desktop_after_update=0
 
-stop_ar_servers_for_update() {
-    [ "$update_only" -eq 1 ] || return 0
+stop_ar_servers() {
     stopped=""
     for command_name in $AR_SERVER_COMMANDS; do
         for process_id in $(ar_process_ids "$command_name"); do
             kill "$process_id" 2>/dev/null || continue
             stopped="$stopped $process_id"
-            [ "$command_name" != ar-desktop ] || restart_desktop_after_update=1
+            [ "$command_name" != ar-desktop ] || reopen_desktop=1
         done
     done
     [ -n "$stopped" ] || return 0
-    step "Stopping the running AnyRoute CC so it can be updated"
+    step "Stopping the running AnyRoute CC so it can be replaced"
     waited=0
     while [ "$waited" -lt 15 ]; do
         alive=""
@@ -390,10 +391,13 @@ stop_ar_servers_for_update() {
         sleep 1
         waited=$((waited + 1))
     done
+    for process_id in $alive; do
+        kill -KILL "$process_id" 2>/dev/null || true
+    done
+    sleep 1
 }
 
-restart_desktop_app_after_update() {
-    [ "$restart_desktop_after_update" -eq 1 ] || return 0
+reopen_desktop_app() {
     [ "$(uname -s)" = "Darwin" ] || return 0
     for app in "/Applications/AnyRoute CC.app" "$HOME/Applications/AnyRoute CC.app"; do
         # On a shared Mac, the first one can be another user's copy.
@@ -1079,7 +1083,7 @@ if [ "$dry_run" -eq 0 ]; then install_report_started=1; fi
 start_install_step Preflight
 add_known_bin_directories
 step "Checking for running AnyRoute CC processes"
-[ "$dry_run" -eq 1 ] || stop_ar_servers_for_update
+[ "$dry_run" -eq 1 ] || stop_ar_servers
 assert_no_ar_processes_running
 
 if installer_is_interactive; then
@@ -1147,7 +1151,6 @@ if [ "$enable_rtk_headroom" -eq 1 ]; then
     configure_headroom_for_claude
 fi
 complete_install_step
-[ "$dry_run" -eq 1 ] || restart_desktop_app_after_update
 
 if [ "$dry_run" -eq 1 ]; then
     printf '\nDry run complete. No changes were made.\n'
