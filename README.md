@@ -541,8 +541,20 @@ are configuring.
 
 While Claude Desktop is connected to AnyRoute, it does not use your claude.ai
 account, so that account's connectors and plugins are missing. You may see
-"Your organization hasn't provided plugins". Add the tool to Claude Code as an
-MCP server instead. This needs the `claude` command.
+"Your organization hasn't provided plugins". Add them to Claude Code instead.
+
+**The easy way:** open **Admin UI → Plugins & Tools**.
+
+- **Popular apps**: connect Blender, Roblox Studio, a browser or Context7 docs with
+  one click. Each card shows the steps for that app.
+- **Find plugins**: search the plugins Claude Code can install. Plugins need
+  [Git](https://git-scm.com).
+- **Installed**: check, turn off or remove what you added.
+
+Start a new chat after a change. Weaker free models can struggle with tools, so pick a
+strong one. If you uninstall AnyRoute, remove the browser tool on this page first.
+
+**Any other tool:** add it as an MCP server yourself. This needs the `claude` command.
 
 1. Fully quit Claude Desktop, then run one of these in a terminal:
 

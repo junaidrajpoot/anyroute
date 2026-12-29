@@ -296,6 +296,7 @@ def admin_base_url(
                 requests=manager,
                 admin=runtime,
                 integrations=runtime.integrations,
+                extensions=runtime.extensions,
                 web_tools=StubWebToolsClient(),
             )
         ),

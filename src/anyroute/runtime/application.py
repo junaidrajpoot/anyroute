@@ -39,6 +39,7 @@ from anyroute.providers.credential_validation import (
 )
 
 from .configuration import ConfigurationService
+from .extension_service import ExtensionService
 from .integration_service import IntegrationService
 from .lifecycle import best_effort
 from .provider_manager import ProviderRuntimeManager, local_api_base
@@ -124,12 +125,17 @@ class ApplicationRuntime:
         self._lifecycle_lock = asyncio.Lock()
         self._startup_tasks: list[asyncio.Task[None]] = []
         self._http_ready = asyncio.Event()
+        self._extensions = ExtensionService()
         self._integrations = IntegrationService(
             provider_manager,
             config_publication=self._config_publication,
             is_draining=lambda: self._draining,
             has_pending_restart=lambda: bool(self._pending_fields),
         )
+
+    @property
+    def extensions(self) -> ExtensionService:
+        return self._extensions
 
     @property
     def integrations(self) -> IntegrationService:

@@ -48,6 +48,13 @@ const VIEW_GROUPS = [
     sections: [],
     containerId: "view-integrations",
   },
+  {
+    id: "extensions",
+    label: "Plugins & Tools",
+    title: "Plugins & Tools",
+    sections: [],
+    containerId: "view-extensions",
+  },
 ];
 
 function viewFromLocation() {
@@ -235,7 +242,7 @@ function setActiveView(viewId, { scroll = false } = {}) {
   byId("pageTitle").textContent = activeView.title;
   renderStartup();
   void refreshStartup();
-  document.querySelector(".action-bar").hidden = activeView.id === "integrations";
+  document.querySelector(".action-bar").hidden = ["integrations", "extensions"].includes(activeView.id);
 
   document.querySelectorAll(".nav-link").forEach((link) => {
     const selected = link.dataset.view === activeView.id;
@@ -262,6 +269,7 @@ function setActiveView(viewId, { scroll = false } = {}) {
     refreshJetBrainsIntegration();
     refreshClaudeDesktopIntegration();
   }
+  if (activeView.id === "extensions") window.ArExtensions.open();
 }
 
 function navigateToView(viewId) {

@@ -289,6 +289,7 @@ async def test_refresh_endpoint_is_local_only_and_does_not_connect(
             runtime,
             web_tools=StubWebToolsClient(),
             integrations=runtime.integrations,
+            extensions=runtime.extensions,
         )
     )
     try:

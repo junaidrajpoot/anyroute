@@ -77,6 +77,7 @@ async def test_http_and_admin_serve_while_selected_catalog_is_held() -> None:
             runtime,
             web_tools=StubWebToolsClient(),
             integrations=runtime.integrations,
+            extensions=runtime.extensions,
         )
     )
     try:
