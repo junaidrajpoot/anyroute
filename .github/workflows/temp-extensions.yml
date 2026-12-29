@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, windows-11-arm, ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -20,8 +20,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell
         run: '& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/junaidrajpoot/anyroute/main/scripts/install.ps1")))'
-      - name: Install AnyRoute and Claude Code (Linux)
-        if: runner.os == 'Linux'
+      - name: Install AnyRoute and Claude Code (Mac and Linux)
+        if: runner.os != 'Windows'
         run: curl -fsSL "https://raw.githubusercontent.com/junaidrajpoot/anyroute/main/scripts/install.sh" | sh
       - name: Connect everything for real
         shell: bash
@@ -63,4 +63,13 @@ jobs:
               step("remove " + name, lambda: x.remove_tool(name))
           raise SystemExit(failed)
           PY
+          # The checkout needs the same Python the installer uses on Windows on ARM.
+          [ "$RUNNER_OS" != Windows ] || export UV_PYTHON=cpython-3.14.10-windows-x86_64-none
           uv run --no-dev python real.py
+          AR_OPEN_BROWSER=false uv run --no-dev ar-server > server.log 2>&1 &
+          for i in $(seq 90); do curl -fs -o /dev/null http://127.0.0.1:8462/health && break; sleep 1; done
+          B=http://127.0.0.1:8462
+          curl -fsS -o /dev/null -w "page %{http_code}\n" $B/admin/extensions || { cat server.log; exit 1; }
+          curl -fsS $B/admin/api/extensions | head -c 200; echo
+          curl -fsS -X POST -H 'Content-Type: application/json' -H "Origin: $B" -d '{"id":"context7"}' $B/admin/api/extensions/apps/connect | tee page.txt; echo
+          grep -q '"connected"' page.txt && echo "PASS through the page"
