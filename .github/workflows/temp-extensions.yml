@@ -1,0 +1,66 @@
+name: Temporary real extensions check
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  real:
+    name: real ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: Install AnyRoute and Claude Code (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: '& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/junaidrajpoot/anyroute/main/scripts/install.ps1")))'
+      - name: Install AnyRoute and Claude Code (Linux)
+        if: runner.os == 'Linux'
+        run: curl -fsSL "https://raw.githubusercontent.com/junaidrajpoot/anyroute/main/scripts/install.sh" | sh
+      - name: Connect everything for real
+        shell: bash
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          mkdir -p addons
+          export BLENDERMCP_ADDONS_DIR="$PWD/addons"
+          cat > real.py <<'PY'
+          import json, time
+          from pathlib import Path
+          from anyroute.harnesses.claude_extensions import ClaudeExtensions, ExtensionError
+          x = ClaudeExtensions(Path.home() / ".anyroute")
+          failed = False
+          def step(name, run, expected=None):
+              global failed
+              start = time.time()
+              try:
+                  result = run()
+              except ExtensionError as error:
+                  result = f"ERROR {error}"
+              ok = result == expected
+              failed |= not ok
+              print("PASS" if ok else "FAIL", name, result, f"{time.time() - start:.0f}s", flush=True)
+          design = "frontend-design@claude-plugins-official"
+          step("blender", lambda: x.connect_app("blender"), "connected")
+          step("playwright", lambda: x.connect_app("playwright"), "connected")
+          step("context7", lambda: x.connect_app("context7"), "connected")
+          step("add list", x.add_marketplace)
+          step("search", lambda: x.search("frontend design")["results"][0]["id"], design)
+          for action in ("install", "disable", "enable"):
+              step(action, lambda: x.change_plugin(action, design))
+          o = x.overview()
+          print(json.dumps({k: o[k] for k in ("claude", "git", "plugins", "tools")}))
+          print([(a["id"], a["problem"]) for a in o["apps"]])
+          step("uninstall", lambda: x.change_plugin("uninstall", design))
+          for name in ("blender", "playwright", "context7"):
+              step("remove " + name, lambda: x.remove_tool(name))
+          raise SystemExit(failed)
+          PY
+          uv run --no-dev python real.py
