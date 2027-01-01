@@ -273,7 +273,7 @@ def test_admin_page_uses_installed_version(
     assert 'href="https://github.com/junaidrajpoot/anyroute"' in response.text
     assert 'target="_blank"' in response.text
     assert 'rel="noopener noreferrer"' in response.text
-    assert 'aria-label="Open AnyRoute CC on GitHub"' in response.text
+    assert 'aria-label="Subscribe to AI Fieldwork on YouTube"' in response.text
     assert 'src="/admin/assets/9.8.7/app-icon.svg"' in response.text
     assert 'href="/admin/assets/9.8.7/admin.css"' in response.text
     assert 'src="/admin/assets/9.8.7/model_combobox.js"' in response.text

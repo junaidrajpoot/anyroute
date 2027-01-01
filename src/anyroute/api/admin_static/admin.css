@@ -156,6 +156,23 @@ textarea {
   margin: 0;
 }
 
+.credit {
+  white-space: nowrap;
+  margin: auto 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.credit a {
+  color: var(--text-strong);
+}
+
+.credit > a {
+  display: block;
+  width: fit-content;
+}
+
 .section-nav {
   display: grid;
   gap: 6px;

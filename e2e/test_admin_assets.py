@@ -205,10 +205,10 @@ def test_admin_loads_current_release_assets_before_rendering_dynamic_content(
     expect(page.locator(".brand p")).to_have_text(
         f"Server Control · v{package_version()}"
     )
-    logo_link = page.get_by_role("link", name="Open AnyRoute CC on GitHub")
+    logo_link = page.get_by_role("link", name="Subscribe to AI Fieldwork on YouTube")
     expect(logo_link).to_be_visible()
     expect(logo_link).to_have_attribute(
-        "href", "https://github.com/junaidrajpoot/anyroute"
+        "href", "https://www.youtube.com/@aifieldwork?sub_confirmation=1"
     )
     expect(logo_link).to_have_attribute("target", "_blank")
 
